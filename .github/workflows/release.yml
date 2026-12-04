@@ -1,0 +1,90 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag (e.g. v1.0.0)"
+        required: false
+        default: "v1.0.0"
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            package_cmd: npm run package:win
+            artifact_name: altpresenter-win-x64
+            artifact_path: release/AltPresenter-win-x64.exe
+          - os: macos-latest
+            package_cmd: npm run package:mac
+            artifact_name: altpresenter-mac-arm64
+            artifact_path: release/AltPresenter-mac-arm64.dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: git config --global core.autocrlf false
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/cache@v6
+        with:
+          path: |
+            resources/engine
+          key: binaries-${{ runner.os }}-${{ hashFiles('scripts/fetch-binaries.ts') }}
+      - run: npm ci
+      - run: ${{ matrix.package_cmd }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: ${{ matrix.artifact_path }}
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME}"
+          elif [ -n "${INPUT_TAG}" ]; then
+            TAG="${INPUT_TAG}"
+          else
+            TAG="v1.0.0"
+          fi
+
+          ls -lh release-assets/
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" release-assets/* --clobber
+            gh release edit "$TAG" --latest
+          else
+            gh release create "$TAG" release-assets/* \
+              --target "${GITHUB_SHA}" \
+              --title "AltPresenter $TAG" \
+              --notes "AltPresenter $TAG — Built for the sole use of Revival Christian Ministry. Built by Jall Fiel." \
+              --latest
+          fi

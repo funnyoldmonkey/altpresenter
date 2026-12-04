@@ -12,14 +12,16 @@ Slides, video, images, audio, the Bible, timers, and stage monitoring on seconda
 
 ---
 
-## Download (Windows Installer)
+## Download
 
-Download the latest Windows 64-bit installer directly from GitHub Releases:
+Download the latest installers directly from GitHub Releases ([View all releases](https://github.com/funnyoldmonkey/altpresenter/releases/latest)):
 
-- **[Download AltPresenter Windows Installer (`AltPresenter-win-x64.exe`)](https://github.com/funnyoldmonkey/altpresenter/releases/latest/download/AltPresenter-win-x64.exe)**
+- **Windows (10/11, 64-bit):** [Download `AltPresenter-win-x64.exe`](https://github.com/funnyoldmonkey/altpresenter/releases/latest/download/AltPresenter-win-x64.exe)
+- **macOS (13+, Apple Silicon M1–M4):** [Download `AltPresenter-mac-arm64.dmg`](https://github.com/funnyoldmonkey/altpresenter/releases/latest/download/AltPresenter-mac-arm64.dmg)
 
-- Requires Windows 10 or Windows 11 (64-bit).
-- Because the installer is not code-signed, Windows SmartScreen may ask for confirmation on first run: click **More info** → **Run anyway**.
+The installers are not code-signed yet:
+- **Windows:** When SmartScreen appears on first launch, click **More info** → **Run anyway**.
+- **macOS:** Open **System Settings** → **Privacy & Security** → **Open Anyway**.
 
 ---
 
