@@ -1,18 +1,10 @@
 {
-  "name": "worship-app",
+  "name": "altpresenter",
   "version": "2.16.0",
-  "description": "Free and open-source church presentation software: slides, video, Bible and timers on a second screen.",
+  "description": "Church presentation software: slides, video, Bible and timers on a second screen. Built by Jall Fiel.",
   "main": "./out/main/index.js",
-  "author": "Nicolas Amorosi",
+  "author": "Jall Fiel",
   "license": "GPL-3.0-or-later",
-  "homepage": "https://github.com/NicolasAmorosi/himnova-live#readme",
-  "repository": {
-    "type": "git",
-    "url": "git+https://github.com/NicolasAmorosi/himnova-live.git"
-  },
-  "bugs": {
-    "url": "https://github.com/NicolasAmorosi/himnova-live/issues"
-  },
   "type": "module",
   "scripts": {
     "postinstall": "install-electron && tsx scripts/fetch-binaries.ts",
@@ -29,7 +21,7 @@
     "fetch:binaries": "tsx scripts/fetch-binaries.ts",
     "package:win": "npm run build && tsx scripts/fetch-binaries.ts --release win32-x64 && electron-builder --win",
     "package:mac": "npm run build && tsx scripts/fetch-binaries.ts --release darwin-arm64 && electron-builder --mac",
-    "package:linux": "npm run build && tsx scripts/fetch-binaries.ts --release linux-x64 && electron-builder --linux -c.productName=himnova-live",
+    "package:linux": "npm run build && tsx scripts/fetch-binaries.ts --release linux-x64 && electron-builder --linux -c.productName=altpresenter",
     "package:dir": "npm run build && tsx scripts/fetch-binaries.ts && electron-builder --dir"
   },
   "dependencies": {
@@ -74,9 +66,11 @@
     "zustand": "^5.0.3"
   },
   "build": {
-    "appId": "com.worshipapp.app",
-    "productName": "Himnova Live",
-    "artifactName": "Himnova-Live-${os}-${arch}.${ext}",
+    "appId": "com.jallfiel.altpresenter",
+    "productName": "AltPresenter",
+    "copyright": "Built by Jall Fiel",
+    "artifactName": "AltPresenter-${os}-${arch}.${ext}",
+    "publish": null,
     "asar": true,
     "asarUnpack": [
       "**/node_modules/better-sqlite3/**"
@@ -152,10 +146,10 @@
       "identity": "-",
       "hardenedRuntime": false,
       "extendInfo": {
-        "NSLocalNetworkUsageDescription": "Himnova Live sends the projection to programs such as OBS over NDI on your local network.",
-        "NSAudioCaptureUsageDescription": "Himnova Live sends its own sound (videos, music, hymns) with the projection over NDI.",
-        "NSCameraUsageDescription": "Himnova Live shows on the projector a camera or capture device you add as a video source.",
-        "NSMicrophoneUsageDescription": "Himnova Live plays the sound of a camera or capture device you add as a video source.",
+        "NSLocalNetworkUsageDescription": "AltPresenter sends the projection to programs such as OBS over NDI on your local network.",
+        "NSAudioCaptureUsageDescription": "AltPresenter sends its own sound (videos, music, hymns) with the projection over NDI.",
+        "NSCameraUsageDescription": "AltPresenter shows on the projector a camera or capture device you add as a video source.",
+        "NSMicrophoneUsageDescription": "AltPresenter plays the sound of a camera or capture device you add as a video source.",
         "NSBonjourServices": [
           "_ndi._tcp"
         ]
@@ -207,11 +201,11 @@
           ]
         }
       ],
-      "maintainer": "Nicolas Amorosi <nicolasamorosi@gmail.com>",
+      "maintainer": "Jall Fiel",
       "synopsis": "Church presentation software",
       "desktop": {
         "entry": {
-          "Name": "Himnova Live"
+          "Name": "AltPresenter"
         }
       },
       "extraResources": [
@@ -229,6 +223,9 @@
     "nsis": {
       "oneClick": false,
       "allowToChangeInstallationDirectory": true,
+      "shortcutName": "AltPresenter",
+      "uninstallDisplayName": "AltPresenter",
+      "deleteAppDataOnUninstall": false,
       "installerLanguages": [
         "en_US",
         "es_ES",

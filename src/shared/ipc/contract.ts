@@ -207,6 +207,7 @@ export type IpcContract = {
     res: BibleSearchHit[];
   };
   "bible:import": { req: void; res: BibleVersionDTO | null };
+  "bible:exportSampleJson": { req: void; res: string | null };
   /** The name is the only editable field, and it is what the projector prints
    *  when the style asks for the version — see `BibleRepo.renameVersion` for
    *  why `code` is not editable. */

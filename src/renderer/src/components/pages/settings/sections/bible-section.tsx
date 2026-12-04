@@ -87,6 +87,7 @@ export function BibleSection() {
   const update = useSettingsStore((s) => s.update);
 
   const [importing, setImporting] = useState(false);
+  const [downloadingSample, setDownloadingSample] = useState(false);
   const [busyId, setBusyId] = useState<number | null>(null);
   const [renamingId, setRenamingId] = useState<number | null>(null);
   const [draftName, setDraftName] = useState("");
@@ -134,6 +135,20 @@ export function BibleSection() {
       toast.danger(describeError(error, t("bible.importFailed")));
     } finally {
       setImporting(false);
+    }
+  }
+
+  async function downloadSampleJson() {
+    setDownloadingSample(true);
+    try {
+      const savedPath = await api.bible.exportSampleJson();
+      if (savedPath === null) return;
+      toast.success(t("settings.bible.sampleJsonSaved"));
+    } catch (error) {
+      console.error("[bible] sample JSON export failed", error);
+      toast.danger(describeError(error, t("settings.bible.sampleJsonFailed")));
+    } finally {
+      setDownloadingSample(false);
     }
   }
 
@@ -287,6 +302,19 @@ export function BibleSection() {
           >
             <Icon name="import" />
             {t("bible.import")}
+          </Button>
+        </FieldRow>
+        <FieldRow
+          description={t("settings.bible.sampleJsonDesc")}
+          label={t("settings.bible.sampleJson")}
+        >
+          <Button
+            loading={downloadingSample}
+            onClick={() => void downloadSampleJson()}
+            variant="outline"
+          >
+            <Icon name="download" />
+            {t("settings.bible.sampleJsonAction")}
           </Button>
         </FieldRow>
       </FieldGroup>

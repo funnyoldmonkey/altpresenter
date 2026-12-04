@@ -1,12 +1,17 @@
 node_modules/
 out/
 dist/
+# Built installers and unpacked Electron executables (>100 MB; host via GitHub Releases instead of git).
 release/
 test-results/
+playwright-report/
+coverage/
 .scratch/
 # FFmpeg, fetched here by builds before R14 (2026-11-18): up to 210 MB a folder nothing reads now. Delete it.
 resources/ffmpeg/
 .env
+.env.*
+!.env.example
 *.log
 *.tsbuildinfo
 # `package-lock.json` at the root IS versioned on purpose: without it every
@@ -14,7 +19,9 @@ resources/ffmpeg/
 # module (better-sqlite3) plus an Electron binary whose Chromium decodes the
 # operator's own media. An installer built twice has to be the same installer.
 .DS_Store
+Thumbs.db
+Desktop.ini
 
-# Fetched by `scripts/fetch-binaries.ts` from the Release `engine-<n>`, or built by native/build.sh.
+# Fetched automatically by `scripts/fetch-binaries.ts` (Windows libmpv-2.dll is >100 MB), or built by native/build.sh.
 resources/engine/
 native/.build/

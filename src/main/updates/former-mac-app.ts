@@ -6,7 +6,7 @@ import { mt } from "../i18n";
 import { formerBundlePath } from "./former-bundle";
 
 /** `build.appId` — electron-builder's, absent from the packaged `package.json`. */
-const APP_ID = "com.worshipapp.app";
+const APP_ID = "com.jallfiel.altpresenter";
 
 function bundleId(bundle: string): string | null {
   try {

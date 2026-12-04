@@ -47,6 +47,8 @@ const FLAGS = [
   // Windows plays every video on the media engine (`ENGINE_PLAYS_EVERY_PICTURE`); the suite's specs read a `<video>`.
   // `test.use({ chromiumArgs: ["--engine-video"] })` turns the engine back on (`media-engine.spec.ts`).
   "--chromium-video",
+  // Skips the 6 s startup splash screen unless a spec turns it back on with `--splash`.
+  "--no-splash",
 ];
 
 /** What the renderer's global handlers log before showing the "error
@@ -123,6 +125,7 @@ export class WorshipApp {
       chromiumArgs.includes("--auto-projector") && "--no-auto-projector",
       chromiumArgs.includes("--whats-new") && "--no-whats-new",
       chromiumArgs.includes("--engine-video") && "--chromium-video",
+      chromiumArgs.includes("--splash") && "--no-splash",
     ];
     const flags = [...FLAGS.filter((flag) => !dropped.includes(flag)), `--lang=${locale}`, ...chromiumArgs, ...once];
     const app = await electron.launch({

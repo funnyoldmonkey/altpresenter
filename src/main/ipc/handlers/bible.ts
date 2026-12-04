@@ -1,15 +1,18 @@
 import { randomUUID } from "node:crypto";
+import fs from "node:fs";
 import path from "node:path";
+import { app } from "electron";
 import type { Handlers } from "../register";
 import { getBibleRepo, getProgramsRepo, getSettingsRepo } from "../../services/repos";
 import { bibleFileHash, bundledSeedFor } from "../../db/seed/seed-bible";
 import { deleteBibleVersionOffThread, seedBibleOffThread } from "../../db/seed/seed-bible-thread";
 import { bibleImportFilters } from "../../db/seed/bible-formats";
+import { sampleBibleJsonContent } from "../../db/seed/bible-formats/sample-json";
 import { bundledBibleDTOs } from "../../db/seed/bundled-bibles";
 import { IpcError } from "@shared/ipc/result";
 import { isBibleLanguage, isBibleVersionName } from "@shared/types/bible";
 import { biblesDir } from "../../paths";
-import { showOpenDialogFor } from "../open-dialog";
+import { showOpenDialogFor, showSaveDialogFor } from "../open-dialog";
 import { mt } from "../../i18n";
 
 export const bibleHandlers: Pick<
@@ -19,6 +22,7 @@ export const bibleHandlers: Pick<
   | "bible:chapter"
   | "bible:search"
   | "bible:import"
+  | "bible:exportSampleJson"
   | "bible:rename"
   | "bible:delete"
   | "bible:usages"
@@ -68,6 +72,17 @@ export const bibleHandlers: Pick<
     if (!seeded) return null;
 
     return getBibleRepo().getVersion(seeded.versionId);
+  },
+
+  "bible:exportSampleJson": async (_req, ev) => {
+    const result = await showSaveDialogFor(ev.sender, {
+      title: mt("bible.sampleSaveTitle"),
+      defaultPath: path.join(app.getPath("documents"), "sample-bible.json"),
+      filters: [{ name: "JSON", extensions: ["json"] }],
+    });
+    if (result.canceled || !result.filePath) return null;
+    fs.writeFileSync(result.filePath, sampleBibleJsonContent(), "utf-8");
+    return result.filePath;
   },
 
   "bible:rename": ({ id, name }) => {

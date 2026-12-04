@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useT } from "@renderer/lib/i18n/i18n-provider";
 import { BrandMark, Button, Icon, IconButton, Kbd, Toolbar, Tooltip } from "@renderer/components/ui";
 import { selectOutputMemo, useProjectionStore } from "@renderer/stores/projection.store";
+import { useDisplayStore } from "@renderer/stores/display.store";
 import { useProgramStore } from "@renderer/stores/program.store";
 import { goLive, setOverlayDirect, toggleOverlay } from "@renderer/lib/actions/playback";
 import { hasUnsavedChanges, newProgram, saveCurrentProgram } from "@renderer/lib/actions/programs";
@@ -127,10 +128,10 @@ export function TopBar({ onOpenPrograms, onOpenSettings }: TopBarProps) {
           </Tooltip>
         </div>
 
-        <div className="flex items-center justify-end gap-1.5 px-3">
+        <div className="flex items-center justify-end gap-1 px-3">
           <Tooltip content={<>{t("footerHints.logo")}<Kbd>L</Kbd></>}>
             <Button
-              className="w-24 px-2"
+              className="px-2"
               // Pressed again it uncovers, like its key (owner, 2026-11-16).
               onClick={() => void toggleOverlay("logo")}
               size="sm"
@@ -143,7 +144,7 @@ export function TopBar({ onOpenPrograms, onOpenSettings }: TopBarProps) {
           </Tooltip>
           <Tooltip content={<>{t("footerHints.black")}<Kbd>B</Kbd></>}>
             <Button
-              className="w-24 px-2"
+              className="px-2"
               // Pressed again it uncovers, like its key (owner, 2026-11-16).
               onClick={() => void toggleOverlay("black")}
               size="sm"
@@ -156,7 +157,7 @@ export function TopBar({ onOpenPrograms, onOpenSettings }: TopBarProps) {
           </Tooltip>
           <Tooltip content={t("footerHints.live")}>
             <Button
-              className="w-24 px-2"
+              className="px-2"
               disabled={base === null}
               onClick={() => void setOverlayDirect("none")}
               size="sm"
@@ -169,6 +170,17 @@ export function TopBar({ onOpenPrograms, onOpenSettings }: TopBarProps) {
               variant="outline"
             >
               <Icon name="display" /> {t("footer.live")}
+            </Button>
+          </Tooltip>
+          <Tooltip content={t("footerHints.stopLive")}>
+            <Button
+              className="px-2"
+              disabled={!presentationOpen}
+              onClick={() => void useDisplayStore.getState().close()}
+              size="sm"
+              variant="outline"
+            >
+              <Icon name="offAir" /> {t("footer.stopLive")}
             </Button>
           </Tooltip>
         </div>

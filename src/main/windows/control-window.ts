@@ -39,7 +39,8 @@ export function createControlWindow(): BrowserWindow {
   // `void`, not a `.catch`: a failed load is a startup failure with nothing
   // useful to do about it here, and `unhandledRejection` below already
   // writes it to `crash.log`.
-  void loadPage(win, "index.html");
+  const query = process.argv.includes("--no-splash") ? { noSplash: "1" } : undefined;
+  void loadPage(win, "index.html", query);
 
   win.once("ready-to-show", () => win.show());
   // A dead page left the operator without controls for the rest of the service, with only quitting left, which took

@@ -2,7 +2,7 @@
  *  the errors that reach a toast or a panel. Spanish is the reference locale,
  *  as in the renderer: `MainMessages` is this file's type. */
 const es = {
-  window: { projectionTitle: "Himnova Live · Proyección", stageTitle: "Himnova Live · Escenario" },
+  window: { projectionTitle: "AltPresenter · Proyección", stageTitle: "AltPresenter · Escenario" },
   menu: {
     about: "Acerca de {app}",
     services: "Servicios",
@@ -42,17 +42,17 @@ const es = {
     dbRestoreButton: "Restaurar la copia del {date}",
     crashTitle: "Error inesperado",
     crashRunning:
-      "Himnova Live sigue funcionando, pero algo falló por dentro. Reiniciá la app cuando puedas. Si vuelve a pasar, el detalle de abajo ayuda a encontrar la causa.",
+      "AltPresenter sigue funcionando, pero algo falló por dentro. Reiniciá la app cuando puedas. Si vuelve a pasar, el detalle de abajo ayuda a encontrar la causa.",
     crashStartup:
-      "Himnova Live no pudo abrirse y se va a cerrar. Volvé a abrirla; si vuelve a pasar, el detalle de abajo ayuda a encontrar la causa.",
-    formerAppTitle: "La versión anterior, «Lumina Live», se movió a la Papelera",
-    formerAppDetail: "Ahora la app se llama Himnova Live: abrila desde Aplicaciones. Tus programas, la biblioteca y la configuración siguen como estaban.",
+      "AltPresenter no pudo abrirse y se va a cerrar. Volvé a abrirla; si vuelve a pasar, el detalle de abajo ayuda a encontrar la causa.",
+    formerAppTitle: "La versión anterior se movió a la Papelera",
+    formerAppDetail: "Ahora la app se llama AltPresenter: abrila desde Aplicaciones. Tus programas, la biblioteca y la configuración siguen como estaban.",
     controlDownTitle: "La ventana de control no volvió",
     controlDownMessage: "La ventana de control se cerró por un error varias veces seguidas y no volvió sola.",
     controlDownDetail: "Lo que está al aire sigue igual. «Reintentar» la vuelve a abrir sobre lo que está al aire; si se cierra otra vez, vuelve este aviso.",
     controlDownRetry: "Reintentar",
     controlDownLeave: "Dejarla así",
-    closeDeadTitle: "¿Cerrar Himnova Live?",
+    closeDeadTitle: "¿Cerrar AltPresenter?",
     closeDeadDetail: "La ventana de control no responde y no puede mostrar qué está al aire. Cerrar apaga el proyector, el escenario y el sonido.",
     closeAnyway: "Cerrar igualmente",
     cancel: "Cancelar",
@@ -79,7 +79,7 @@ const es = {
     deckPassword:
       "La presentación tiene contraseña para abrirla. Abrila en PowerPoint, quitale la contraseña (Archivo ▸ Información ▸ Proteger presentación) y guardala de nuevo.",
     deckOldFormat:
-      "La presentación es de PowerPoint 95 o anterior, un formato que Himnova Live no lee. Abrila en un PowerPoint más nuevo y guardala como .pptx.",
+      "La presentación es de PowerPoint 95 o anterior, un formato que AltPresenter no lee. Abrila en un PowerPoint más nuevo y guardala como .pptx.",
     notAPresentation:
       "No se pudo abrir el archivo como presentación: puede estar dañado o no ser una presentación. Probá abrirlo en PowerPoint y guardarlo de nuevo como .pptx.",
     deckTooSlow:
@@ -112,6 +112,7 @@ const es = {
     bundledNotFound: "Esa versión no viene incluida en esta instalación.",
     versionNotFound: "Esa versión de la Biblia ya no está instalada.",
     invalidLanguage: "El idioma de la versión no es válido.",
+    sampleSaveTitle: "Guardar Biblia JSON de ejemplo",
   },
   library: {
     relocateKindMismatch: "El archivo elegido no es del mismo tipo que el original.",
@@ -125,10 +126,10 @@ const es = {
   },
   backups: {
     failed: "No se pudo hacer la copia.",
-    unreadable: "No se pudo leer ese archivo: no es una copia de Himnova Live.",
+    unreadable: "No se pudo leer ese archivo: no es una copia de AltPresenter.",
     damaged: "Esa copia está dañada y no se puede restaurar.",
-    notHimnova: "Ese archivo no es una copia de Himnova Live.",
-    newer: "Esa copia es de una versión más nueva de Himnova Live. Actualizá la app y probá de nuevo.",
+    notHimnova: "Ese archivo no es una copia de AltPresenter.",
+    newer: "Esa copia es de una versión más nueva de AltPresenter. Actualizá la app y probá de nuevo.",
   },
   scenes: {
     invalid: "La escena tiene campos inválidos.",
@@ -144,11 +145,11 @@ const es = {
     invalidTheme: "El tema tiene campos inválidos.",
     ewNotFound: "Ahí no hay una base de canciones de EasyWorship. Elegí su Songs.db, en la carpeta Databases\\Data de su perfil.",
     ewUnreadable: "No se pudo abrir la base de canciones de EasyWorship.",
-    ewOld: "Esa es la base de canciones de un EasyWorship viejo (2009 o anterior), que Himnova no lee. Desde EasyWorship 6 o 7 sí se importan.",
+    ewOld: "Esa es la base de canciones de un EasyWorship viejo (2009 o anterior), que AltPresenter no lee. Desde EasyWorship 6 o 7 sí se importan.",
     importPickTitle: "Elegí las canciones para importar",
     importFilter: "Canciones (OpenLyrics, SongSelect, ChordPro, OpenLP, EasyWorship)",
     fileMissing: "No se encuentra el archivo de esta canción: se movió o se borró.",
-    fileChanged: "El archivo de esta canción cambió fuera de Himnova. Si guardás de nuevo, lo reemplaza lo que estás editando; si cerrás sin guardar, queda el del disco.",
+    fileChanged: "El archivo de esta canción cambió fuera de AltPresenter. Si guardás de nuevo, lo reemplaza lo que estás editando; si cerrás sin guardar, queda el del disco.",
     fileTooLong: "Esta canción es más larga de lo que la app guarda y se ve recortada: su archivo no se reescribe, para no perder lo que no entró. Editala en la app del archivo.",
     fileUnwritable: "No se pudo escribir el archivo de esta canción: ¿está abierto en otra app, es de solo lectura o falta permiso? Lo editado sigue acá: cerralo y guardá de nuevo.",
     openLpUnreadable: "Ese archivo no es una base de canciones de OpenLP (songs.sqlite) o no se pudo abrir.",

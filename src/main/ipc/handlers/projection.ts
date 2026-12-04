@@ -153,7 +153,7 @@ export const projectionHandlers: Pick<
   },
 
   "stage:show": (output) => showOnStage(output),
-  "projection:autoOpen": () => !process.argv.includes("--no-auto-projector"),
+  "projection:autoOpen": () => false,
   "stage:getSnapshot": () => stageSnapshot(),
   "stage:shown": () => stageShown(),
   "stage:reopen": () => reopenStageWindow(),

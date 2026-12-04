@@ -1,7 +1,7 @@
 import type { MainMessages } from "./es";
 
 const en: MainMessages = {
-  window: { projectionTitle: "Himnova Live · Projection", stageTitle: "Himnova Live · Stage" },
+  window: { projectionTitle: "AltPresenter · Projection", stageTitle: "AltPresenter · Stage" },
   menu: {
     about: "About {app}",
     services: "Services",
@@ -41,17 +41,17 @@ const en: MainMessages = {
     dbRestoreButton: "Restore the copy from {date}",
     crashTitle: "Unexpected error",
     crashRunning:
-      "Himnova Live is still running, but something failed inside it. Restart the app when you can. If it happens again, the details below help find the cause.",
+      "AltPresenter is still running, but something failed inside it. Restart the app when you can. If it happens again, the details below help find the cause.",
     crashStartup:
-      "Himnova Live couldn't start and will close. Open it again; if it happens again, the details below help find the cause.",
-    formerAppTitle: "The previous version, “Lumina Live”, was moved to the Trash",
-    formerAppDetail: "The app is now called Himnova Live: open it from Applications. Your schedules, library and settings are as they were.",
+      "AltPresenter couldn't start and will close. Open it again; if it happens again, the details below help find the cause.",
+    formerAppTitle: "The previous version was moved to the Trash",
+    formerAppDetail: "The app is now called AltPresenter: open it from Applications. Your schedules, library and settings are as they were.",
     controlDownTitle: "The control window did not come back",
     controlDownMessage: "The control window closed because of an error several times in a row and did not come back on its own.",
     controlDownDetail: "What is live goes on as it is. “Retry” opens it again over what is live; if it closes again, this notice comes back.",
     controlDownRetry: "Retry",
     controlDownLeave: "Leave it",
-    closeDeadTitle: "Close Himnova Live?",
+    closeDeadTitle: "Close AltPresenter?",
     closeDeadDetail: "The control window is not responding and cannot show what is live. Closing turns off the projector, the stage and the sound.",
     closeAnyway: "Close anyway",
     cancel: "Cancel",
@@ -77,7 +77,7 @@ const en: MainMessages = {
     deckPassword:
       "The presentation has a password to open it. Open it in PowerPoint, remove the password (File ▸ Info ▸ Protect Presentation) and save it again.",
     deckOldFormat:
-      "This presentation is from PowerPoint 95 or earlier, a format Himnova Live doesn't read. Open it in a newer PowerPoint and save it as .pptx.",
+      "This presentation is from PowerPoint 95 or earlier, a format AltPresenter doesn't read. Open it in a newer PowerPoint and save it as .pptx.",
     notAPresentation:
       "The file couldn't be opened as a presentation: it may be damaged, or not be a presentation. Try opening it in PowerPoint and saving it again as .pptx.",
     deckTooSlow:
@@ -110,6 +110,7 @@ const en: MainMessages = {
     bundledNotFound: "That version is not included in this installation.",
     versionNotFound: "That Bible version is no longer installed.",
     invalidLanguage: "The version's language is not valid.",
+    sampleSaveTitle: "Save sample JSON Bible",
   },
   library: {
     relocateKindMismatch: "The chosen file isn't the same type as the original.",
@@ -123,10 +124,10 @@ const en: MainMessages = {
   },
   backups: {
     failed: "Couldn't make the backup.",
-    unreadable: "Couldn't read that file: it isn't a Himnova Live backup.",
+    unreadable: "Couldn't read that file: it isn't an AltPresenter backup.",
     damaged: "That backup is damaged and can't be restored.",
-    notHimnova: "That file isn't a Himnova Live backup.",
-    newer: "That backup is from a newer version of Himnova Live. Update the app and try again.",
+    notHimnova: "That file isn't an AltPresenter backup.",
+    newer: "That backup is from a newer version of AltPresenter. Update the app and try again.",
   },
   scenes: {
     invalid: "The scene has invalid fields.",
@@ -142,11 +143,11 @@ const en: MainMessages = {
     invalidTheme: "The theme has invalid fields.",
     ewNotFound: "There is no EasyWorship song database there. Choose its Songs.db, in its profile's Databases\\Data folder.",
     ewUnreadable: "EasyWorship's song database couldn't be opened.",
-    ewOld: "That is the song database of an old EasyWorship (2009 or earlier), which Himnova can't read. Songs from EasyWorship 6 or 7 can be imported.",
+    ewOld: "That is the song database of an old EasyWorship (2009 or earlier), which AltPresenter can't read. Songs from EasyWorship 6 or 7 can be imported.",
     importPickTitle: "Import songs",
     importFilter: "Songs (OpenLyrics, SongSelect, ChordPro, OpenLP, EasyWorship)",
     fileMissing: "This song's file can't be found: it was moved or deleted.",
-    fileChanged: "This song's file changed outside Himnova. Saving again replaces it with what you are editing; closing without saving keeps the one on disk.",
+    fileChanged: "This song's file changed outside AltPresenter. Saving again replaces it with what you are editing; closing without saving keeps the one on disk.",
     fileTooLong: "This song is longer than the app keeps and shows cut: its file is not rewritten, so nothing that did not fit is lost. Edit it in the file's own program.",
     fileUnwritable: "Couldn't write this song's file: is it open in another program, read-only, or without permission? Your edit is still here: close it and save again.",
     openLpUnreadable: "That file isn't an OpenLP song database (songs.sqlite), or it couldn't be opened.",
