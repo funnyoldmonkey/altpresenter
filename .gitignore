@@ -25,3 +25,6 @@ Desktop.ini
 # Fetched automatically by `scripts/fetch-binaries.ts` (Windows libmpv-2.dll is >100 MB), or built by native/build.sh.
 resources/engine/
 native/.build/
+
+# Local custom Bible files kept out of git.
+bible_json/
