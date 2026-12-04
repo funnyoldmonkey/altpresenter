@@ -1,0 +1,5 @@
+/* The macOS permission prompts in Spanish; English is in package.json's mac.extendInfo (audit U18). */
+"NSCameraUsageDescription" = "AltPresenter muestra en el proyector la cámara o capturadora que agregues como entrada.";
+"NSMicrophoneUsageDescription" = "AltPresenter hace sonar el audio de la cámara o capturadora que agregues como entrada.";
+"NSLocalNetworkUsageDescription" = "AltPresenter manda la proyección por NDI a programas como OBS, en tu red local.";
+"NSAudioCaptureUsageDescription" = "AltPresenter manda su propio sonido (videos, música, himnos) con la proyección por NDI.";
