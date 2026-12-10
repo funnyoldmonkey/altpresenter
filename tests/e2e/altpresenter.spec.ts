@@ -17,7 +17,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.6")).toBeVisible();
+  await expect(dialog.getByText("v1.0.7")).toBeVisible();
   await expect(dialog.getByText("Built for the sole use of Revival Christian Ministry.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -172,7 +172,7 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-    await expect(splash.getByText("v1.0.6")).toBeVisible();
+    await expect(splash.getByText("v1.0.7")).toBeVisible();
     await expect(splash.getByText("Live Projection")).toBeVisible();
     await expect(splash.getByText("Built for the sole use of Revival Christian Ministry.")).toBeVisible();
     await expect(splash.getByText("Built by Jall Fiel.")).toBeVisible();
@@ -345,10 +345,49 @@ test("Single Song Style, Verse Style without background picker, and Settings Bac
   await settings.getByTestId("youtube-reset-btn").click();
   await expect(settings.getByTestId("youtube-url-input")).toHaveValue("");
 
+  // Settings > Lyrics Finder sits right above YouTube Downloader with mutually exclusive Title/Lyrics search
+  // and chord-sheet paste cleanup that opens pre-filled in the New Song Editor.
+  const lyricsTab = settings.getByRole("tab", { name: "Lyrics Finder" });
+  await expect(lyricsTab).toBeVisible();
+  await lyricsTab.click();
+
+  const titleInput = settings.getByTestId("lyrics-title-input");
+  const snippetInput = settings.getByTestId("lyrics-snippet-input");
+  await titleInput.fill("Way Maker");
+  await expect(snippetInput).toBeDisabled();
+  await settings.getByTestId("lyrics-reset-btn").click();
+  await expect(titleInput).toHaveValue("");
+  await expect(snippetInput).toBeEnabled();
+
+  await snippetInput.fill("You are here moving in our midst");
+  await expect(titleInput).toBeDisabled();
+  await settings.getByTestId("lyrics-reset-btn").click();
+  await expect(titleInput).toBeEnabled();
+
+  await settings.getByTestId("lyrics-paste-title").fill("Way Maker");
+  await settings
+    .getByTestId("lyrics-paste-input")
+    .fill("[Verse]\n[ch]G[/ch]   [ch]D[/ch]\nYou are here moving in our midst\n\n[Chorus]\n[G]Way maker miracle worker");
+  const previewCard = settings.getByTestId("lyrics-paste-preview");
+  await expect(previewCard).toContainText("[Verse 1]");
+  await expect(previewCard).toContainText("You are here moving in our midst");
+  await expect(previewCard).not.toContainText("[ch]");
+
+  await settings.getByTestId("lyrics-paste-import-btn").click();
+  const editorDialog = control.getByRole("dialog", { name: "Songs" });
+  await expect(editorDialog).toBeVisible();
+  await expect(editorDialog.getByPlaceholder("Song title")).toHaveValue("Way Maker");
+  await expect(editorDialog.getByRole("textbox", { name: "Lyrics" })).toContainText("You are here moving in our midst");
+  await editorDialog.getByRole("button", { name: "Close" }).click();
+  await control.getByRole("button", { name: "Discard changes" }).click();
+  await expect(editorDialog).toBeHidden();
+
   // Settings > Bible shows only English bundled Bibles and omits non-English bundled listings/language pickers
-  await settings.getByRole("tab", { name: "Bible" }).click();
-  await expect(settings.getByText("King James Version")).toBeVisible();
-  await expect(settings.getByText(/Reina-Valera 1909|Riveduta 1927|Almeida 1911/)).toHaveCount(0);
+  await control.getByRole("button", { name: "Settings" }).click();
+  const settingsReopened = control.getByRole("dialog", { name: "Settings" });
+  await settingsReopened.getByRole("tab", { name: "Bible" }).click();
+  await expect(settingsReopened.getByText("King James Version")).toBeVisible();
+  await expect(settingsReopened.getByText(/Reina-Valera 1909|Riveduta 1927|Almeida 1911/)).toHaveCount(0);
 });
 
 test.describe("Backgrounds migration modal & independent persistent BG layer", () => {
