@@ -104,6 +104,17 @@ While a song is **LIVE**, press a key to jump directly to a section (or hold `Sh
 
 ## Changelog
 
+### `v1.0.4`
+
+**All Caps Styling & Top-Aligned Section Jumps**
+
+- **All Caps for Both Songs & Bible:**
+  - Renamed **"Capitals"** → **"All caps"** inside **Song style › Lyrics** for clarity.
+  - Added an **"All caps"** switch under **Verse style › Verse** so Scripture passages can be projected in uppercase without altering the underlying Bible text (with automatic fit re-measurement).
+- **Top-Align Song Section Jumps (`Preview` & `Live`):**
+  - Clicking `V1`, `V2`, `C`, etc. or pressing live section shortcuts (`1`–`9`, `C`, `P`, `R`, `I`, `F`) now scrolls the compact lyric list so the first slide of the target section sits at the top of the list viewport (naturally stopping when near the bottom of the song).
+  - Slide-by-slide `↑` / `↓` stepping keeps smooth `nearest` scrolling.
+
 ### `v1.0.3`
 
 **Focus-Aware `↑` / `↓` Navigation & Automatic Update Popup**
@@ -228,11 +239,11 @@ npm.cmd run build
 
 Releases are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
-1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.3`).
+1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.4`).
 2. Commit and push to `main`, then push a matching tag:
    ```bash
-   git tag v1.0.3
-   git push origin v1.0.3
+   git tag v1.0.4
+   git push origin v1.0.4
    ```
 3. GitHub Actions validates that the tag matches `package.json`, builds Windows (`AltPresenter-win-x64.exe` + `latest.yml` + `.blockmap`) and macOS (`AltPresenter-mac-arm64.dmg` + `latest-mac.yml` + `.blockmap`) in parallel, and publishes the GitHub Release marked **Latest** so installed copies receive the in-app update notification.
 

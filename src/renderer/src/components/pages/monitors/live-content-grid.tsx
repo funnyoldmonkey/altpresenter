@@ -25,6 +25,7 @@ export function LiveContentGrid() {
   const t = useT();
   const base = useProjectionStore((s) => s.base);
   const liveDeck = useProjectionStore((s) => s.liveDeck);
+  const songSectionJump = useProjectionStore((s) => s.songSectionJump);
   const verses = useBibleStore((s) => s.verses);
   const currentVerseIndex = useBibleStore((s) => s.currentVerseIndex);
   const currentVerseEndIndex = useBibleStore((s) => s.currentVerseEndIndex);
@@ -88,6 +89,7 @@ export function LiveContentGrid() {
         liveIndex={live}
         onSelect={gotoSongSlide}
         scrollToIndex={base.slideIndex}
+        sectionJump={songSectionJump}
         selectedIndex={live}
         song={base.song}
       />

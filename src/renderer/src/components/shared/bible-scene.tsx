@@ -273,7 +273,11 @@ export function BibleScene({
     textAlign: style.textAlign,
     width: `${style.maxWidthCqw}cqw`,
   };
-  const verseStyle = { ...textStyle(style.text), fontSize: `${sizeCqw}cqw` };
+  const verseStyle = {
+    ...textStyle(style.text),
+    fontSize: `${sizeCqw}cqw`,
+    ...(style.uppercase ? { textTransform: "uppercase" as const } : {}),
+  };
   const columnRef = (column: number) => (el: HTMLParagraphElement | null) => {
     textRefs.current[column] = el;
   };

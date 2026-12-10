@@ -104,6 +104,8 @@ export type BibleStyle = {
   verticalAlign: SceneVerticalAlign;
   /** The verse itself. */
   text: SceneTextStyle;
+  /** Render scripture body in uppercase without modifying stored verse text. */
+  uppercase: boolean;
   /** The reference line, and the version label when it is shown. */
   reference: SceneTextStyle;
   textAlign: TextAlign;
@@ -166,6 +168,7 @@ export const DEFAULT_BIBLE_STYLE: BibleStyle = {
   fontFamily: null,
   verticalAlign: "middle",
   text: { sizeCqw: 3.5, color: "#ffffff", weight: 300, shadow: true, shadowStrength: DEFAULT_SHADOW_STRENGTH },
+  uppercase: false,
   reference: { sizeCqw: 2, color: "#ffffff", weight: 600, shadow: true, shadowStrength: DEFAULT_SHADOW_STRENGTH },
   textAlign: "center",
   // Tailwind's `leading-snug`.

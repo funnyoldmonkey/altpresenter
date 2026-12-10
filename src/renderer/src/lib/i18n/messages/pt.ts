@@ -1062,6 +1062,7 @@ const pt: Messages = {
       showReference: "Mostrar a referência",
       showReferenceHint: "A citação (“João 3:16”) abaixo ou acima do versículo.",
       referencePosition: "Posição",
+      uppercase: "Maiúsculas",
       referenceCase: "Maiúsculas",
       versionDisplay: "Mostrar a versão",
       versionDisplayHint: "O nome da versão, como estiver salvo na seção Bíblia.",

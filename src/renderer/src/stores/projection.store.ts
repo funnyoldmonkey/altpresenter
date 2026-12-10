@@ -267,9 +267,13 @@ export type ProjectionStoreState = {
     slideIndex: number,
     language?: SongLanguage,
   ) => void;
+  /** Last section button/shortcut jump inside a live song: monotonically bumped
+   *  so clicking/pressing even the same section scrolls its first slide back to top. */
+  songSectionJump: { index: number; seq: number } | null;
+
   /** Moves within the live song — a slide of the order (1-based, clamped) or
    *  a detour off it. A cut, like a verse, and it shows the lyrics again. */
-  setSongPosition: (position: SongPosition) => void;
+  setSongPosition: (position: SongPosition, options?: { sectionJump?: boolean }) => void;
   /** T: only the theme's background on the projector, or the lyrics back. */
   setLyricsHidden: (hidden: boolean) => void;
   /** T: only the stage background on the projector, or the Bible verse back. */
@@ -460,11 +464,13 @@ export const useProjectionStore = create<ProjectionStoreState>()(
     slideText: { fallbackFont: null, locale: "es" },
     livePlates: [],
     plateHideClocks: {},
+    songSectionJump: null,
 
     setBase: (base) =>
       set((state) => {
         const next = {
           base,
+          songSectionJump: null,
           videoPaused: false,
           videoVolume: defaultMediaVolume(),
           slideEntry: null,
@@ -559,7 +565,7 @@ export const useProjectionStore = create<ProjectionStoreState>()(
         return { ...next, mediaErrors: errorsAfter(state, next) };
       }),
 
-    setSongPosition: (position) =>
+    setSongPosition: (position, options) =>
       set((state) => {
         const { base } = state;
         if (base?.kind !== "song") return state;
@@ -568,17 +574,27 @@ export const useProjectionStore = create<ProjectionStoreState>()(
           slideIndex === base.slideIndex &&
           JSON.stringify(position.detour) === JSON.stringify(base.detour) &&
           !base.lyricsHidden;
-        return same
-          ? state
-          : {
-              base: {
-                ...base,
-                slideIndex,
-                detour: position.detour,
-                lyricsHidden: false,
-                enterSeq: base.enterSeq + 1,
-              },
-            };
+        let nextJump = state.songSectionJump;
+        if (options?.sectionJump) {
+          const targetSlide = position.detour
+            ? (() => {
+                const match = base.song.slides.findIndex((slide) => slide.sectionKey === position.detour?.sectionKey);
+                return match >= 0 ? match + 1 : slideIndex;
+              })()
+            : slideIndex;
+          nextJump = { index: targetSlide, seq: (state.songSectionJump?.seq ?? 0) + 1 };
+        }
+        if (same) return options?.sectionJump ? { songSectionJump: nextJump } : state;
+        return {
+          ...(options?.sectionJump ? { songSectionJump: nextJump } : {}),
+          base: {
+            ...base,
+            slideIndex,
+            detour: position.detour,
+            lyricsHidden: false,
+            enterSeq: base.enterSeq + 1,
+          },
+        };
       }),
 
     setLyricsHidden: (hidden) =>
