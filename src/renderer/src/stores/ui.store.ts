@@ -1,4 +1,5 @@
 import { create } from "zustand";
+import type { SongDraft } from "@renderer/components/pages/songs/song-draft";
 
 export type SettingsSection =
   | "projection"
@@ -9,6 +10,7 @@ export type SettingsSection =
   | "bible"
   | "songs"
   | "system"
+  | "lyrics"
   | "youtube"
   | "backups"
   | "about";
@@ -52,6 +54,10 @@ type UiStoreState = {
    *  question to ask. `null` when closed; otherwise why it is asking. */
   closeGuard: CloseGuardReasons | null;
   setCloseGuard: (reasons: CloseGuardReasons | null) => void;
+  /** Pre-filled New Song draft handed off from Lyrics Finder (opens the global New Song editor). */
+  pendingNewSongDraft: Partial<SongDraft> | null;
+  openNewSongWithDraft: (draft: Partial<SongDraft>) => void;
+  clearPendingNewSongDraft: () => void;
   /** How many full-screen editors are open with unsaved changes: each
    *  `EditorScreen` counts itself in (`holdUnsavedEditor`), so a quit asks
    *  about them like it asks about the schedule (2026-11-06). */
@@ -80,6 +86,9 @@ export const useUiStore = create<UiStoreState>((set) => ({
   setRemoveAssetConfirmId: (removeAssetConfirmId) => set({ removeAssetConfirmId }),
   closeGuard: null,
   setCloseGuard: (closeGuard) => set({ closeGuard }),
+  pendingNewSongDraft: null,
+  openNewSongWithDraft: (pendingNewSongDraft) => set({ settingsSection: null, pendingNewSongDraft }),
+  clearPendingNewSongDraft: () => set({ pendingNewSongDraft: null }),
   unsavedEditors: 0,
 }));
 

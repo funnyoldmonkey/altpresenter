@@ -3,6 +3,7 @@ import { AppShell } from "@renderer/components/pages/layout/AppShell";
 import { StartupSplash } from "@renderer/components/pages/layout/StartupSplash";
 import { ProgramsModal } from "@renderer/components/pages/programs/ProgramsModal";
 import { SettingsModal } from "@renderer/components/pages/settings/SettingsModal";
+import { SongEditorModal } from "@renderer/components/pages/songs/SongEditorModal";
 import { FirstStepsPanel } from "@renderer/components/pages/welcome/FirstStepsPanel";
 import { WelcomeScreen } from "@renderer/components/pages/welcome/WelcomeScreen";
 import { WhatsNewScreen } from "@renderer/components/pages/welcome/WhatsNewScreen";
@@ -39,6 +40,7 @@ import {
 import { loadScenes } from "@renderer/lib/actions/utility";
 import { loadPlates } from "@renderer/lib/actions/overlays";
 import { loadSongs, refreshLiveSong } from "@renderer/lib/actions/songs";
+import { previewSong } from "@renderer/lib/actions/preview";
 import { useProgramStore } from "@renderer/stores/program.store";
 import { useSettingsStore } from "@renderer/stores/settings.store";
 import { useBibleStore } from "@renderer/stores/bible.store";
@@ -97,6 +99,8 @@ export function App() {
   const setRemoveAssetConfirmId = useUiStore((s) => s.setRemoveAssetConfirmId);
   const closeGuard = useUiStore((s) => s.closeGuard);
   const setCloseGuard = useUiStore((s) => s.setCloseGuard);
+  const pendingNewSongDraft = useUiStore((s) => s.pendingNewSongDraft);
+  const clearPendingNewSongDraft = useUiStore((s) => s.clearPendingNewSongDraft);
   const savedProgram = useProgramStore((s) => s.currentProgramId !== null);
   /** `ConfirmModal` reports the close the same way whether the operator
    *  confirmed or backed out, and the two mean opposite things to main: one
@@ -328,6 +332,26 @@ export function App() {
         open={settingsOpen}
       >
         <SettingsModal />
+      </ModalBoundary>
+      <ModalBoundary
+        onCrash={() => {
+          clearPendingNewSongDraft();
+          toast.danger(t("app.modalCrashed"));
+        }}
+        open={pendingNewSongDraft !== null}
+      >
+        <SongEditorModal
+          initialDraft={pendingNewSongDraft}
+          onOpenChange={(open) => {
+            if (!open) clearPendingNewSongDraft();
+          }}
+          onSaved={(song) => {
+            previewSong(song.id);
+            clearPendingNewSongDraft();
+          }}
+          open={pendingNewSongDraft !== null}
+          songId={null}
+        />
       </ModalBoundary>
       <ModalBoundary
         onCrash={() => {

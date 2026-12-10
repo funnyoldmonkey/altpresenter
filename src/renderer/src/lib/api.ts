@@ -24,6 +24,7 @@ import type { SongThemeUpsert, SongUpsert } from "@shared/types/song";
 import type { CloseDecision } from "@shared/types/window";
 import type { DecoderSupport } from "@shared/types/media";
 import type { YoutubeDownloadRequest, YoutubeToolId } from "@shared/types/youtube";
+import type { LyricsOpenSearchRequest } from "@shared/types/lyrics";
 
 /** Thin per-domain facade over `invoke` — pure readability sugar in the
  *  renderer, not a second definition of the contract: every method's types
@@ -243,5 +244,11 @@ export const api = {
     reset: () => invoke("youtube:reset", undefined),
     downloadStatus: () => invoke("youtube:downloadStatus", undefined),
     openFolder: (kind: "video" | "audio") => invoke("youtube:openFolder", { kind }),
+  },
+  lyrics: {
+    openSearch: (req: LyricsOpenSearchRequest) => invoke("lyrics:openSearch", req),
+    scanPage: () => invoke("lyrics:scanPage", undefined),
+    closeBrowser: () => invoke("lyrics:closeBrowser", undefined),
+    status: () => invoke("lyrics:status", undefined),
   },
 };

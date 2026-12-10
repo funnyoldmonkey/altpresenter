@@ -7,6 +7,7 @@ import type {
   YoutubeToolId,
   YoutubeToolsState,
 } from "../types/youtube";
+import type { LyricsBrowserStatus, LyricsOpenSearchRequest } from "../types/lyrics";
 import type { DisplayInfo, ProjectorFit } from "../types/display";
 import type {
   DecoderSupport,
@@ -509,6 +510,11 @@ export type IpcContract = {
   "youtube:reset": { req: void; res: YoutubeDownloadState };
   "youtube:downloadStatus": { req: void; res: YoutubeDownloadState };
   "youtube:openFolder": { req: { kind: "video" | "audio" }; res: void };
+
+  "lyrics:openSearch": { req: LyricsOpenSearchRequest; res: LyricsBrowserStatus };
+  "lyrics:scanPage": { req: void; res: LyricsBrowserStatus };
+  "lyrics:closeBrowser": { req: void; res: void };
+  "lyrics:status": { req: void; res: LyricsBrowserStatus };
 };
 
 export type IpcChannel = keyof IpcContract;
@@ -602,6 +608,7 @@ export type IpcEvents = {
   "ndi-status": NdiOutputStatus;
   "youtube-tools-status": YoutubeToolsState;
   "youtube-download-status": YoutubeDownloadState;
+  "lyrics-browser-status": LyricsBrowserStatus;
 };
 
 export type IpcEventName = keyof IpcEvents;

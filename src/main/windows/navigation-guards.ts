@@ -1,4 +1,5 @@
-import type { WebContents } from "electron";
+import { session, type WebContents } from "electron";
+import { LYRICS_BROWSER_PARTITION } from "@shared/types/lyrics";
 
 /**
  * The two lines Electron's security checklist has called mandatory for years,
@@ -34,22 +35,41 @@ function isSamePage(current: string, next: string): boolean {
   }
 }
 
+function isHttpUrl(rawUrl: string): boolean {
+  try {
+    const parsed = new URL(rawUrl);
+    return parsed.protocol === "https:" || parsed.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
+
 export function installNavigationGuards(contents: WebContents): void {
+  const isLyricsBrowser = contents.session === session.fromPartition(LYRICS_BROWSER_PARTITION);
+
   // `loadURL`/`loadFile` are programmatic and never emit this, so the app's
   // own startup and the projection window's rebuild are unaffected. A reload
   // (⌘R, HMR) targets the same page and is allowed through.
   contents.on("will-navigate", (event, url) => {
-    if (isSamePage(contents.getURL(), url)) return;
+    if (isLyricsBrowser) {
+      if (isHttpUrl(url)) return;
+    } else if (isSamePage(contents.getURL(), url)) {
+      return;
+    }
     event.preventDefault();
     console.warn("[security] blocked navigation to", url);
   });
 
   // No window in this app is ever opened from the renderer: the projection
   // window is created by main, on request, over IPC.
-  contents.setWindowOpenHandler(({ url }) => {
-    console.warn("[security] blocked window.open to", url);
-    return { action: "deny" };
-  });
+  // The sandboxed Lyrics Finder browser attaches its own `setWindowOpenHandler`
+  // to open external links inside the same browser window.
+  if (!isLyricsBrowser) {
+    contents.setWindowOpenHandler(({ url }) => {
+      console.warn("[security] blocked window.open to", url);
+      return { action: "deny" };
+    });
+  }
 
   // There are no `<webview>`s. Denying the attach keeps it that way even if
   // markup ever reaches the renderer that thinks otherwise.

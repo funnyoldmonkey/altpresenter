@@ -57,6 +57,8 @@ import { SongOrderField } from "./song-order-field";
 
 
 type SongEditorModalProps = {
+  /** Optional initial fields when opening a pre-filled new song (e.g. from Lyrics Finder). */
+  initialDraft?: Partial<SongDraft> | null;
   onOpenChange: (open: boolean) => void;
   /** After a save: the tab previews what was saved. */
   onSaved: (song: Song) => void;
@@ -79,7 +81,7 @@ type SongEditorModalProps = {
  * it is edited — and a live song is re-dressed in place on save
  * (`refreshLiveSong`), on the same section and slide.
  */
-export function SongEditorModal({ onOpenChange, onSaved, open, songId }: SongEditorModalProps) {
+export function SongEditorModal({ initialDraft = null, onOpenChange, onSaved, open, songId }: SongEditorModalProps) {
   const { locale, t } = useI18n();
   const songs = useSongStore((s) => s.songs);
   const theme = useSettingsStore((s) => s.settings["songs.style"]);
@@ -115,10 +117,11 @@ export function SongEditorModal({ onOpenChange, onSaved, open, songId }: SongEdi
     if (!open) return;
     shownRef.current += 1;
     const song = findSong(useSongStore.getState().songs, songId);
-    const loaded = song ? toSongDraft(song, locale) : emptySongDraft();
+    const base = emptySongDraft();
+    const loaded = song ? toSongDraft(song, locale) : initialDraft ? { ...base, ...initialDraft } : base;
     setCurrentId(song?.id ?? null);
     setDraft(loaded);
-    setBaseline(loaded);
+    setBaseline(song ? loaded : base);
     setSelected(1);
     setCaret(null);
     setTextTab("lyrics");

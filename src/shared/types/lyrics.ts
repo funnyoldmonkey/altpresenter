@@ -1,0 +1,35 @@
+export type LyricsSearchMode = "title" | "snippet";
+
+export type LyricsOpenSearchRequest = {
+  mode: LyricsSearchMode;
+  query: string;
+};
+
+export type LyricsExtractedSong = {
+  title: string;
+  artist: string | null;
+  lyrics: string;
+  firstVersePreview: string;
+  sectionsCount: number;
+  sourceUrl: string | null;
+};
+
+export type LyricsBrowserStatus = {
+  open: boolean;
+  loading: boolean;
+  url: string | null;
+  pageTitle: string | null;
+  extracted: LyricsExtractedSong | null;
+  error: string | null;
+};
+
+export const LYRICS_BROWSER_PARTITION = "persist:lyrics-browser";
+
+export const DEFAULT_LYRICS_BROWSER_STATUS: LyricsBrowserStatus = {
+  open: false,
+  loading: false,
+  url: null,
+  pageTitle: null,
+  extracted: null,
+  error: null,
+};
