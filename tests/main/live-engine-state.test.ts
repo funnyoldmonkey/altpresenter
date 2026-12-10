@@ -124,16 +124,20 @@ test("a live session that should play but stops moving is nudged once per stall"
   expect(watchStall(null, { time: 30, paused: false, ended: true }, false, 0)).toEqual({ next: null, nudge: null });
 });
 
-test("a song's video background: silent, looping, paused under BLACK or with no projector", () => {
+test("a persistent stage video background: plays for both song and bible, paused under BLACK or with no projector", () => {
   const songVideo = { url: engineAssetUrl(9), epoch: 2, fit: "cover" as const, posterUrl: "worship://asset/9/thumb?v=" };
   const base = { videoUnderlay: null, slideVideo: null, songVideo, plates: [], transition: INSTANT_TRANSITION };
   const song = { kind: "song", songId: 1, title: "t", lines: [], translation: null, footer: null, backgroundUrl: null, sizeCqw: 5, enter: null } as const;
-  const live = { ...song, theme: {} as never, ...base } as ProjectionOutput;
-  expect(liveEngineSongVideo(live, true)).toEqual({ url: engineAssetUrl(9), epoch: 2, startAtSeconds: 0, paused: false, volume: 0, loop: true });
+  const bible = { kind: "bible", text: "In the beginning", reference: "Genesis 1:1", versionLabel: null, parallel: null, style: {} as never, backgroundUrl: null } as const;
+  const liveSong = { ...song, theme: {} as never, ...base } as ProjectionOutput;
+  const liveBible = { ...bible, ...base } as ProjectionOutput;
+  expect(liveEngineSongVideo(liveSong, true)).toEqual({ url: engineAssetUrl(9), epoch: 2, startAtSeconds: 0, paused: false, volume: 0, loop: true });
+  expect(liveEngineSongVideo(liveBible, true)).toEqual({ url: engineAssetUrl(9), epoch: 2, startAtSeconds: 0, paused: false, volume: 0, loop: true });
   expect(liveEngineSongVideo({ kind: "black", ...base }, true)?.paused).toBe(true);
-  expect(liveEngineSongVideo(live, false)?.paused).toBe(true);
+  expect(liveEngineSongVideo(liveSong, false)?.paused).toBe(true);
+  expect(liveEngineSongVideo(liveBible, false)?.paused).toBe(true);
   // One Chromium plays needs no engine.
-  expect(liveEngineSongVideo({ ...live, songVideo: { ...songVideo, url: assetUrl(9) } }, true)).toBeNull();
+  expect(liveEngineSongVideo({ ...liveSong, songVideo: { ...songVideo, url: assetUrl(9) } }, true)).toBeNull();
 });
 
 test("BLACK pauses the running engine in place, and GO LIVE again is a new engine", () => {

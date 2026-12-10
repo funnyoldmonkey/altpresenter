@@ -8,7 +8,11 @@ import type { SettingsMap } from "@shared/types/settings";
 import type { CountdownClock, StageClockFormat, StageMessage, StageTextSize } from "@shared/types/stage";
 
 /** The Bible tab's cursor: a verse projected from it can tell what follows. */
-export type StageBibleCursor = { verses: readonly BibleVerseDTO[]; currentVerseIndex: number | null };
+export type StageBibleCursor = {
+  verses: readonly BibleVerseDTO[];
+  currentVerseIndex: number | null;
+  currentVerseEndIndex?: number | null;
+};
 
 /** What the stage panel set (the stage store) and how Settings ▸ Screens dresses it. */
 export type StageControls = {
@@ -70,11 +74,13 @@ export function stageSong(song: ResolvedSong): ResolvedSong {
 export function stageWords(output: ProjectionOutput, songSizeCqw: number = STAGE_SONG_THEME.minSizeCqw): ProjectionOutput {
   switch (output.kind) {
     case "song": {
-      const { songVideo: _video, ...song } = output;
+      const { songVideo: _video, stageBackgroundImage: _bg, ...song } = output;
       return { ...song, theme: STAGE_SONG_THEME, sizeCqw: songSizeCqw, translation: null, footer: null, backgroundUrl: null };
     }
-    case "bible":
-      return { ...output, style: STAGE_BIBLE_STYLE, backgroundUrl: null };
+    case "bible": {
+      const { songVideo: _video, stageBackgroundImage: _bg, ...bible } = output;
+      return { ...bible, style: STAGE_BIBLE_STYLE, backgroundUrl: null };
+    }
     default:
       return output;
   }
@@ -128,14 +134,16 @@ function nextOutput(state: ProjectionStoreState, bible: StageBibleCursor): Proje
       return position ? uncovered({ ...state, base: { ...base, ...position, lyricsHidden: false } }) : null;
     }
     case "bible": {
-      // The Bible tab's cursor: a verse projected from it (`projectVerse`), or a
+      // The Bible tab's cursor: a verse or range projected from it (`projectVerse`), or a
       // program's verse once its chapter reached the tab (`handLiveItemToTab`);
       // the tab browsed elsewhere since has none.
       const index = bible.currentVerseIndex;
-      const verse = index === null ? undefined : bible.verses[index + 1];
+      const endIndex = index === null ? null : Math.max(index, bible.currentVerseEndIndex ?? index);
+      const verse = endIndex === null ? undefined : bible.verses[endIndex + 1];
       if (!verse) return null;
       const reference = passageReference(verse.bookName, verse.chapter, verse.verse, verse.verse);
-      return uncovered({ ...state, base: { ...base, text: verse.text, reference } });
+      const { verses: _verses, ...rest } = base;
+      return uncovered({ ...state, base: { ...rest, text: verse.text, reference, textHidden: false } });
     }
     default:
       return null;
@@ -173,8 +181,13 @@ export function stageOutputFor(
         settings["stage.layout"],
         base?.kind === "deck" || base?.kind === "song" || (base?.kind === "bible" && bible.currentVerseIndex !== null),
       );
-  // Hidden lyrics are the one cover the band does not get, and without a word (owner, 2026-11-13).
-  const shown = base?.kind === "song" && base.lyricsHidden ? { ...state, base: { ...base, lyricsHidden: false } } : state;
+  // Hidden lyrics / scripture are the one cover the band does not get, and without a word (owner, 2026-11-13).
+  const shown =
+    base?.kind === "song" && base.lyricsHidden
+      ? { ...state, base: { ...base, lyricsHidden: false } }
+      : base?.kind === "bible" && base.textHidden
+        ? { ...state, base: { ...base, textHidden: false } }
+        : state;
   // A copy of the projector is exactly its picture: plates, both versions of a verse, its own transition.
   const current = layout === "projector" ? selectOutput(state) : withStageChords(onStage(shown), base?.kind === "song" ? base : null);
   const next = withStageChords(nextOutput(state, bible), base?.kind === "song" ? stepSong(base.song, base, 1) : null);

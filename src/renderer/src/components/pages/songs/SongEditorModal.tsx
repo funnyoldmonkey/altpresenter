@@ -13,7 +13,6 @@ import {
   Inspector,
   InspectorSection,
   Monitor,
-  Select,
   Textarea,
   Tabs,
   Title,
@@ -21,9 +20,9 @@ import {
 } from "@renderer/components/ui";
 import { toast } from "@renderer/lib/toast";
 import { useSettledSongFit } from "@renderer/lib/song-fit";
-import { footerAt, slideLines, slideTranslation, songOutputFor } from "@renderer/lib/song-output";
+import { footerAt, previewStageBackgroundFields, slideLines, slideTranslation, songOutputFor } from "@renderer/lib/song-output";
 import { duplicateSong, saveSong, songDeleteTarget, type SongDeleteTarget } from "@renderer/lib/actions/songs";
-import { findSong, resolveSong, themeForSong, useSongStore } from "@renderer/stores/song.store";
+import { findSong, resolveSong, useSongStore } from "@renderer/stores/song.store";
 import { useSettingsStore } from "@renderer/stores/settings.store";
 import { INSTANT_TRANSITION, type ProjectionOutput } from "@shared/types/projection";
 import {
@@ -83,8 +82,8 @@ type SongEditorModalProps = {
 export function SongEditorModal({ onOpenChange, onSaved, open, songId }: SongEditorModalProps) {
   const { locale, t } = useI18n();
   const songs = useSongStore((s) => s.songs);
-  const themes = useSongStore((s) => s.themes);
-  const defaultThemeId = useSettingsStore((s) => s.settings["songs.defaultThemeId"]);
+  const theme = useSettingsStore((s) => s.settings["songs.style"]);
+  const activeBackground = useSettingsStore((s) => s.settings["backgrounds.active"]);
   const license = useSettingsStore((s) => s.settings["songs.ccliLicense"]);
   const [currentId, setCurrentId] = useState<number | null>(songId);
   const [draft, setDraft] = useState<SongDraft>(emptySongDraft);
@@ -136,7 +135,6 @@ export function SongEditorModal({ onOpenChange, onSaved, open, songId }: SongEdi
   const parsed = useMemo(() => parseDraft(draft, locale), [draft, locale]);
   const baselineParsed = useMemo(() => parseDraft(baseline, locale), [baseline, locale]);
   const order = shownOrder(draft, parsed);
-  const theme = themeForSong({ themeId: draft.themeId }, themes, defaultThemeId);
   // The draft as a song, so the preview is resolved — split, footer and all —
   // exactly as the projector will resolve it once saved.
   const draftSong: Song = useMemo(
@@ -196,6 +194,7 @@ export function SongEditorModal({ onOpenChange, onSaved, open, songId }: SongEdi
   // With no lyrics yet, the theme's background alone — never a black box.
   const emptyStage: ProjectionOutput = {
     ...songOutputFor(preview, [], theme, 1),
+    ...previewStageBackgroundFields(activeBackground),
     videoUnderlay: null,
     slideVideo: null,
     plates: [],
@@ -215,6 +214,7 @@ export function SongEditorModal({ onOpenChange, onSaved, open, songId }: SongEdi
             null,
             slideTranslation(preview, slideIndex),
           ),
+          ...previewStageBackgroundFields(activeBackground),
           videoUnderlay: null,
           slideVideo: null,
           plates: [],
@@ -336,16 +336,6 @@ export function SongEditorModal({ onOpenChange, onSaved, open, songId }: SongEdi
                 ) : (
                   <Caption>{t("songs.previewEmpty")}</Caption>
                 )}
-                <FieldRow description={t("songs.themeHint")} label={t("songs.theme")}>
-                  <Select
-                    onChange={(value) => patch({ themeId: value === "" ? null : Number(value) })}
-                    options={[
-                      { label: t("songs.themeDefault"), value: "" },
-                      ...themes.map((row) => ({ label: row.name, value: String(row.id) })),
-                    ]}
-                    value={draft.themeId === null ? "" : String(draft.themeId)}
-                  />
-                </FieldRow>
               </div>
             </div>
 

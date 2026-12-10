@@ -58,43 +58,48 @@ export function BundledBiblesGroup({ showInstalled = false }: { showInstalled?: 
     .sort((a, b) => Number(b.language === locale) - Number(a.language === locale));
   if (shown.length === 0) return null;
 
+  const groups = byLanguage(shown);
+  const renderRow = (bible: BundledBibleDTO) => (
+    <li key={bible.code}>
+      <FieldRow
+        description={bible.credit ?? undefined}
+        label={
+          <span className="truncate">
+            {versions.find((v) => v.id === bible.versionId)?.name ?? bible.name}
+          </span>
+        }
+      >
+        {bible.versionId !== null ? (
+          <Caption className="flex items-center gap-1.5">
+            <Icon className="text-success-ink" name="circleCheck" />
+            {t("settings.bible.installed")}
+          </Caption>
+        ) : (
+          <Button
+            disabled={installingCode !== null}
+            loading={installingCode === bible.code}
+            loadingLabel={t("settings.bible.installing")}
+            onClick={() => void install(bible)}
+            variant="outline"
+          >
+            <Icon name="download" />
+            {t("settings.bible.install")}
+          </Button>
+        )}
+      </FieldRow>
+    </li>
+  );
+
   return (
     <FieldGroup description={t("settings.bible.bundledDesc")} title={t("settings.groups.versionsBundled")}>
       <ul aria-label={t("settings.bible.bundledLabel")} className="divide-y divide-border">
-        {byLanguage(shown).map(([language, members]) => (
-          <LanguageGroup key={language} label={languageName(language, locale)}>
-            {members.map((bible) => (
-              <li key={bible.code}>
-                <FieldRow
-                  description={bible.credit ?? undefined}
-                  label={
-                    <span className="truncate">
-                      {versions.find((v) => v.id === bible.versionId)?.name ?? bible.name}
-                    </span>
-                  }
-                >
-                  {bible.versionId !== null ? (
-                    <Caption className="flex items-center gap-1.5">
-                      <Icon className="text-success-ink" name="circleCheck" />
-                      {t("settings.bible.installed")}
-                    </Caption>
-                  ) : (
-                    <Button
-                      disabled={installingCode !== null}
-                      loading={installingCode === bible.code}
-                      loadingLabel={t("settings.bible.installing")}
-                      onClick={() => void install(bible)}
-                      variant="outline"
-                    >
-                      <Icon name="download" />
-                      {t("settings.bible.install")}
-                    </Button>
-                  )}
-                </FieldRow>
-              </li>
+        {groups.length === 1
+          ? groups[0]![1].map(renderRow)
+          : groups.map(([language, members]) => (
+              <LanguageGroup key={language} label={languageName(language, locale)}>
+                {members.map(renderRow)}
+              </LanguageGroup>
             ))}
-          </LanguageGroup>
-        ))}
       </ul>
     </FieldGroup>
   );

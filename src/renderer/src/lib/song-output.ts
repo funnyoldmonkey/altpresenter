@@ -1,9 +1,34 @@
 import { assetThumbUrl, assetUrl } from "@shared/urls";
 import { playableAssetUrl } from "@renderer/stores/engine-assets.store";
 import { counters } from "@renderer/lib/counters";
+import type { ActiveBackground } from "@shared/types/backgrounds";
 import type { ProjectionOutputKind, SlideEnter } from "@shared/types/projection";
 import type { SongPosition } from "@shared/song-jump";
 import type { ResolvedSong, SongFooterShow, SongTheme } from "@shared/types/song";
+
+export function activeBackgroundImageUrl(bg: ActiveBackground): string | null {
+  if (bg.kind === "image") return assetUrl(bg.assetId);
+  if (bg.kind === "video") return assetThumbUrl(bg.assetId, "");
+  return null;
+}
+
+export function previewStageBackgroundFields(bg: ActiveBackground): {
+  stageBackgroundImage?: string | null;
+  songVideo?: { url: string; epoch: number; fit: "cover"; posterUrl: string };
+} {
+  if (bg.kind === "image") return { stageBackgroundImage: assetUrl(bg.assetId) };
+  if (bg.kind === "video") {
+    return {
+      songVideo: {
+        url: playableAssetUrl(bg.assetId),
+        epoch: bg.assetId,
+        fit: "cover",
+        posterUrl: assetThumbUrl(bg.assetId, ""),
+      },
+    };
+  }
+  return {};
+}
 
 /** The theme's background as a url, when it is an image with a file —
  *  `timerOutputFor`'s sentinel: an image background without one yet is none.
@@ -92,7 +117,8 @@ export function songOutputFor(
     translation,
     footer,
     theme,
-    backgroundUrl: songBackgroundUrl(theme),
+    // Rendered via the persistent stage background layer (`stageBackgroundImage` / `songVideo`).
+    backgroundUrl: null,
     sizeCqw,
     enter,
   };

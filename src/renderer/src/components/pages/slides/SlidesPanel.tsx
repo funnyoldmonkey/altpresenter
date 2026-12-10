@@ -1,14 +1,5 @@
 import { useT } from "@renderer/lib/i18n/i18n-provider";
-import {
-  EmptyState,
-  MediaPanel,
-  SLIDE_GRID_GAP_PX,
-  SlideGrid,
-  ThumbTile,
-  VERSE_TILE_MIN_WIDTH_PX,
-  VirtualGrid,
-  thumbTileHeight,
-} from "@renderer/components/ui";
+import { EmptyState, MediaPanel } from "@renderer/components/ui";
 import { MediaTrackRow } from "@renderer/components/shared/media-track-row";
 import { UtilityTrackRow } from "@renderer/components/shared/utility-track-row";
 import { PlateTrackRow } from "@renderer/components/shared/plate-track-row";
@@ -20,13 +11,14 @@ import { PreviewMonitor } from "@renderer/components/pages/monitors/preview-moni
 import { MonitorWithStrip } from "@renderer/components/shared/audio-strip";
 import { useBibleStore } from "@renderer/stores/bible.store";
 import { useProgramStore } from "@renderer/stores/program.store";
-import { usePreviewStore } from "@renderer/stores/preview.store";
+import { previewVerseBounds, usePreviewStore } from "@renderer/stores/preview.store";
 import { useProjectionStore } from "@renderer/stores/projection.store";
 import { type PreviewContent, usePreviewContent } from "@renderer/lib/hooks/use-preview";
 import { clearPreview, previewVerse, setPreviewSlide } from "@renderer/lib/actions/preview";
 import { goLive, gotoSongSlide } from "@renderer/lib/actions/playback";
 import { sameSlideIn } from "@renderer/lib/actions/songs";
-import { SongSlideGrid } from "@renderer/components/shared/song-slide-grid";
+import { SongSlideList } from "@renderer/components/shared/song-slide-list";
+import { BibleVerseList, SingleBibleVerseRow } from "@renderer/components/shared/bible-verse-list";
 import { SongSectionButtons } from "@renderer/components/shared/song-section-buttons";
 import { jumpTo } from "@shared/song-jump";
 import type { BibleVerseDTO } from "@shared/types/bible";
@@ -49,6 +41,7 @@ export function SlidesPanel() {
   const content = usePreviewContent();
   const verses = useBibleStore((s) => s.verses);
   const liveVerseIndex = useBibleStore((s) => s.currentVerseIndex);
+  const liveVerseEndIndex = useBibleStore((s) => s.currentVerseEndIndex);
   const target = usePreviewStore((s) => s.target);
   const scheduleItem = useProgramStore((s) =>
     target?.kind === "scheduleItem" && s.selectedIndex !== null ? s.items[s.selectedIndex] : undefined,
@@ -72,45 +65,37 @@ export function SlidesPanel() {
       return <DeckSlides assetId={content.assetId} missingSince={content.missingSince} />;
     }
 
-    // A verse being previewed brings its whole chapter along, so the operator
-    // can walk the passage without going back to the resource tab.
+    // A verse or range being previewed brings its whole chapter along, so the operator
+    // can walk or Shift+Click the passage without going back to the resource tab.
     if (content.kind === "bible" && target?.kind === "verse" && verses.length > 0) {
-      const previewedVerseIndex = target.verseIndex;
-      // A verse walked out of a Bible row: another one of this chapter is still that row's.
+      const selectedRange = previewVerseBounds(target);
+      const liveRange =
+        base?.kind === "bible" && liveVerseIndex !== null
+          ? {
+              start: Math.min(liveVerseIndex, liveVerseEndIndex ?? liveVerseIndex),
+              end: Math.max(liveVerseIndex, liveVerseEndIndex ?? liveVerseIndex),
+            }
+          : null;
       const { row } = target;
       return (
-        <VirtualGrid
-          aria-label={t("bible.title")}
-          gap={SLIDE_GRID_GAP_PX}
-          itemHeight={(columnWidth) => thumbTileHeight(columnWidth, { label: false })}
-          itemKey={(verse) => verse.id}
-          items={verses}
-          minItemWidth={VERSE_TILE_MIN_WIDTH_PX}
-          renderItem={(verse, index, { tabIndex }) => (
-            <ThumbTile
-              index={verse.verse}
-              live={liveVerseIndex === index && base?.kind === "bible"}
-              onClick={() => previewVerse(index, row)}
-              onDoubleClick={() => {
-                previewVerse(index, row);
-                void goLive();
-              }}
-              selected={previewedVerseIndex === index}
-              tabIndex={tabIndex}
-              text={verse.text}
-            />
-          )}
-          scrollToIndex={previewedVerseIndex}
+        <BibleVerseList
+          ariaLabel={t("bible.title")}
+          liveRange={liveRange}
+          mode="preview"
+          onActivateRange={(start, end) => {
+            previewVerse(start, end, row);
+            void goLive();
+          }}
+          onSelectRange={(start, end) => previewVerse(start, end, row)}
+          scrollToIndex={selectedRange?.start ?? null}
+          selectedRange={selectedRange}
+          verses={verses}
         />
       );
     }
 
     if (content.kind === "bible") {
-      const single = (
-        <SlideGrid>
-          <ThumbTile label={content.reference} selected text={content.text} />
-        </SlideGrid>
-      );
+      const single = <SingleBibleVerseRow reference={content.reference} text={content.text} />;
       return scheduleItem?.kind === "bible" ? <ScheduleChapterGrid fallback={single} item={scheduleItem} /> : single;
     }
 
@@ -121,7 +106,7 @@ export function SlidesPanel() {
       // PREVIEW shows both languages; the live song may be in one, cut into
       // other slides — the same slide there, never the same number.
       return (
-        <SongSlideGrid
+        <SongSlideList
           // On a detour no slide of the order is on air.
           liveIndex={live && !live.detour ? sameSlideIn(live.song, live.slideIndex, content.resolved) : null}
           onActivate={(index) => {
@@ -133,7 +118,6 @@ export function SlidesPanel() {
           scrollToIndex={previewSlideIndex}
           selectedIndex={previewSlideIndex}
           song={content.resolved}
-          theme={content.theme}
         />
       );
     }
@@ -305,34 +289,36 @@ function ScheduleChapterGrid({ fallback, item }: { fallback: ReactNode; item: Bi
   const from = item.verseFrom;
   if (!verses || verses.length === 0 || from === null) return fallback;
   const to = item.verseTo ?? from;
-  const own = (verse: BibleVerseDTO) => verse.verse >= from && verse.verse <= to;
+  const startIdx = verses.findIndex((verse) => verse.verse === from);
+  if (startIdx < 0) return fallback;
+  const rawEndIdx = to !== from ? verses.findIndex((verse) => verse.verse === to) : startIdx;
+  const endIdx = rawEndIdx >= 0 ? rawEndIdx : startIdx;
+  const selectedRange = { start: Math.min(startIdx, endIdx), end: Math.max(startIdx, endIdx) };
+  const liveRange = onAir && bibleLive ? selectedRange : null;
 
   return (
-    <VirtualGrid
-      aria-label={t("bible.title")}
-      gap={SLIDE_GRID_GAP_PX}
-      itemHeight={(columnWidth) => thumbTileHeight(columnWidth, { label: false })}
-      itemKey={(verse) => verse.id}
-      items={verses}
-      minItemWidth={VERSE_TILE_MIN_WIDTH_PX}
-      renderItem={(verse, _index, { tabIndex }) => (
-        <ThumbTile
-          index={verse.verse}
-          live={onAir && bibleLive && own(verse)}
-          // The row's own verses are what PREVIEW already holds.
-          onClick={() => {
-            if (!own(verse)) void previewItemVerse(item, verse.verse);
-          }}
-          onDoubleClick={() => {
-            if (own(verse)) void goLive();
-            else void previewItemVerse(item, verse.verse).then(goLive);
-          }}
-          selected={own(verse)}
-          tabIndex={tabIndex}
-          text={verse.text}
-        />
-      )}
-      scrollToIndex={Math.max(0, verses.findIndex((verse) => verse.verse === from))}
+    <BibleVerseList
+      ariaLabel={t("bible.title")}
+      liveRange={liveRange}
+      mode="preview"
+      onActivateRange={(start, end) => {
+        const firstVerse = verses[start]?.verse;
+        const lastVerse = verses[end]?.verse;
+        if (firstVerse === undefined || lastVerse === undefined) return;
+        if (start === selectedRange.start && end === selectedRange.end) void goLive();
+        else void previewItemVerse(item, firstVerse, lastVerse).then(goLive);
+      }}
+      onSelectRange={(start, end) => {
+        const firstVerse = verses[start]?.verse;
+        const lastVerse = verses[end]?.verse;
+        if (firstVerse === undefined || lastVerse === undefined) return;
+        if (start !== selectedRange.start || end !== selectedRange.end) {
+          void previewItemVerse(item, firstVerse, lastVerse);
+        }
+      }}
+      scrollToIndex={selectedRange.start}
+      selectedRange={selectedRange}
+      verses={verses}
     />
   );
 }

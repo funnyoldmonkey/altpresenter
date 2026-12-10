@@ -1,4 +1,6 @@
 import { startAudioLevels } from "@renderer/effects/audio-levels";
+import { refreshLiveSong } from "@renderer/lib/actions/songs";
+import { useEngineAssetsStore } from "@renderer/stores/engine-assets.store";
 import { useProjectionStore } from "@renderer/stores/projection.store";
 import { useSettingsStore } from "@renderer/stores/settings.store";
 import { liveMasterVolume } from "@shared/types/audio";
@@ -57,6 +59,8 @@ export function startSettingsMirror(): () => void {
         ),
     ],
     [["bible.style"], (settings) => projection().setBibleStyle(settings["bible.style"])],
+    [["backgrounds.active"], (settings) => projection().setActiveBackground(settings["backgrounds.active"])],
+    [["songs.style"], () => void refreshLiveSong()],
     // What a model slide leaves to the machine: the face for a missing font, the language of chart numbers.
     [
       ["slides.fallbackFont", "ui.locale"],
@@ -74,8 +78,13 @@ export function startSettingsMirror(): () => void {
   const unsubscribe = useSettingsStore.subscribe((state, previous) => {
     if (state.settings !== previous.settings) apply(state.settings, previous.settings);
   });
+  const unsubscribeEngine = useEngineAssetsStore.subscribe(() => {
+    const active = useSettingsStore.getState().settings["backgrounds.active"];
+    if (active.kind === "video") projection().setActiveBackground(active);
+  });
   return () => {
     unsubscribe();
+    unsubscribeEngine();
     stopLevels?.();
   };
 }

@@ -226,4 +226,10 @@ export const api = {
     install: (when: "now" | "onQuit") => invoke("updates:install", { when }),
     openReleaseNotes: () => invoke("updates:openReleaseNotes", undefined),
   },
+  backgrounds: {
+    defaultFolder: () => invoke("backgrounds:defaultFolder", undefined),
+    list: () => invoke("backgrounds:list", undefined),
+    setup: (folder: string) => invoke("backgrounds:setup", { folder }),
+    openFolder: () => invoke("backgrounds:openFolder", undefined),
+  },
 };

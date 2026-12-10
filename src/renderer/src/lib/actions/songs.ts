@@ -3,7 +3,7 @@ import { t } from "@renderer/lib/i18n/i18n-provider";
 import { toast } from "@renderer/lib/toast";
 import { describeError } from "@renderer/lib/utils";
 import { currentMeasureAspect, fitSongSize } from "@renderer/lib/song-fit";
-import { findSong, resolveSong, themeForSong, useSongStore } from "@renderer/stores/song.store";
+import { findSong, resolveSong, useSongStore } from "@renderer/stores/song.store";
 import { useProjectionStore } from "@renderer/stores/projection.store";
 import { usePreviewStore } from "@renderer/stores/preview.store";
 import { useProgramStore } from "@renderer/stores/program.store";
@@ -30,8 +30,8 @@ import { IpcError } from "@shared/ipc/result";
 
 export async function loadSongs(): Promise<void> {
   try {
-    const [songs, themes] = await Promise.all([api.songs.list(), api.songs.themes()]);
-    useSongStore.getState().setThemes(themes);
+    const songs = await api.songs.list();
+    useSongStore.getState().setThemes([]);
     useSongStore.getState().setSongs(songs);
   } catch (error) {
     console.warn("[songs] could not load the library", error);
@@ -39,16 +39,16 @@ export async function loadSongs(): Promise<void> {
   }
 }
 
-/** A song as it goes live: its slides, its theme, and its one size at the
+/** A song as it goes live: its slides, its unified style, and its one size at the
  *  projector's proportion. `null` when the song is gone. */
 export async function prepareSong(
   songId: number,
   language: SongLanguage = "both",
 ): Promise<{ resolved: ResolvedSong; theme: SongTheme; sizeCqw: number } | null> {
-  const { songs, themes } = useSongStore.getState();
+  const { songs } = useSongStore.getState();
   const song = findSong(songs, songId);
   if (!song) return null;
-  const theme = themeForSong(song, themes);
+  const theme = useSettingsStore.getState().settings["songs.style"];
   const resolved = resolveSong(song, theme, undefined, language);
   const fit = await fitSongSize(resolved, theme, currentMeasureAspect());
   return { resolved, theme, sizeCqw: fit.sizeCqw };

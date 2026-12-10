@@ -25,10 +25,12 @@ export function SongSectionButtons({
   activeKey,
   onPick,
   sections,
+  showShortcuts = false,
 }: {
   activeKey: string | null;
   onPick: (section: SongSection, shift: boolean) => void;
   sections: readonly SongSection[];
+  showShortcuts?: boolean;
 }) {
   const { locale, t } = useI18n();
   return (
@@ -48,6 +50,19 @@ export function SongSectionButtons({
           >
             <span className={cn("size-2 rounded-full", SECTION_FILL[section.type])} />
             {formatOrder([section.key], locale)}
+            {showShortcuts && key ? (
+              <kbd
+                aria-hidden
+                className={cn(
+                  "shrink-0 rounded border px-1 py-px font-mono text-[10px] leading-none font-medium",
+                  activeKey === section.key
+                    ? "border-accent-foreground/30 bg-accent-foreground/15 text-accent-foreground"
+                    : "border-border bg-muted/70 text-muted-foreground",
+                )}
+              >
+                {key}
+              </kbd>
+            ) : null}
           </Button>
         );
       })}

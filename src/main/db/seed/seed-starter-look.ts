@@ -152,17 +152,19 @@ function seedFirstLook(repos: Repos, dirs: Dirs, text: Text, isNewProfile: boole
   const backgrounds = addBackgrounds(repos.media, dirs, text);
 
   const image = (id: BackgroundId) => ({ kind: "image", assetId: backgrounds.image[id], fit: "cover" }) as const;
-  const themes: [string, SongBackground][] = [
-    [text.backgrounds.sunrise, image("sunrise")],
-    [text.backgrounds.ocean, { kind: "video", assetId: backgrounds.video.ocean, fit: "cover" }],
-    [text.backgrounds.night, image("night")],
-    [text.backgrounds.dusk, image("dusk")],
-    [text.backgrounds.forest, image("forest")],
-    [text.backgrounds.ember, image("ember")],
-  ];
-  const created = themes.map(([name, background]) => repos.songs.createTheme(name, { ...DEFAULT_SONG_THEME, background }));
-  // A new church sings over the first; an existing one keeps its own default.
-  if (isNewProfile) repos.settings.setMany({ "songs.defaultThemeId": created[0]!.id });
+  if (!repos.settings.get("backgrounds.migrated")) {
+    const themes: [string, SongBackground][] = [
+      [text.backgrounds.sunrise, image("sunrise")],
+      [text.backgrounds.ocean, { kind: "video", assetId: backgrounds.video.ocean, fit: "cover" }],
+      [text.backgrounds.night, image("night")],
+      [text.backgrounds.dusk, image("dusk")],
+      [text.backgrounds.forest, image("forest")],
+      [text.backgrounds.ember, image("ember")],
+    ];
+    const created = themes.map(([name, background]) => repos.songs.createTheme(name, { ...DEFAULT_SONG_THEME, background }));
+    // A new church sings over the first; an existing one keeps its own default.
+    if (isNewProfile) repos.settings.setMany({ "songs.defaultThemeId": created[0]!.id });
+  }
 
   if (isDeepStrictEqual(repos.settings.get("bible.style"), DEFAULT_BIBLE_STYLE)) {
     repos.settings.setMany({ "bible.style": { ...DEFAULT_BIBLE_STYLE, background: image("night") } });

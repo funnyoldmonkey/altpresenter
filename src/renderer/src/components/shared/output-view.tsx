@@ -648,21 +648,39 @@ function SlideVideoLayer({
   );
 }
 
+function StageBackgroundImageLayer({
+  imageUrl,
+  onImageError,
+}: {
+  imageUrl: string | null;
+  onImageError?: ((url: string) => void) | undefined;
+}) {
+  if (!imageUrl) return null;
+  return (
+    <div className="pointer-events-none absolute inset-0" data-stage-background-image="">
+      <StageImage
+        className="absolute inset-0 size-full object-cover"
+        onError={() => onImageError?.(imageUrl)}
+        src={imageUrl}
+      />
+    </div>
+  );
+}
+
 /**
- * A song theme's video background (`SongVideo`), UNDER every scene layer —
- * whose song scene is then transparent (`videoBehind`) — and outside all of
- * them, so a slide's fade, which is two layers, never builds a second one.
- * Its still sits under the picture until the first frame. BLACK and LOGO only
- * pause it: their scene is opaque and on top, so nothing here has to hide.
- * Silent always; the engine's frames, when the media engine plays it.
+ * A shared stage video background (`SongVideo` used by Songs & Bible), UNDER every scene layer —
+ * whose scene is then transparent (`videoBehind`) — and outside all of
+ * them, so a slide's fade or Song ↔ Bible switch keeps the loop uninterrupted.
  */
 function SongVideoLayer({
   covered,
+  isPreview,
   onError,
   paced,
   songVideo,
 }: {
   covered: boolean;
+  isPreview?: boolean;
   onError: (code: number | null) => void;
   paced: boolean;
   songVideo: SongVideo;
@@ -674,9 +692,6 @@ function SongVideoLayer({
     if (covered) element.pause();
     else element.play().catch(() => undefined);
   }, [covered]);
-  // Captured on mount (the ref is detached before an unmount's cleanup runs).
-  // An engine background has no element, and another file always comes with
-  // another epoch, so another element: this one only ever plays one `src`.
   useEffect(() => {
     const element = videoRef.current;
     return () => {
@@ -684,16 +699,19 @@ function SongVideoLayer({
     };
   }, []);
   const fit = { objectFit: songVideo.fit } as const;
+  const showEngineCanvas = isEngineUrl(songVideo.url) && !isPreview;
   return (
     <div className="absolute inset-0" data-song-video="">
       <StageImage className="absolute inset-0 size-full" src={songVideo.posterUrl} style={fit} />
       {isEngineUrl(songVideo.url) ? (
-        <EngineVideo
-          className="absolute inset-0 size-full"
-          frameKey={liveEngineFrameKey("songVideo", songVideo.epoch)}
-          paced={paced}
-          style={fit}
-        />
+        showEngineCanvas ? (
+          <EngineVideo
+            className="absolute inset-0 size-full"
+            frameKey={liveEngineFrameKey("songVideo", songVideo.epoch)}
+            paced={paced}
+            style={fit}
+          />
+        ) : null
       ) : (
         <video
           autoPlay={!covered}
@@ -810,11 +828,13 @@ function OutputScene({ frozenFrame, mode, onImageError, output, posterUrl, video
           declared, so it owns a layout effect. Everything it draws comes out
           of the `BibleStyle` inside the output — nothing about a verse is
           hardcoded here any more. */}
-      {output.kind === "bible" ? <BibleScene onImageError={onImageError} output={output} /> : null}
+      {output.kind === "bible" ? (
+        <BibleScene bgBehind={videoBehind} onImageError={onImageError} output={output} />
+      ) : null}
 
       {/* Measures nothing: the song's one size travels in the output. */}
       {output.kind === "song" ? (
-        <SongScene content={output} onImageError={onImageError} videoBehind={videoBehind} />
+        <SongScene bgBehind={videoBehind} content={output} onImageError={onImageError} videoBehind={videoBehind} />
       ) : null}
     </>
   );
@@ -1635,16 +1655,22 @@ export function OutputView({
    *  black with its still before it faded (2026-11-15 audit, A13). Borrowed,
    *  only that layer is see-through over it: a song without one entering
    *  paints its own background. */
-  const borrowed = !output.songVideo;
+  const isTextOutput = (kind: ProjectionOutput["kind"]) => kind === "song" || kind === "bible";
+  const borrowedVideo = !output.songVideo;
   const songVideo = output.songVideo ?? layers[0]?.output.songVideo ?? null;
-  const songVideoMounted =
-    songVideo !== null && videoMounted && mode !== "preview" && !hasFailed(songVideo.url);
+  const songVideoMounted = songVideo !== null && videoMounted && !hasFailed(songVideo.url);
+  const songVideoPoster =
+    !songVideoMounted && songVideo !== null && isTextOutput(output.kind) ? songVideo.posterUrl : null;
+  const borrowedImage = !output.stageBackgroundImage;
+  const stageBgImage = output.stageBackgroundImage ?? layers[0]?.output.stageBackgroundImage ?? null;
   const videoBehind = (layer: Layer) =>
-    songVideoMounted && layer.output.kind === "song" && (!borrowed || layer === layers[0]);
+    isTextOutput(layer.output.kind) &&
+    ((songVideoMounted && (!borrowedVideo || layer === layers[0])) ||
+      (songVideoPoster !== null && (!borrowedVideo || layer === layers[0])) ||
+      (stageBgImage !== null && (!borrowedImage || layer === layers[0])));
 
   const incoming = layers[1];
-  // A song over its video is see-through: what it replaces fades out instead
-  // of holding under it, or the video would only appear when that ends.
+  // A song or Bible verse over persistent BG is see-through: what it replaces fades out cleanly over the uninterrupted BG.
   const incomingCovers =
     incoming !== undefined &&
     !videoBehind(incoming) &&
@@ -1657,11 +1683,13 @@ export function OutputView({
         className,
       )}
     >
-      {/* First of all: under every scene layer. Keyed by its epoch, so a new
-          song's video is a new element and the same song's slides are not. */}
+      <StageBackgroundImageLayer imageUrl={stageBgImage ?? songVideoPoster} onImageError={handleImageError} />
+
+      {/* First of all: under every scene layer. Keyed by its epoch, so switching Song <-> Bible never restarts it. */}
       {songVideo && songVideoMounted ? (
         <SongVideoLayer
-          covered={output.kind !== "song" || borrowed}
+          covered={!isTextOutput(output.kind) || borrowedVideo}
+          isPreview={mode === "preview"}
           key={songVideo.epoch}
           onError={handleSongVideoError}
           paced={paced}

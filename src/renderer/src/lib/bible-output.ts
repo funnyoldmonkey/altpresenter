@@ -1,4 +1,4 @@
-import { assetUrl } from "@shared/urls";
+import type { BibleProjectedVerse } from "@shared/types/bible";
 import type { BibleStyle } from "@shared/types/bible-style";
 import type { BibleParallel, ProjectionOutputKind } from "@shared/types/projection";
 
@@ -7,6 +7,7 @@ import type { BibleParallel, ProjectionOutputKind } from "@shared/types/projecti
 export type BibleContent = {
   text: string;
   reference: string;
+  verses?: readonly BibleProjectedVerse[] | undefined;
   /** The version's own name, or `null` when there is none to print (the
    *  version was deleted, or the verse came from a program row whose FK is
    *  now null). */
@@ -32,18 +33,15 @@ export function bibleOutputFor(
   content: BibleContent,
   style: BibleStyle,
 ): Extract<ProjectionOutputKind, { kind: "bible" }> {
-  const { background } = style;
   return {
     kind: "bible",
     text: content.text,
     reference: content.reference,
+    ...(content.verses !== undefined ? { verses: content.verses } : {}),
     versionLabel: content.versionLabel,
     parallel: content.parallel ?? null,
     style,
-    // `assetId === 0` is an image background that has not been given a file
-    // yet — the same sentinel, and the same reason, as `timerOutputFor`: a url
-    // for it would 404 and paint the browser's broken-image glyph over the
-    // verse. No url is what "nothing" looks like.
-    backgroundUrl: background.kind === "image" && background.assetId > 0 ? assetUrl(background.assetId) : null,
+    // Backgrounds are now managed independently via `backgrounds.active` (`stageBackgroundImage` / `songVideo`).
+    backgroundUrl: null,
   };
 }

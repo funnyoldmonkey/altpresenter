@@ -148,6 +148,12 @@ export type BibleBookmark = {
 /** How many passages «Recientes» keeps. */
 export const BIBLE_RECENTS_MAX = 20;
 
+/** A verse number paired with its text, used when rendering multi-verse passages with superscripts. */
+export type BibleProjectedVerse = {
+  verse: number;
+  text: string;
+};
+
 /** «Juan 3:16» or «Juan 3:16-18». */
 export function passageReference(bookName: string, chapter: number, verseFrom: number, verseTo: number): string {
   return `${bookName} ${chapter}:${verseFrom}${verseTo > verseFrom ? `-${verseTo}` : ""}`;

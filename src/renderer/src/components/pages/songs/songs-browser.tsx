@@ -44,7 +44,7 @@ import { parseSnippet } from "@shared/types/bible";
 import { SONG_SORT_ORDERS, type Song, type SongSearchHit, type SongSortOrder } from "@shared/types/song";
 import { DeleteSongConfirm } from "./delete-song-confirm";
 import { SongEditorModal } from "./SongEditorModal";
-import { SongThemesModal } from "./SongThemesModal";
+import { SongStyleModal } from "./SongStyleModal";
 
 /** One query per pause in typing, not per keystroke. */
 const SEARCH_DEBOUNCE_MS = 150;
@@ -101,13 +101,9 @@ export function SongsBrowser() {
   const requestRef = useRef(0);
   // «Recuperar» after a crash opens the song editor, or the themes', on what was left unsaved (DU-1).
   const recoveredSong = useRecovering("song");
-  const recoveredTheme = useRecovering("songTheme");
   useEffect(() => {
     if (recoveredSong) setEditing({ songId: recoveredSong.id });
   }, [recoveredSong]);
-  useEffect(() => {
-    if (recoveredTheme) setThemesOpen(true);
-  }, [recoveredTheme]);
 
   const previewed = findSong(songs, previewedId);
   // Only a library song: a folder's song is its file, and the app never
@@ -324,8 +320,8 @@ export function SongsBrowser() {
             </IconButton>
           </Tooltip>
         ) : null}
-        <Tooltip content={t("songThemes.manageHint")}>
-          <IconButton aria-label={t("songThemes.title")} onClick={() => setThemesOpen(true)} size="sm" variant="ghost">
+        <Tooltip content={t("songs.styleHint")}>
+          <IconButton aria-label={t("songs.styleTitle")} onClick={() => setThemesOpen(true)} size="sm" variant="ghost">
             <Icon name="palette" />
           </IconButton>
         </Tooltip>
@@ -367,7 +363,7 @@ export function SongsBrowser() {
         }}
         open={themesOpen}
       >
-        <SongThemesModal onOpenChange={setThemesOpen} open={themesOpen} />
+        <SongStyleModal onOpenChange={setThemesOpen} open={themesOpen} />
       </ModalBoundary>
 
       <DeleteSongConfirm

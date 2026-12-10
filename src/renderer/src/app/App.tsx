@@ -6,6 +6,7 @@ import { SettingsModal } from "@renderer/components/pages/settings/SettingsModal
 import { FirstStepsPanel } from "@renderer/components/pages/welcome/FirstStepsPanel";
 import { WelcomeScreen } from "@renderer/components/pages/welcome/WelcomeScreen";
 import { WhatsNewScreen } from "@renderer/components/pages/welcome/WhatsNewScreen";
+import { BackgroundsMigrationModal } from "@renderer/components/pages/welcome/BackgroundsMigrationModal";
 import { LATEST_WHATS_NEW, whatsNewDue } from "@shared/whats-new";
 import { RemoveAssetConfirm } from "@renderer/components/pages/resources/remove-asset-confirm";
 import {
@@ -100,12 +101,17 @@ export function App() {
    *  resumes the quit, the other has to release it so the NEXT close asks
    *  again instead of finding a stale pending record. */
   const closeConfirmedRef = useRef(false);
+  const settingsLoaded = useSettingsStore((s) => s.loaded);
+  const welcomePending = useSettingsStore((s) => s.settings["welcome.pending"]);
+  const backgroundsMigrated = useSettingsStore((s) => s.settings["backgrounds.migrated"]);
   const loadSettings = useSettingsStore((s) => s.load);
   const [splashVisible, setSplashVisible] = useState(
     () => !wasRecovered() && new URLSearchParams(window.location.search).get("noSplash") !== "1",
   );
+  const bgMigrationOpen =
+    settingsLoaded && !splashVisible && !welcomeOpen && !whatsNewOpen && !welcomePending && !backgroundsMigrated;
 
-  useGlobalShortcuts(useAnyModalOpen() || splashVisible);
+  useGlobalShortcuts(useAnyModalOpen() || splashVisible || bgMigrationOpen);
   // Every sound of this window is PREVIEW's (the monitors' copies of LIVE are muted).
   useAudioSink(useAudioRouteStore((s) => s.preview.out.sinkId));
 
@@ -392,6 +398,15 @@ export function App() {
         open={editorDraftsAsked}
       >
         <EditorDraftsNotice blocked={welcomeOpen || whatsNewOpen} />
+      </ModalBoundary>
+      <ModalBoundary
+        onCrash={() => {
+          void useSettingsStore.getState().update({ "backgrounds.migrated": true });
+          toast.danger(t("app.modalCrashed"));
+        }}
+        open={bgMigrationOpen}
+      >
+        <BackgroundsMigrationModal open={bgMigrationOpen} />
       </ModalBoundary>
       <ToastHost />
       {splashVisible ? <StartupSplash onDone={() => setSplashVisible(false)} /> : null}

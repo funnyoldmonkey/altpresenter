@@ -8,7 +8,6 @@ import {
   Icon,
   IconButton,
   Input,
-  Select,
   Tooltip,
 } from "@renderer/components/ui";
 import { ConfirmModal } from "@renderer/components/shared/modal";
@@ -24,7 +23,6 @@ import { useProgramStore } from "@renderer/stores/program.store";
 import { useSettingsStore } from "@renderer/stores/settings.store";
 import { BIBLE_VERSION_NAME_MAX_LENGTH, isBibleVersionName } from "@shared/types/bible";
 import type { BibleVersionDTO, BibleVersionUsage } from "@shared/types/bible";
-import { LOCALES } from "@shared/types/settings";
 
 /** What a delete confirmation is about to do. The usages are read BEFORE the
  *  dialog opens — a list that arrived while the operator was already reading
@@ -179,20 +177,6 @@ export function BibleSection() {
     toast.success(t("settings.bible.setDefaultDone", { name: version.name }));
   }
 
-  async function setLanguage(version: BibleVersionDTO, language: string) {
-    if (language === version.language) return;
-    setBusyId(version.id);
-    try {
-      await api.bible.setLanguage(version.id, language);
-      await loadVersions();
-    } catch (error) {
-      console.error("[bible] language change failed", error);
-      toast.danger(describeError(error, t("settings.bible.languageFailed")));
-    } finally {
-      setBusyId(null);
-    }
-  }
-
   /** Opens the confirmation having first asked which saved programs cite the
    *  version — that answer is what turns a plain "are you sure" into the
    *  forced delete, so it has to be in hand before the dialog is. */
@@ -328,50 +312,55 @@ export function BibleSection() {
             onDragOver={handleDragOver}
             onDrop={handleDrop}
           >
-            {installedGroups.map(([language, members]) => (
-              <LanguageGroup key={language} label={languageLabel(language)}>
-                {members.map((version) => {
-                  const renaming = renamingId === version.id;
-                  // The one the Bible tab opens on — the first when none was set
-                  // (`loadVersions`) —, so the radio always has exactly one marked.
-                  const isDefault =
-                    version.id ===
-                    (versions.some((v) => v.id === defaultVersionId) ? defaultVersionId : versions[0]?.id);
-                  return (
-                    <VersionRow
-                      busy={busyId === version.id}
-                      credit={credits.get(version.code) ?? null}
-                      draggable={reorderable(language)}
-                      dragOver={dragOverId === version.id}
-                      dragging={draggingId === version.id}
-                      draftName={draftName}
-                      isDefault={isDefault}
-                      key={version.id}
-                      languageLabel={languageLabel}
-                      onDelete={() => void askToDelete(version)}
-                      onDraftNameChange={setDraftName}
-                      onDragEnd={() => {
-                        setDraggingId(null);
-                        setDragOverId(null);
-                      }}
-                      onDragStart={(e) => {
-                        hideDragGhost(e);
-                        e.dataTransfer.effectAllowed = "move";
-                        e.dataTransfer.setData(BIBLE_VERSION_MIME, String(version.id));
-                        setDraggingId(version.id);
-                      }}
-                      onLanguageChange={(next) => void setLanguage(version, next)}
-                      onRenameCommit={() => void commitRename(version)}
-                      onRenameKey={(e) => handleRenameKey(e, version)}
-                      onRenameStart={() => startRename(version)}
-                      onSetDefault={() => void setDefault(version)}
-                      renaming={renaming}
-                      version={version}
-                    />
-                  );
-                })}
-              </LanguageGroup>
-            ))}
+            {(() => {
+              const renderInstalledRow = (version: BibleVersionDTO, language: string) => {
+                const renaming = renamingId === version.id;
+                // The one the Bible tab opens on — the first when none was set
+                // (`loadVersions`) —, so the radio always has exactly one marked.
+                const isDefault =
+                  version.id ===
+                  (versions.some((v) => v.id === defaultVersionId) ? defaultVersionId : versions[0]?.id);
+                return (
+                  <VersionRow
+                    busy={busyId === version.id}
+                    credit={credits.get(version.code) ?? null}
+                    draggable={reorderable(language)}
+                    dragOver={dragOverId === version.id}
+                    dragging={draggingId === version.id}
+                    draftName={draftName}
+                    isDefault={isDefault}
+                    key={version.id}
+                    onDelete={() => void askToDelete(version)}
+                    onDraftNameChange={setDraftName}
+                    onDragEnd={() => {
+                      setDraggingId(null);
+                      setDragOverId(null);
+                    }}
+                    onDragStart={(e) => {
+                      hideDragGhost(e);
+                      e.dataTransfer.effectAllowed = "move";
+                      e.dataTransfer.setData(BIBLE_VERSION_MIME, String(version.id));
+                      setDraggingId(version.id);
+                    }}
+                    onRenameCommit={() => void commitRename(version)}
+                    onRenameKey={(e) => handleRenameKey(e, version)}
+                    onRenameStart={() => startRename(version)}
+                    onSetDefault={() => void setDefault(version)}
+                    renaming={renaming}
+                    version={version}
+                  />
+                );
+              };
+              if (installedGroups.length === 1) {
+                const [language, members] = installedGroups[0]!;
+                return members.map((version) => renderInstalledRow(version, language));
+              }
+              return installedGroups.map(([language, members]) => (
+                <LanguageGroup key={language} label={languageLabel(language)}>
+                  {members.map((version) => renderInstalledRow(version, language))}
+                </LanguageGroup>
+              ));
+            })()}
           </ul>
           {/* Outside the `<ul>` so it is not announced as one more version,
               and only while the gesture is actually available. */}
@@ -442,12 +431,10 @@ type VersionRowProps = {
   /** This row is the one being dragged — faded in place. */
   dragging: boolean;
   isDefault: boolean;
-  languageLabel: (code: string) => string;
   onDelete: () => void;
   onDraftNameChange: (next: string) => void;
   onDragEnd: () => void;
   onDragStart: (e: DragEvent<HTMLLIElement>) => void;
-  onLanguageChange: (language: string) => void;
   onRenameCommit: () => void;
   onRenameKey: (e: KeyboardEvent<HTMLInputElement>) => void;
   onRenameStart: () => void;
@@ -473,12 +460,10 @@ function VersionRow({
   dragOver,
   dragging,
   isDefault,
-  languageLabel,
   onDelete,
   onDraftNameChange,
   onDragEnd,
   onDragStart,
-  onLanguageChange,
   onRenameCommit,
   onRenameKey,
   onRenameStart,
@@ -489,11 +474,6 @@ function VersionRow({
   const t = useT();
   const [dragReady, setDragReady] = useState(false);
   const defaultLabel = isDefault ? t("settings.bible.isDefault") : t("settings.bible.setDefault");
-  // The interface's four, and the version's own when it is another one: a file
-  // that says «de» keeps «Alemán» on offer.
-  const languages = LOCALES.includes(version.language as (typeof LOCALES)[number])
-    ? [...LOCALES]
-    : [...LOCALES, version.language];
 
   return (
     <li
@@ -557,21 +537,6 @@ function VersionRow({
             one keystroke away from the caret is a trap. */}
         {renaming ? null : (
           <>
-            {/* Only an imported one: a bundled version's language is its
-                file's. Wrapped, so the row's one field width does not apply —
-                it sits beside two icons, not in a column of fields. */}
-            {version.isBuiltin ? null : (
-              <div>
-                <Select
-                  aria-label={t("settings.bible.languageLabel", { name: version.name })}
-                  className="w-36"
-                  disabled={busy}
-                  onChange={onLanguageChange}
-                  options={languages.map((code) => ({ label: languageLabel(code), value: code }))}
-                  value={version.language}
-                />
-              </div>
-            )}
             <Tooltip content={t("settings.bible.rename")}>
               <IconButton aria-label={t("settings.bible.rename")} disabled={busy} onClick={onRenameStart} variant="ghost">
                 <Icon name="pencil" />

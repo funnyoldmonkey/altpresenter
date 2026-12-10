@@ -1,7 +1,8 @@
 import { useT } from "@renderer/lib/i18n/i18n-provider";
 import { DECK_GRID_COLUMNS, SLIDE_GRID_GAP_PX, VirtualGrid, thumbTileHeight } from "@renderer/components/ui";
 import { useSongFit, type SongFit } from "@renderer/lib/song-fit";
-import { footerAt, songBackgroundUrl } from "@renderer/lib/song-output";
+import { activeBackgroundImageUrl, footerAt } from "@renderer/lib/song-output";
+import { useSettingsStore } from "@renderer/stores/settings.store";
 import type { ResolvedSong, SongTheme } from "@shared/types/song";
 import { SongSlideTile } from "./song-slide-tile";
 
@@ -38,7 +39,8 @@ export function SongSlideGrid({
   const t = useT();
   const own = useSongFit(fitProp === undefined ? song : null, theme);
   const fit = fitProp === undefined ? own : fitProp;
-  const backgroundUrl = songBackgroundUrl(theme);
+  const activeBackground = useSettingsStore((s) => s.settings["backgrounds.active"]);
+  const backgroundUrl = activeBackgroundImageUrl(activeBackground);
   const slides = song.slides.map((slide, i) => ({ slide, index: i + 1 }));
 
   return (

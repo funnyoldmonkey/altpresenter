@@ -61,6 +61,7 @@ export function BibleBrowser() {
   // write, including ones it never reads.
   const books = useBibleStore((s) => s.books);
   const currentVerseIndex = useBibleStore((s) => s.currentVerseIndex);
+  const currentVerseEndIndex = useBibleStore((s) => s.currentVerseEndIndex);
   const verses = useBibleStore((s) => s.verses);
   const versionId = useBibleStore((s) => s.versionId);
   const versions = useBibleStore((s) => s.versions);
@@ -80,8 +81,25 @@ export function BibleBrowser() {
     versions.filter((v) => v.id !== versionId),
     locale,
   ).map(({ label, value }) => ({ label, value }));
-  // Only the id of its own kind, never the whole PREVIEW target (2026-11-15 audit, R28; as Songs, agent7-03).
-  const previewIndex = usePreviewStore((s) => (s.target?.kind === "verse" ? s.target.verseIndex : null));
+  // Only the bounds of its own kind, never the whole PREVIEW target (2026-11-15 audit, R28; as Songs, agent7-03).
+  const previewStart = usePreviewStore((s) => (s.target?.kind === "verse" ? s.target.verseIndex : null));
+  const previewEnd = usePreviewStore((s) =>
+    s.target?.kind === "verse" ? (s.target.verseEndIndex ?? s.target.verseIndex) : null,
+  );
+  const previewRange =
+    previewStart !== null && previewEnd !== null
+      ? { start: Math.min(previewStart, previewEnd), end: Math.max(previewStart, previewEnd) }
+      : null;
+  const previewIndex = previewRange?.start ?? null;
+  const liveRange =
+    currentVerseIndex !== null
+      ? {
+          start: Math.min(currentVerseIndex, currentVerseEndIndex ?? currentVerseIndex),
+          end: Math.max(currentVerseIndex, currentVerseEndIndex ?? currentVerseIndex),
+        }
+      : null;
+  const anchorRef = useRef<number | null>(null);
+  const lastRangeRef = useRef<{ start: number; end: number; collapsedAt: number } | null>(null);
   // The interface's language first, under a heading per language (owner, 2026-11-09).
   const versionOptions = useMemo(() => bibleVersionOptions(versions, locale), [versions, locale]);
   const [pendingBook, setPendingBook] = useState("");
@@ -221,7 +239,7 @@ export function BibleBrowser() {
     setPendingBook(String(book.id));
     setPendingChapter(String(bookmark.chapter));
     setShowBookmarks(false);
-    void previewPassage(book.id, bookmark.chapter, bookmark.verseFrom);
+    void previewPassage(book.id, bookmark.chapter, bookmark.verseFrom, bookmark.verseTo);
   }
 
   function bookmarkSection(title: string, items: BibleBookmark[]) {
@@ -254,7 +272,7 @@ export function BibleBrowser() {
       setPendingChapter(String(match.chapter));
       if (match.verseFrom === null) void setBookAndChapter(match.book.id, match.chapter);
       else
-        void previewPassage(match.book.id, match.chapter, match.verseFrom).then((found) => {
+        void previewPassage(match.book.id, match.chapter, match.verseFrom, match.verseTo ?? undefined).then((found) => {
           if (!found) toast.danger(t("bible.notInVersion"));
         });
     } else {
@@ -463,26 +481,81 @@ export function BibleBrowser() {
           <EmptyState description={t("bible.emptyHint")} icon="bible" title={t("bible.empty")} />
         ) : (
           <ul className="flex flex-col gap-0.5">
-            {verses.map((verse, index) => (
-              <ListRow
-                active={currentVerseIndex === index}
-                draggable
-                index={verse.verse}
-                key={verse.id}
-                onClick={() => previewVerse(index)}
-                onDoubleClick={() => {
-                  previewVerse(index);
-                  void goLive();
-                }}
-                onDragStart={(e) => {
-                  const payload = buildVerseDrag(index);
-                  if (payload) setBibleVerseDrag(e, payload);
-                }}
-                selected={previewIndex === index}
-              >
-                {verse.text}
-              </ListRow>
-            ))}
+            {verses.map((verse, index) => {
+              const isSelected = previewRange !== null && index >= previewRange.start && index <= previewRange.end;
+              const isLive = liveRange !== null && index >= liveRange.start && index <= liveRange.end;
+              return (
+                <ListRow
+                  active={isLive}
+                  data-selected={isSelected ? "true" : undefined}
+                  data-verse-index={index}
+                  draggable
+                  index={verse.verse}
+                  key={verse.id}
+                  onClick={(e) => {
+                    if (e.detail >= 2) return;
+                    if (e.shiftKey) {
+                      const anchor = anchorRef.current ?? previewRange?.start ?? index;
+                      const start = Math.min(anchor, index);
+                      const end = Math.max(anchor, index);
+                      lastRangeRef.current = null;
+                      previewVerse(start, end);
+                      return;
+                    }
+                    if (
+                      previewRange &&
+                      previewRange.end > previewRange.start &&
+                      index >= previewRange.start &&
+                      index <= previewRange.end
+                    ) {
+                      lastRangeRef.current = { start: previewRange.start, end: previewRange.end, collapsedAt: Date.now() };
+                    } else {
+                      lastRangeRef.current = null;
+                    }
+                    anchorRef.current = index;
+                    previewVerse(index, index);
+                  }}
+                  onDoubleClick={(e) => {
+                    if (e.shiftKey) {
+                      const anchor = anchorRef.current ?? previewRange?.start ?? index;
+                      const start = Math.min(anchor, index);
+                      const end = Math.max(anchor, index);
+                      lastRangeRef.current = null;
+                      previewVerse(start, end);
+                      void goLive();
+                      return;
+                    }
+                    const preserved = lastRangeRef.current;
+                    if (
+                      preserved &&
+                      Date.now() - preserved.collapsedAt < 500 &&
+                      index >= preserved.start &&
+                      index <= preserved.end
+                    ) {
+                      lastRangeRef.current = null;
+                      previewVerse(preserved.start, preserved.end);
+                      void goLive();
+                      return;
+                    }
+                    lastRangeRef.current = null;
+                    anchorRef.current = index;
+                    previewVerse(index, index);
+                    void goLive();
+                  }}
+                  onDragStart={(e) => {
+                    const useRange =
+                      previewRange && previewRange.end > previewRange.start && index >= previewRange.start && index <= previewRange.end;
+                    const payload = useRange
+                      ? buildVerseDrag(previewRange.start, previewRange.end)
+                      : buildVerseDrag(index);
+                    if (payload) setBibleVerseDrag(e, payload);
+                  }}
+                  selected={isSelected}
+                >
+                  {verse.text}
+                </ListRow>
+              );
+            })}
           </ul>
         )}
       </PanelBody>
@@ -513,8 +586,8 @@ export function BibleBrowser() {
         <Tooltip content={t("resources.addToScheduleHint")}>
           <Button
             aria-label={t("resources.addToSchedule")}
-            disabled={previewIndex === null}
-            onClick={() => previewIndex !== null && addVerseToSchedule(previewIndex)}
+            disabled={previewRange === null}
+            onClick={() => previewRange !== null && addVerseToSchedule(previewRange.start, previewRange.end)}
             size="sm"
             variant="outline"
           >

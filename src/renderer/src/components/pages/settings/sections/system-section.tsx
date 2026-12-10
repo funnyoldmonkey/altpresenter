@@ -1,18 +1,11 @@
 import { useEffect, useState } from "react";
 import { ASSET_KINDS, type AssetKind } from "@shared/constants";
-import type { Locale } from "@shared/types/settings";
-import { availableLocales, useT, type MessageKey } from "@renderer/lib/i18n/i18n-provider";
-import { Button, FieldGroup, FieldRow, Segmented, Select, Switch } from "@renderer/components/ui";
+import { useT, type MessageKey } from "@renderer/lib/i18n/i18n-provider";
+import { Button, FieldGroup, FieldRow, Segmented, Switch } from "@renderer/components/ui";
 import { useSettingsStore } from "@renderer/stores/settings.store";
 import { api } from "@renderer/lib/api";
+import { loadSongs } from "@renderer/lib/actions/songs";
 import { PerformanceDiagnostics } from "./performance-diagnostics";
-
-const LOCALE_LABEL_KEYS: Record<Locale, MessageKey> = {
-  es: "settings.locales.es",
-  en: "settings.locales.en",
-  it: "settings.locales.it",
-  pt: "settings.locales.pt",
-};
 
 const KIND_LABEL_KEYS: Record<AssetKind, MessageKey> = {
   video: "library.videos",
@@ -21,16 +14,18 @@ const KIND_LABEL_KEYS: Record<AssetKind, MessageKey> = {
   ppt: "library.ppts",
 };
 
-/** App-wide preferences that aren't about projection: theme, language, how
+/** App-wide preferences that aren't about projection: theme, how
  *  hard the control window works, where the file picker opens — and, at the
  *  foot, the machine's own diagnostics. */
 export function SystemSection() {
   const t = useT();
   const theme = useSettingsStore((s) => s.settings["ui.theme"]);
-  const locale = useSettingsStore((s) => s.settings["ui.locale"]);
   const defaultFolders = useSettingsStore((s) => s.settings["files.defaultFolders"]);
+  const backgroundsFolder = useSettingsStore((s) => s.settings["backgrounds.folder"]);
   const liveVideoMotion = useSettingsStore((s) => s.settings["monitors.liveVideoMotion"]);
   const updateSettings = useSettingsStore((s) => s.update);
+  const loadSettings = useSettingsStore((s) => s.load);
+  const [defaultBgFolder, setDefaultBgFolder] = useState<string>("");
 
   /** What each kind falls back to when it has no override — resolved by the
    *  OS, so it can only be read from main. Fetched once: a machine does not
@@ -48,10 +43,25 @@ export function SystemSection() {
         // Nothing to say: the rows fall back to naming the system folder
         // without quoting its path, and every button still works.
       });
+    void api.backgrounds
+      .defaultFolder()
+      .then((folder) => {
+        if (alive) setDefaultBgFolder(folder);
+      })
+      .catch(() => undefined);
     return () => {
       alive = false;
     };
   }, []);
+
+  async function chooseBackgroundsFolder() {
+    const current = backgroundsFolder ?? (defaultBgFolder || undefined);
+    const chosen = await api.files.pickFolder(current);
+    if (chosen === null) return;
+    await api.backgrounds.setup(chosen);
+    await loadSettings();
+    await loadSongs();
+  }
 
   async function setFolder(kind: AssetKind, folder: string | null) {
     await updateSettings({ "files.defaultFolders": { ...defaultFolders, [kind]: folder } });
@@ -79,13 +89,6 @@ export function SystemSection() {
               { icon: "sun", label: t("settings.themeLight"), value: "light" },
             ]}
             value={theme}
-          />
-        </FieldRow>
-        <FieldRow description={t("settings.languageDesc")} label={t("settings.language")}>
-          <Select
-            onChange={(value) => void updateSettings({ "ui.locale": value as Locale })}
-            options={availableLocales.map((l) => ({ label: t(LOCALE_LABEL_KEYS[l]), value: l }))}
-            value={locale}
           />
         </FieldRow>
       </FieldGroup>
@@ -132,6 +135,24 @@ export function SystemSection() {
             </FieldRow>
           );
         })}
+        <FieldRow
+          description={
+            backgroundsFolder ??
+            (defaultBgFolder
+              ? t("settings.folderSystemValue", { path: defaultBgFolder })
+              : t("settings.folderSystem"))
+          }
+          label={t("backgrounds.title")}
+        >
+          <Button onClick={() => void chooseBackgroundsFolder()} variant="outline">
+            {t("settings.chooseFolder")}
+          </Button>
+          {backgroundsFolder !== null ? (
+            <Button onClick={() => void updateSettings({ "backgrounds.folder": null })} variant="ghost">
+              {t("settings.resetFolder")}
+            </Button>
+          ) : null}
+        </FieldRow>
       </FieldGroup>
 
       {/* What describes the machine rather than sets a preference, last on the

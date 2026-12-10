@@ -383,6 +383,14 @@ export function toggleSongLyrics(): void {
   setLyricsHidden(!base.lyricsHidden);
 }
 
+/** T: the live Bible verse off the projector — its background stays — or back. */
+export function toggleBibleText(): void {
+  const { base, setBibleTextHidden } = useProjectionStore.getState();
+  if (base?.kind !== "bible") return;
+  claimLiveIntent();
+  setBibleTextHidden(!base.textHidden);
+}
+
 /**
  * A plate does not replace `base`: it goes UP over whatever is projected, and
  * replaces only the plate of its own kind (`showPlate`). Everything that makes
@@ -458,21 +466,24 @@ async function goLiveWithScheduleItem(
       // operator did meanwhile wins (`liveIntent`).
       const parallel = await scheduleItemParallel(item);
       if (!isCurrentLiveIntent(intent)) return "failed";
+      let itemVerses: { verse: number; text: string }[] | undefined;
+      if (item.bibleBookId !== null && item.chapter !== null && item.verseFrom !== null) {
+        const chapterVerses = await api.bible.chapter(item.bibleBookId, item.chapter);
+        if (!isCurrentLiveIntent(intent)) return "failed";
+        const from = item.verseFrom;
+        const to = item.verseTo ?? from;
+        const matched = chapterVerses.filter((v) => v.verse >= from && v.verse <= to);
+        if (matched.length > 0) itemVerses = matched.map((v) => ({ verse: v.verse, text: v.text }));
+      }
       settleRail();
       useAudioStore.getState().setDeckTrack(null);
-      // Not driven by projectVerse() — this reference doesn't necessarily
-      // belong to the chapter currently loaded in the Bible browser, so any
-      // stale live-verse cursor from earlier browsing must not linger until
-      // `handLiveItemToTab` (below) loads the row's own chapter there.
       useBibleStore.getState().setCurrentVerseIndex(null);
       useProjectionStore.getState().beginScene();
       useProjectionStore.getState().setBase({
         kind: "bible",
         text: item.text,
         reference: item.reference,
-        // The row's own version, which may be gone — the FK is `set null`, so
-        // a program saved before a version was deleted keeps its text and its
-        // reference and loses only the label.
+        ...(itemVerses !== undefined ? { verses: itemVerses } : {}),
         versionLabel: bibleVersionLabel(useBibleStore.getState().versions, item.bibleVersionId),
         parallel,
       });
@@ -723,7 +734,7 @@ async function sendPreviewed(
       if (useBibleStore.getState().verses !== verses) return false;
       useAudioStore.getState().setDeckTrack(null);
       useProjectionStore.getState().beginScene();
-      projectVerse(target.verseIndex);
+      projectVerse(target.verseIndex, target.verseEndIndex ?? target.verseIndex);
       // After `projectVerse`, which takes the rail down: a verse walked out of a Bible row is still that row's.
       const at = target.row ? rowIndexOf(target.row) : -1;
       useProgramStore.getState().setActive(at >= 0 ? at : null);

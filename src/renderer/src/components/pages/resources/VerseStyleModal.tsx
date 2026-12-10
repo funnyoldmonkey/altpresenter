@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { useT, type MessageKey } from "@renderer/lib/i18n/i18n-provider";
 import {
   Button,
@@ -15,15 +15,12 @@ import {
 import { ConfirmModal } from "@renderer/components/shared/modal";
 import { EditorScreen, EditorStage } from "@renderer/components/shared/editor-screen";
 import {
-  BackgroundFields,
   FontFamilyFields,
   TextStyleFields,
   VerticalAlignField,
   type TextSizeRange,
 } from "@renderer/components/shared/style-fields";
-import { api } from "@renderer/lib/api";
 import { toast } from "@renderer/lib/toast";
-import { useEditorLibrary } from "@renderer/lib/hooks/use-editor-library";
 import { useSettingsStore } from "@renderer/stores/settings.store";
 import {
   BIBLE_AUTOFIT_MIN_CQW,
@@ -31,6 +28,7 @@ import {
   BIBLE_LINE_HEIGHT_MIN,
   BIBLE_MAX_WIDTH_MAX_CQW,
   BIBLE_MAX_WIDTH_MIN_CQW,
+  DEFAULT_BIBLE_STYLE,
   REFERENCE_POSITIONS,
   TEXT_ALIGNS,
   TEXT_CASES,
@@ -41,7 +39,6 @@ import {
   type TextCase,
   type VersionDisplay,
 } from "@shared/types/bible-style";
-import type { SceneBackground } from "@shared/types/scene-style";
 import { VersePreview } from "./verse-preview";
 
 const ALIGN_LABEL: Record<TextAlign, MessageKey> = {
@@ -116,21 +113,8 @@ export function VerseStyleModal({ onOpenChange, open }: { onOpenChange: (open: b
   const style = useSettingsStore((s) => s.settings["bible.style"]);
   const update = useSettingsStore((s) => s.update);
   const [longPreview, setLongPreview] = useState(false);
-  const images = useEditorLibrary(open, "image", "bible");
   const [confirmingReset, setConfirmingReset] = useState(false);
-  // «Image» picked before an image: shown here, never saved — a save is
-  // immediate, and an image background with no image is one main refuses.
-  const [pendingImage, setPendingImage] = useState<Extract<SceneBackground, { kind: "image" }> | null>(null);
 
-  useEffect(() => {
-    if (!open) setPendingImage(null);
-  }, [open]);
-
-  // Off the store at the moment of writing, not off this render: an image
-  // import resolves seconds later, and spreading the style it closed over
-  // reverted whatever was changed meanwhile. A style main refuses has already
-  // snapped back (`update` re-reads the settings); the operator is told which
-  // change did not take, not the generic «unexpected error».
   const patch = (next: Partial<BibleStyle>) =>
     void update({ "bible.style": { ...useSettingsStore.getState().settings["bible.style"], ...next } }).catch(
       (error: unknown) => {
@@ -139,33 +123,11 @@ export function VerseStyleModal({ onOpenChange, open }: { onOpenChange: (open: b
       },
     );
 
-  async function handleAddImages() {
-    const first = await images.add();
-    if (first) {
-      setPendingImage(null);
-      patch({ background: { kind: "image", assetId: first.id, fit: pendingImage?.fit ?? "cover" } });
-    }
-  }
-
   return (
     <>
       <EditorScreen
         inspector={
           <Inspector id="verseStyle" label={t("bible.styleTitle")}>
-            <InspectorSection id="background" title={t("style.groups.background")}>
-              <BackgroundFields
-                addingImages={images.adding}
-                imageAssets={images.assets}
-                onAddImages={() => void handleAddImages()}
-                onChange={(background) => {
-                  const noImageYet = background.kind === "image" && background.assetId === 0;
-                  setPendingImage(noImageYet ? background : null);
-                  if (!noImageYet) patch({ background });
-                }}
-                value={pendingImage ?? style.background}
-              />
-            </InspectorSection>
-
             <InspectorSection id="layout" title={t("settings.verse.groups.layout")}>
               <VerticalAlignField onChange={(verticalAlign) => patch({ verticalAlign })} value={style.verticalAlign} />
               <FieldRow label={t("settings.verse.textAlign")}>
@@ -331,8 +293,7 @@ export function VerseStyleModal({ onOpenChange, open }: { onOpenChange: (open: b
       <ConfirmModal
         description={t("settings.verse.resetBody")}
         onConfirm={async () => {
-          setPendingImage(null);
-          await update({ "bible.style": await api.settings.factoryVerseStyle() });
+          await update({ "bible.style": DEFAULT_BIBLE_STYLE });
           toast.success(t("settings.verse.resetDone"));
         }}
         onOpenChange={setConfirmingReset}

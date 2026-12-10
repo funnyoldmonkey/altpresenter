@@ -1,4 +1,5 @@
 import type { AssetKind } from "../constants";
+import type { BackgroundItem, BackgroundsSetupResult } from "../types/backgrounds";
 import type { DisplayInfo, ProjectorFit } from "../types/display";
 import type {
   DecoderSupport,
@@ -249,7 +250,7 @@ export type IpcContract = {
    *  passage. */
   "bible:passage": {
     req: { versionId: number; bookAbbrev: string; chapter: number; verseFrom: number; verseTo: number };
-    res: { text: string; reference: string } | null;
+    res: { text: string; reference: string; verses: { verse: number; text: string }[] } | null;
   };
 
   "library:list": { req: { kind: AssetKind }; res: MediaAsset[] };
@@ -486,6 +487,11 @@ export type IpcContract = {
   "ndi:getStatus": { req: void; res: NdiOutputStatus };
   /** Opens where the NDI runtime is downloaded (`NDI_RUNTIME_URLS`, per system). A fixed address: the renderer never names a URL. */
   "ndi:openRuntimePage": { req: void; res: void };
+
+  "backgrounds:defaultFolder": { req: void; res: string };
+  "backgrounds:list": { req: void; res: BackgroundItem[] };
+  "backgrounds:setup": { req: { folder: string }; res: BackgroundsSetupResult };
+  "backgrounds:openFolder": { req: void; res: void };
 };
 
 export type IpcChannel = keyof IpcContract;

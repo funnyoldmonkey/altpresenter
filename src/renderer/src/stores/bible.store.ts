@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import {
   passageReference,
+  passageText,
   type BibleBookDTO,
   type BibleBookmark,
   type BibleVerseDTO,
@@ -127,6 +128,7 @@ type BibleStoreState = {
   chapter: number | null;
   verses: BibleVerseDTO[];
   currentVerseIndex: number | null;
+  currentVerseEndIndex: number | null;
   /** The parallel version that applies to the browsed one, and its same
    *  chapter aligned to `verses` by number — loaded WITH the chapter, so
    *  `projectVerse` and ←/→ never wait for it. A `null` entry is a verse that
@@ -151,7 +153,7 @@ type BibleStoreState = {
   reorderVersions: (ids: number[]) => Promise<void>;
   setVersion: (versionId: number) => Promise<void>;
   setBookAndChapter: (bookId: number, chapter: number) => Promise<void>;
-  setCurrentVerseIndex: (index: number | null) => void;
+  setCurrentVerseIndex: (index: number | null, endIndex?: number | null) => void;
 };
 
 export const useBibleStore = create<BibleStoreState>((set, get) => ({
@@ -162,6 +164,7 @@ export const useBibleStore = create<BibleStoreState>((set, get) => ({
   chapter: null,
   verses: [],
   currentVerseIndex: null,
+  currentVerseEndIndex: null,
   parallelVersionId: null,
   parallelVerses: [],
   parallelMismatch: false,
@@ -210,6 +213,7 @@ export const useBibleStore = create<BibleStoreState>((set, get) => ({
       chapter: null,
       verses: [],
       currentVerseIndex: null,
+      currentVerseEndIndex: null,
       ...parallelState(null, []),
     });
   },
@@ -268,6 +272,7 @@ export const useBibleStore = create<BibleStoreState>((set, get) => ({
         chapter: null,
         verses: [],
         currentVerseIndex: null,
+        currentVerseEndIndex: null,
         ...parallelState(null, []),
       });
       return;
@@ -283,17 +288,30 @@ export const useBibleStore = create<BibleStoreState>((set, get) => ({
     };
     const target = usePreviewStore.getState().target;
     if (target?.kind === "verse") {
-      const index = follow(target.verseIndex);
-      if (index === null) usePreviewStore.getState().clear();
-      else usePreviewStore.getState().setTarget({ ...target, verseIndex: index });
+      const start = follow(target.verseIndex);
+      const end = target.verseEndIndex !== undefined ? follow(target.verseEndIndex) : start;
+      if (start === null) usePreviewStore.getState().clear();
+      else {
+        const clampedEnd = end !== null && end > start ? end : undefined;
+        usePreviewStore.getState().setTarget({
+          kind: "verse",
+          verseIndex: start,
+          ...(clampedEnd !== undefined ? { verseEndIndex: clampedEnd } : {}),
+          ...(target.row ? { row: target.row } : {}),
+        });
+      }
     }
+    const nextLiveStart = follow(before.currentVerseIndex);
+    const nextLiveEnd = before.currentVerseEndIndex !== null ? follow(before.currentVerseEndIndex) : nextLiveStart;
     set({
       versionId,
       books,
       bookId: book.id,
       chapter,
       verses,
-      currentVerseIndex: follow(before.currentVerseIndex),
+      currentVerseIndex: nextLiveStart,
+      currentVerseEndIndex:
+        nextLiveStart === null ? null : nextLiveEnd !== null && nextLiveEnd >= nextLiveStart ? nextLiveEnd : nextLiveStart,
       ...parallelState(parallel, verses),
     });
   },
@@ -306,7 +324,7 @@ export const useBibleStore = create<BibleStoreState>((set, get) => ({
     ]);
     const { bookId: currentBook, chapter: currentChapter } = get();
     if (bookId !== currentBook || chapter !== currentChapter) dropVersePreview();
-    set({ bookId, chapter, verses, currentVerseIndex: null, ...parallelState(parallel, verses) });
+    set({ bookId, chapter, verses, currentVerseIndex: null, currentVerseEndIndex: null, ...parallelState(parallel, verses) });
   },
 
   setParallelVersion: async (versionId) => {
@@ -327,7 +345,11 @@ export const useBibleStore = create<BibleStoreState>((set, get) => ({
     if (get().verses === verses) set(parallelState(parallel, verses));
   },
 
-  setCurrentVerseIndex: (currentVerseIndex) => set({ currentVerseIndex }),
+  setCurrentVerseIndex: (index, endIndex) =>
+    set({
+      currentVerseIndex: index,
+      currentVerseEndIndex: index === null ? null : Math.max(index, endIndex ?? index),
+    }),
 
   loadBookmarks: async () => {
     const [favorites, recents] = await Promise.all([api.bible.favorites(), api.bible.recents()]);
@@ -389,13 +411,19 @@ export function bibleVersionLabel(
  *  goes out beside it — or `null`: none applies, or that version lacks it. */
 export function parallelAt(
   state: Pick<BibleStoreState, "parallelVersionId" | "parallelVerses" | "versions">,
-  index: number,
+  startIndex: number,
+  endIndex = startIndex,
 ): BibleParallel | null {
-  const twin = state.parallelVerses[index];
-  if (!twin) return null;
+  const from = Math.min(startIndex, endIndex);
+  const to = Math.max(startIndex, endIndex);
+  const twins = state.parallelVerses.slice(from, to + 1).filter((v): v is BibleVerseDTO => v !== null);
+  if (twins.length === 0) return null;
+  const first = twins[0]!;
+  const last = twins[twins.length - 1]!;
   return {
-    text: twin.text,
-    reference: passageReference(twin.bookName, twin.chapter, twin.verse, twin.verse),
+    text: passageText(twins),
+    reference: passageReference(first.bookName, first.chapter, first.verse, last.verse),
     versionLabel: bibleVersionLabel(state.versions, state.parallelVersionId),
+    verses: twins.map((v) => ({ verse: v.verse, text: v.text })),
   };
 }

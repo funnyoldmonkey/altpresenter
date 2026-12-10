@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { useT } from "@renderer/lib/i18n/i18n-provider";
 import { OutputView } from "@renderer/components/shared/output-view";
 import { bibleOutputFor } from "@renderer/lib/bible-output";
+import { previewStageBackgroundFields } from "@renderer/lib/song-output";
 import { bibleVersionLabel, useBibleStore } from "@renderer/stores/bible.store";
 import { useSettingsStore } from "@renderer/stores/settings.store";
 import { INSTANT_TRANSITION } from "@shared/types/projection";
@@ -37,6 +38,7 @@ export function VersePreview({ long, style }: { long: boolean; style: BibleStyle
   const t = useT();
   const versions = useBibleStore((s) => s.versions);
   const defaultVersionId = useSettingsStore((s) => s.settings["bible.defaultVersionId"]);
+  const activeBackground = useSettingsStore((s) => s.settings["backgrounds.active"]);
 
   const output = useMemo(() => {
     const label = bibleVersionLabel(versions, defaultVersionId) ?? versions[0]?.name ?? null;
@@ -49,12 +51,13 @@ export function VersePreview({ long, style }: { long: boolean; style: BibleStyle
         },
         style,
       ),
+      ...previewStageBackgroundFields(activeBackground),
       videoUnderlay: null,
       slideVideo: null,
       plates: [],
       transition: INSTANT_TRANSITION,
     };
-  }, [defaultVersionId, long, style, t, versions]);
+  }, [activeBackground, defaultVersionId, long, style, t, versions]);
 
   return <OutputView mode="preview" output={output} />;
 }

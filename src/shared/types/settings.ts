@@ -1,10 +1,16 @@
-import type { AssetKind } from "../constants";
-import { ASSET_KINDS } from "../constants";
+import { ASSET_KINDS, LOCALES, type AssetKind, type Locale } from "../constants";
 import { isBibleStyle, normalizeBibleStyle } from "../bible-style-validators";
+import { isSongTheme, normalizeSongTheme } from "../song-validators";
 import { isWhatsNewKey } from "../whats-new";
+import {
+  DEFAULT_ACTIVE_BACKGROUND,
+  isActiveBackground,
+  normalizeActiveBackground,
+  type ActiveBackground,
+} from "./backgrounds";
 import { DEFAULT_BIBLE_STYLE, type BibleStyle } from "./bible-style";
 import { MEDIA_SORT_ORDERS, type MediaSortOrder } from "./media";
-import { SONG_SORT_ORDERS, type SongSortOrder } from "./song";
+import { DEFAULT_SONG_THEME, SONG_SORT_ORDERS, type SongSortOrder, type SongTheme } from "./song";
 import { TRANSITION_MAX_DURATION_MS, TRANSITION_STYLES, type TransitionStyle } from "./transition";
 import {
   AUDIO_END_ACTIONS,
@@ -56,8 +62,7 @@ export type FirstStepId = (typeof FIRST_STEP_IDS)[number];
 export const THEMES = ["dark", "light"] as const;
 export type Theme = (typeof THEMES)[number];
 
-export const LOCALES = ["es", "en", "it", "pt"] as const;
-export type Locale = (typeof LOCALES)[number];
+export { LOCALES, type Locale };
 
 /** What LOGO shows: the logo image, or the church's name over a background
  *  (owner, 2026-11-05: «Imagen | Nombre sobre fondo»). */
@@ -229,6 +234,16 @@ export type SettingsMap = {
   /** The theme a song without one of its own is drawn with. `null` = the
    *  first theme. Reset to `null` by deleting the theme it names. */
   "songs.defaultThemeId": number | null;
+  /** The single visual style applied to all songs (typography, margins, layout,
+   *  translation, and footer — backgrounds come from the independent `backgrounds.active` layer). */
+  "songs.style": SongTheme;
+  /** Where the independent BG popup reads images and looping videos from. */
+  "backgrounds.folder": string | null;
+  /** Whether starter/theme backgrounds have been copied into `backgrounds.folder` and
+   *  legacy song themes migrated into `songs.style`. */
+  "backgrounds.migrated": boolean;
+  /** The currently active persistent background rendered behind Songs and Bible verses. */
+  "backgrounds.active": ActiveBackground;
   /** The church's CCLI licence number, for the copyright footer. */
   "songs.ccliLicense": string | null;
   /** The Songs tab's order, linked folders and open view («library» or one of
@@ -335,7 +350,7 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   "stage.alertMs": 60_000,
   "stage.phrases": null,
   "ui.theme": "dark",
-  "ui.locale": "es",
+  "ui.locale": "en",
   "ui.whatsNewSeen": null,
   // Full. Anything sent live is meant to be heard, and a level the operator
   // never set is a level nobody can explain from the booth — halfway up just
@@ -365,6 +380,10 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   "songs.seeded": false,
   "look.seeded": 0,
   "songs.defaultThemeId": null,
+  "songs.style": DEFAULT_SONG_THEME,
+  "backgrounds.folder": null,
+  "backgrounds.migrated": false,
+  "backgrounds.active": DEFAULT_ACTIVE_BACKGROUND,
   "songs.ccliLicense": null,
   "songs.sort": "title-asc",
   "functions.scenesSort": "own",
@@ -533,6 +552,10 @@ export const SETTINGS_VALIDATORS: Record<keyof SettingsMap, (value: unknown) => 
   "songs.seeded": isBoolean,
   "look.seeded": (v) => typeof v === "number" && Number.isInteger(v) && v >= 0,
   "songs.defaultThemeId": (v) => v === null || (typeof v === "number" && Number.isInteger(v) && v > 0),
+  "songs.style": isSongTheme,
+  "backgrounds.folder": isNullOr(isString),
+  "backgrounds.migrated": isBoolean,
+  "backgrounds.active": isActiveBackground,
   "songs.ccliLicense": (v) => v === null || (typeof v === "string" && v.length <= 100),
   "songs.sort": isOneOf(SONG_SORT_ORDERS),
   "functions.scenesSort": isOneOf(NAMED_SORT_ORDERS),
@@ -600,6 +623,8 @@ export const SETTINGS_NORMALIZERS: {
   [K in keyof SettingsMap]?: (value: unknown) => SettingsMap[K];
 } = {
   "bible.style": normalizeBibleStyle,
+  "songs.style": normalizeSongTheme,
+  "backgrounds.active": normalizeActiveBackground,
   // Phrase by phrase: one too long, or one too many, from another build or a hand-edited row, threw the operator's
   // whole list away for the language's own (final pass of the 2026-11-15 audit, D13).
   "stage.phrases": (v) =>

@@ -49,6 +49,8 @@ const FLAGS = [
   "--chromium-video",
   // Skips the 6 s startup splash screen unless a spec turns it back on with `--splash`.
   "--no-splash",
+  // Skips the v1.0.1->v1.1 backgrounds migration modal unless a spec tests `--bg-migration`.
+  "--no-bg-migration",
 ];
 
 /** What the renderer's global handlers log before showing the "error
@@ -126,6 +128,7 @@ export class WorshipApp {
       chromiumArgs.includes("--whats-new") && "--no-whats-new",
       chromiumArgs.includes("--engine-video") && "--chromium-video",
       chromiumArgs.includes("--splash") && "--no-splash",
+      chromiumArgs.includes("--bg-migration") && "--no-bg-migration",
     ];
     const flags = [...FLAGS.filter((flag) => !dropped.includes(flag)), `--lang=${locale}`, ...chromiumArgs, ...once];
     const app = await electron.launch({

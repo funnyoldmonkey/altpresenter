@@ -1,0 +1,104 @@
+import { useEffect, useRef } from "react";
+import { useI18n } from "@renderer/lib/i18n/i18n-provider";
+import { cn } from "@renderer/lib/utils";
+import { formatOrder, sectionLabel } from "@shared/song-text";
+import type { ResolvedSong } from "@shared/types/song";
+import { SECTION_FILL } from "./song-section-fill";
+
+/**
+ * Compact EasyWorship-style lyric list for the PREVIEW and LIVE columns.
+ * Uses the exact same slide breaks and section colors as the live transport,
+ * showing the section tag (e.g. V1, C) once at the start of each contiguous
+ * section run with no slide numbers.
+ */
+export function SongSlideList({
+  liveIndex,
+  onActivate,
+  onSelect,
+  scrollToIndex,
+  selectedIndex,
+  song,
+}: {
+  liveIndex: number | null;
+  onActivate?: (index: number) => void;
+  onSelect: (index: number) => void;
+  /** The list follows this 1-based slide index (preview cursor or live slide). */
+  scrollToIndex: number | null;
+  selectedIndex: number | null;
+  song: ResolvedSong;
+}) {
+  const { locale, t } = useI18n();
+  const itemRefs = useRef(new Map<number, HTMLLIElement>());
+
+  useEffect(() => {
+    if (scrollToIndex === null) return;
+    itemRefs.current.get(scrollToIndex)?.scrollIntoView?.({ block: "nearest" });
+  }, [scrollToIndex]);
+
+  return (
+    <ul
+      aria-label={t("songs.slidesLabel", { title: song.title })}
+      className="flex w-full flex-col divide-y divide-border"
+      data-testid="song-slide-list"
+    >
+      {song.slides.map((slide, i) => {
+        const index = i + 1;
+        const isSectionStart = i === 0 || song.slides[i - 1]?.sectionKey !== slide.sectionKey;
+        const isLive = liveIndex === index;
+        const isSelected = selectedIndex === index;
+        const tag = formatOrder([slide.sectionKey], locale);
+        const label = sectionLabel(slide.type, slide.number, locale);
+
+        return (
+          <li
+            key={index}
+            ref={(el) => {
+              if (el) itemRefs.current.set(index, el);
+              else itemRefs.current.delete(index);
+            }}
+          >
+            <button
+              aria-current={isLive ? "true" : undefined}
+              aria-label={`${label}: ${slide.lines.join(" ")}`}
+              aria-pressed={isSelected || isLive}
+              className={cn(
+                "flex w-full cursor-pointer select-none items-start gap-2.5 rounded-sm px-2 py-2 text-left transition-colors",
+                isLive
+                  ? "bg-on-air/12 text-foreground ring-1 ring-on-air/40 ring-inset"
+                  : isSelected
+                    ? "bg-active text-foreground ring-1 ring-accent/40 ring-inset"
+                    : "hover:bg-hover",
+              )}
+              data-live={isLive ? "true" : undefined}
+              data-section-start={isSectionStart ? "true" : undefined}
+              data-selected={isSelected ? "true" : undefined}
+              data-song-slide-index={index}
+              onClick={() => onSelect(index)}
+              onDoubleClick={onActivate ? () => onActivate(index) : undefined}
+              type="button"
+            >
+              <span aria-hidden="true" className={cn("w-1 shrink-0 self-stretch rounded-full", SECTION_FILL[slide.type])} />
+              <span
+                aria-hidden="true"
+                className="w-8 shrink-0 pt-0.5 text-left text-[11px] font-semibold tracking-wide text-muted-foreground"
+              >
+                {isSectionStart ? tag : ""}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block whitespace-pre-line text-sm leading-snug text-foreground">
+                  {slide.lines.join("\n")}
+                </span>
+                {slide.translation && slide.translation.length > 0 ? (
+                  <span className="mt-0.5 block whitespace-pre-line text-xs leading-snug text-muted-foreground">
+                    {slide.translation.join("\n")}
+                  </span>
+                ) : null}
+              </span>
+              {isLive ? <span aria-hidden="true" className="mt-1.5 size-2 shrink-0 rounded-full bg-on-air" /> : null}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}

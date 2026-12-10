@@ -4,6 +4,7 @@
  * `selectOutput` switch (renderer/stores/projection.store.ts) is a compile error,
  * not a runtime "stuck on logo" bug like the old `restorePrevious()`.
  */
+import type { BibleProjectedVerse } from "./bible";
 import type { StageCountdown, StageLayout, StageMessage } from "./stage";
 import type { BibleStyle } from "./bible-style";
 import type { SlideRect } from "./deck";
@@ -53,7 +54,12 @@ export type VideoUnderlay = {
 /** A verse's passage in the parallel version (`bible.parallelVersionId`):
  *  its own text, its reference in its own language and its own label —
  *  resolved in the control window, like the verse's. */
-export type BibleParallel = { text: string; reference: string; versionLabel: string | null };
+export type BibleParallel = {
+  text: string;
+  reference: string;
+  versionLabel: string | null;
+  verses?: readonly BibleProjectedVerse[];
+};
 
 /** What LOGO shows without a logo image (`logo.name`, `logo.background`). */
 export type LogoScene = { name: string | null; background: SceneBackground };
@@ -136,6 +142,7 @@ export type ProjectionOutputKind =
       kind: "bible";
       text: string;
       reference: string;
+      verses?: readonly BibleProjectedVerse[];
       versionLabel: string | null;
       /** The same passage in the parallel version, drawn beside it; `null`
        *  draws one column, exactly as before parallels existed. */
@@ -289,7 +296,9 @@ export type SongVideo = { url: string; epoch: number; fit: BackgroundFit; poster
 export type ProjectionOutput = ProjectionOutputKind & {
   videoUnderlay: VideoUnderlay;
   slideVideo: SlideVideo;
-  /** Absent when the live content is no song with a video background. */
+  /** Persistent stage image background for Song and Bible scenes (from `backgrounds.active`). */
+  stageBackgroundImage?: string | null;
+  /** Persistent stage looping video background for Song and Bible scenes (from `backgrounds.active`). */
   songVideo?: SongVideo;
   /** At most one per kind and one per edge (`platesCollide`), and always empty under BLACK, LOGO and "nothing
    *  live" — `selectOutput` decides, the projector only draws. */
@@ -448,7 +457,15 @@ export type BaseContent =
    *  `scene` follows, for the same reason — and so does `parallel`, resolved
    *  when the verse went live: changing «En paralelo» reaches the NEXT verse.
    *  Absent is none. */
-  | { kind: "bible"; text: string; reference: string; versionLabel: string | null; parallel?: BibleParallel | null }
+  | {
+      kind: "bible";
+      text: string;
+      reference: string;
+      verses?: readonly BibleProjectedVerse[];
+      versionLabel: string | null;
+      parallel?: BibleParallel | null;
+      textHidden?: boolean;
+    }
   /**
    * A utility scene on the projector.
    *

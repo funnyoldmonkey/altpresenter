@@ -130,12 +130,10 @@ describe("installing from Settings", () => {
     profile.sqlite.close();
   });
 
-  test("the listing carries each version's credit", () => {
+  test("the listing carries only English bundled versions and their metadata", () => {
     const listing = bundledBibleDTOs([]);
-    expect(listing.map((bible) => bible.code)).toEqual(BUNDLED_BIBLES.map((bible) => bible.code));
-    expect(listing.find((bible) => bible.code === "biblialivre")?.credit).toMatch(/BLIVRE.*Creative Commons/);
-    expect(listing.find((bible) => bible.code === "vbl")?.credit).toMatch(/Gallagher.*CompartirIgual/);
-    expect(listing.filter((bible) => bible.credit !== null)).toHaveLength(2);
+    expect(listing.map((bible) => bible.code)).toEqual(["kjv", "asv", "web"]);
+    expect(listing.every((bible) => bible.language === "en")).toBe(true);
   });
 });
 

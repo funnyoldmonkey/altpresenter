@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useT } from "@renderer/lib/i18n/i18n-provider";
 import type { IconName } from "@renderer/components/ui";
 import { LATEST_WHATS_NEW } from "@shared/whats-new";
+import { api } from "@renderer/lib/api";
 import { useSettingsStore } from "@renderer/stores/settings.store";
 import { useUiStore } from "@renderer/stores/ui.store";
 import { BiblesStep } from "./BiblesStep";
@@ -54,16 +55,23 @@ export function WelcomeScreen() {
    *  guide was reopened by hand only if its switch says so. Whoever went through the welcome has nothing
    *  «new» to be told (D4): a profile from an older build whose welcome was still pending included. */
   function close(finished: boolean) {
-    const firstLaunch = useSettingsStore.getState().settings["welcome.pending"];
+    const currentSettings = useSettingsStore.getState().settings;
+    const firstLaunch = currentSettings["welcome.pending"];
     const openList = finished ? firstSteps : firstLaunch;
-    void update({
-      "welcome.pending": false,
-      "ui.whatsNewSeen": LATEST_WHATS_NEW,
-      ...(finished || firstLaunch ? { "welcome.firstStepsOpen": openList } : {}),
-      // A checklist opened again starts with nothing ticked: finished a second time, it kept the old ticks
-      // (2026-11-15 audit, U9).
-      ...(openList ? { "welcome.firstStepsDone": [] } : {}),
-    });
+    void (async () => {
+      await update({
+        "welcome.pending": false,
+        "ui.whatsNewSeen": LATEST_WHATS_NEW,
+        ...(finished || firstLaunch ? { "welcome.firstStepsOpen": openList } : {}),
+        ...(openList ? { "welcome.firstStepsDone": [] } : {}),
+      });
+      if (!useSettingsStore.getState().settings["backgrounds.migrated"]) {
+        const folder =
+          useSettingsStore.getState().settings["backgrounds.folder"] ?? (await api.backgrounds.defaultFolder());
+        await api.backgrounds.setup(folder);
+        await useSettingsStore.getState().load();
+      }
+    })();
     closeWelcome();
     setStep("hello");
   }

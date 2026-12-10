@@ -29,8 +29,8 @@ export function DoneStep({ go }: { go: (step: WelcomeStepId) => void }) {
   const rows: readonly { step: WelcomeStepId; label: string; value: ReactNode }[] = [
     {
       step: "hello",
-      label: t("welcome.done.language"),
-      value: `${t(`settings.locales.${s["ui.locale"]}`)} · ${t(`welcome.hello.themes.${s["ui.theme"]}`)}`,
+      label: t("welcome.hello.theme"),
+      value: t(`welcome.hello.themes.${s["ui.theme"]}`),
     },
     {
       step: "church",

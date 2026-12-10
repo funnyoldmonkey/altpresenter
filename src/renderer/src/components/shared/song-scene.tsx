@@ -77,23 +77,25 @@ const VERTICAL_ALIGN: Record<SceneVerticalAlign, string> = {
  * measurer reads.
  */
 export function SongScene({
+  bgBehind = false,
   content,
   onImageError,
   videoBehind = false,
 }: {
+  bgBehind?: boolean | undefined;
   content: SongSlideContent;
   onImageError?: ((url: string) => void) | undefined;
-  /** The theme's video plays under this scene: its still is not drawn here. */
+  /** The theme's video or persistent BG sits under this scene: its own background is not drawn here. */
   videoBehind?: boolean;
 }) {
   const { backgroundUrl, chords, footer, lines, sizeCqw, theme, translation } = content;
   const chorded = chords?.some((line) => line.length > 0) ?? false;
-  // A video background paints no colour of its own: the live video is under
-  // this scene (`OutputView`'s `SongVideoLayer`), and everywhere else its still
-  // is the picture (`backgroundUrl`, `songBackgroundUrl`).
-  const background = theme.background.kind === "video" ? null : cssSceneBackground(theme.background);
+  const transparentBg = bgBehind || videoBehind;
+  const background =
+    transparentBg || backgroundUrl || theme.background.kind === "video" ? null : cssSceneBackground(theme.background);
   const imageBackground =
-    theme.background.kind === "image" || (theme.background.kind === "video" && !videoBehind) ? theme.background : null;
+    !transparentBg && backgroundUrl ? true : false;
+  const imageFit = theme.background.kind === "image" || theme.background.kind === "video" ? theme.background.fit : "cover";
   const { bottom, left, right, top } = theme.margins;
   const reserve = footerReserveCqw(theme);
   const { outline } = theme;
@@ -107,7 +109,7 @@ export function SongScene({
           className="absolute inset-0 size-full"
           onError={() => onImageError?.(backgroundUrl)}
           src={backgroundUrl}
-          style={{ objectFit: imageBackground.fit }}
+          style={{ objectFit: imageFit }}
         />
       ) : null}
 
