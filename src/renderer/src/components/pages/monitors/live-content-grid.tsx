@@ -80,15 +80,19 @@ export function LiveContentGrid() {
     );
   }
 
-  // The live song: a click moves the projector, and the list follows it. On
-  // a detour no slide of the order is on air; the transport names the section.
+  // The live song: a click moves the projector, and the list follows it.
   if (base?.kind === "song") {
-    const live = base.detour ? null : base.slideIndex;
+    const detourMatch = base.detour
+      ? base.song.slides.findIndex(
+          (slide) => slide.sectionKey === base.detour?.sectionKey && slide.indexInSection === base.detour.slideIndex - 1,
+        )
+      : -1;
+    const live = base.detour ? (detourMatch >= 0 ? detourMatch + 1 : null) : base.slideIndex;
     return (
       <SongSlideList
         liveIndex={live}
         onSelect={gotoSongSlide}
-        scrollToIndex={base.slideIndex}
+        scrollToIndex={live ?? base.slideIndex}
         sectionJump={songSectionJump}
         selectedIndex={live}
         song={base.song}

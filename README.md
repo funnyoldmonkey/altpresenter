@@ -59,7 +59,7 @@ Pre-built installers are published automatically via GitHub Releases from [`funn
 
 ### Presentations, Media & Worship Songs
 - **Native Slide Engine:** Renders `.ppt`, `.pptx`, `.pps`, `.ppsx`, `.odp`, and `.pdf` natively with slide timings and embedded audio — no external office suite required.
-- **Standalone Media Engine (`libmpv`):** Plays AVI, WMV, ProRes, AC3, MP4, MP3, and more smoothly in a separate process without transcoding or modifying source files.
+- **Standalone Media Engine (`libmpv`) & Built-In YouTube Downloader:** Plays AVI, WMV, ProRes, AC3, MP4, MP3, and more smoothly in a separate process without transcoding or modifying source files. Includes a dedicated **Settings › YouTube Downloader** panel powered by managed `yt-dlp` and `ffmpeg` (auto-checking tool updates inside Settings) with thumbnail previews, MP4 video resolutions (up to 8K/4K/1080p/720p), MP3 audio bitrates (320/256/192/128 kbps), fast multi-fragment downloads saved directly to your Videos or Audio folders, live percentage/speed readout, background continuation, and a global completion toast.
 - **Unified Song Style & Compact Lyric Lists:** Auto-structures verses and choruses, scales typography uniformly across every slide of a song, displays songs as compact EasyWorship-style text rows in **Preview** and **Live** (`V1`, `C`, etc. shown once per contiguous section with color-coded section bars, no slide-number clutter, and 16:9 visual cards retained inside the Song Editor), lets you customize typography, margins, outline, slide fade, translation styling, and CCLI footers in one **Song Style** editor (under the Songs palette icon), adds an eye toggle (`T`) to hide/show lyrics over the active background, displays live keyboard shortcut badges (`V1 [1]`, `C [C]`, `B [P]`, `PC [R]`, `I [I]`, `E [F]`), supports CCLI CSV reporting, and imports from **EasyWorship**, **OpenLP**, **OpenLyrics**, **SongSelect (`.txt`)**, and **ChordPro**.
 
 ### Stage Display, Broadcast NDI® & Reliability
@@ -103,6 +103,18 @@ While a song is **LIVE**, press a key to jump directly to a section (or hold `Sh
 ---
 
 ## Changelog
+
+### `v1.0.5`
+
+**YouTube Downloader & Clean Live Highlight / Section Jumps**
+
+- **Built-In YouTube Downloader (`Settings › YouTube Downloader`):**
+  - Added a dedicated **YouTube Downloader** section right below **System** managed with local `yt-dlp` and `ffmpeg` binaries (auto-checks for tool updates on open and includes per-tool **Check updates** and **Download / Update** buttons with inline progress).
+  - Paste any YouTube link to inspect its thumbnail, title, channel, and duration cleanly, then choose **Video (MP4)** (lists all available resolutions from 8K/4K down cleanly) or **Audio (MP3)** (320 / 256 / 192 / 128 kbps).
+  - Uses multi-fragment concurrent downloads saved straight to AltPresenter's **Videos** or **Audio** folder, displays accurate live progress percentage/speed/ETA, keeps downloading in the background if you navigate away from Settings, and pops up a completion toast anywhere in the app.
+- **Cleaner Text List Selection & Section Jump Highlight:**
+  - Removed browser white focus rectangle outlines from Song and Bible text rows in **Preview** and **Live** so active red live highlights and selections read unambiguously.
+  - Fixed jumping to earlier sections (e.g. pressing `1` or clicking `V1` after `C`) so the red live highlight lands on that exact slide and stepping forward continues naturally through `V1` → `V2` instead of springing back.
 
 ### `v1.0.4`
 
@@ -239,11 +251,11 @@ npm.cmd run build
 
 Releases are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
-1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.4`).
+1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.5`).
 2. Commit and push to `main`, then push a matching tag:
    ```bash
-   git tag v1.0.4
-   git push origin v1.0.4
+   git tag v1.0.5
+   git push origin v1.0.5
    ```
 3. GitHub Actions validates that the tag matches `package.json`, builds Windows (`AltPresenter-win-x64.exe` + `latest.yml` + `.blockmap`) and macOS (`AltPresenter-mac-arm64.dmg` + `latest-mac.yml` + `.blockmap`) in parallel, and publishes the GitHub Release marked **Latest** so installed copies receive the in-app update notification.
 

@@ -7,6 +7,7 @@ import { BibleSection } from "./sections/bible-section";
 import { SongsSection } from "./sections/songs-section";
 import { SlidesSection } from "./sections/slides-section";
 import { SystemSection } from "./sections/system-section";
+import { YoutubeSection } from "./sections/youtube-section";
 import { BackupsSection } from "./sections/backups-section";
 import { ScreensSection } from "./sections/screens-section";
 import { SoundSection } from "./sections/sound-section";
@@ -30,6 +31,7 @@ const SECTION_PAGES: Record<SettingsSection, (active: boolean) => ReactNode> = {
   bible: () => <BibleSection />,
   songs: () => <SongsSection />,
   system: () => <SystemSection />,
+  youtube: () => <YoutubeSection />,
   backups: () => <BackupsSection />,
   about: () => <AboutSection />,
 };
@@ -73,6 +75,7 @@ export function SettingsModal() {
     { icon: "bible", label: t("settings.sections.bible"), value: "bible" },
     { icon: "song", label: t("settings.sections.songs"), value: "songs" },
     { icon: "settings", label: t("settings.sections.system"), value: "system" },
+    { icon: "youtube", label: t("settings.sections.youtube"), value: "youtube" },
     { icon: "backup", label: t("settings.sections.backups"), value: "backups" },
     { icon: "info", label: t("settings.sections.about"), value: "about" },
   ];

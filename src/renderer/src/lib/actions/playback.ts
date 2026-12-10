@@ -368,8 +368,26 @@ export function gotoSongSlide(index: number): void {
 export function jumpSong(target: SongJumpTarget, direction: 1 | -1): boolean {
   const { base, setSongPosition } = useProjectionStore.getState();
   if (base?.kind !== "song") return false;
-  const next = jumpTo(base.song, base, target, direction);
+  let next = jumpTo(base.song, base, target, direction);
   if (!next) return false;
+  // When the target section exists in the order behind/elsewhere, jump to that
+  // real slide rather than a detour so the red live highlight moves there and
+  // stepping continues forward from that slide naturally.
+  if (next.detour !== null) {
+    const opposite = jumpTo(base.song, base, target, direction === 1 ? -1 : 1);
+    if (opposite && !opposite.detour) {
+      next = opposite;
+    } else {
+      const currentPass = base.song.slides[base.slideIndex - 1]?.pass;
+      const matchesTarget = (slide: (typeof base.song.slides)[number]) =>
+        slide.indexInSection === 0 &&
+        slide.type === target.type &&
+        (target.number === null || slide.number === target.number);
+      const passMatch = base.song.slides.findIndex((slide) => matchesTarget(slide) && slide.pass === currentPass);
+      const fallbackIndex = passMatch >= 0 ? passMatch : base.song.slides.findIndex(matchesTarget);
+      if (fallbackIndex >= 0) next = { slideIndex: fallbackIndex + 1, detour: null };
+    }
+  }
   claimLiveIntent();
   setSongPosition(next, { sectionJump: true });
   return true;

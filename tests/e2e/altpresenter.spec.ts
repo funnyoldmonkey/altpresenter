@@ -17,7 +17,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.4")).toBeVisible();
+  await expect(dialog.getByText("v1.0.5")).toBeVisible();
   await expect(dialog.getByText("Built for the sole use of Revival Christian Ministry.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -324,6 +324,22 @@ test("Single Song Style, Verse Style without background picker, and Settings Bac
   await expect(settings.getByRole("button", { name: "Open folder" })).toHaveCount(0);
   await expect(settings.getByText("Language", { exact: true })).toHaveCount(0);
 
+  // Settings > YouTube Downloader tab sits right below System with yt-dlp, ffmpeg, URL input, and Video/Audio options
+  const youtubeTab = settings.getByRole("tab", { name: "YouTube Downloader" });
+  await expect(youtubeTab).toBeVisible();
+  await youtubeTab.click();
+  await expect(settings.getByTestId("youtube-url-input")).toBeVisible();
+  await expect(settings.getByTestId("youtube-reset-btn")).toBeVisible();
+  await expect(settings.getByRole("button", { name: "Video (MP4)" })).toBeVisible();
+  await expect(settings.getByRole("button", { name: "Audio (MP3)" })).toBeVisible();
+  await expect(settings.getByText("yt-dlp", { exact: true })).toBeVisible();
+  await expect(settings.getByText("ffmpeg", { exact: true })).toBeVisible();
+  await expect(settings.getByRole("button", { name: "Check updates" })).toHaveCount(2);
+
+  await settings.getByTestId("youtube-url-input").fill("https://youtu.be/dQw4w9WgXcQ");
+  await settings.getByTestId("youtube-reset-btn").click();
+  await expect(settings.getByTestId("youtube-url-input")).toHaveValue("");
+
   // Settings > Bible shows only English bundled Bibles and omits non-English bundled listings/language pickers
   await settings.getByRole("tab", { name: "Bible" }).click();
   await expect(settings.getByText("King James Version")).toBeVisible();
@@ -461,6 +477,19 @@ test.describe("Backgrounds migration modal & independent persistent BG layer", (
     await control.keyboard.press("ArrowDown");
     await expect(projector.getByText("How sweet the sound")).toBeVisible();
     await expect(chorusSlideRow).toHaveAttribute("data-live", "true");
+
+    // Clicking a row removes any white browser focus outline rectangle, and jumping back to V1 keeps sequential stepping
+    await firstSlideRow.click();
+    const outlineStyle = await firstSlideRow.evaluate((el) => getComputedStyle(el).outlineStyle);
+    expect(outlineStyle).toBe("none");
+
+    await control.keyboard.press("c");
+    await expect(chorusSlideRow).toHaveAttribute("data-live", "true");
+    await control.keyboard.press("1");
+    await expect(firstSlideRow).toHaveAttribute("data-live", "true");
+    await expect(projector.getByText("Amazing grace", { exact: true })).toBeVisible();
+    await control.keyboard.press("ArrowDown");
+    await expect(liveSongList.locator('[data-song-slide-index="2"]')).toHaveAttribute("data-live", "true");
 
     // Select None (Black) in BG popup -> background image layer disappears cleanly
     await bgBtn.click();

@@ -23,6 +23,7 @@ import type { PlateUpsert } from "@shared/types/overlay";
 import type { SongThemeUpsert, SongUpsert } from "@shared/types/song";
 import type { CloseDecision } from "@shared/types/window";
 import type { DecoderSupport } from "@shared/types/media";
+import type { YoutubeDownloadRequest, YoutubeToolId } from "@shared/types/youtube";
 
 /** Thin per-domain facade over `invoke` — pure readability sugar in the
  *  renderer, not a second definition of the contract: every method's types
@@ -231,5 +232,16 @@ export const api = {
     list: () => invoke("backgrounds:list", undefined),
     setup: (folder: string) => invoke("backgrounds:setup", { folder }),
     openFolder: () => invoke("backgrounds:openFolder", undefined),
+  },
+  youtube: {
+    toolsStatus: () => invoke("youtube:toolsStatus", undefined),
+    checkToolUpdates: (tool?: YoutubeToolId) => invoke("youtube:checkToolUpdates", tool ? { tool } : undefined),
+    installTool: (tool: YoutubeToolId) => invoke("youtube:installTool", { tool }),
+    inspect: (url: string) => invoke("youtube:inspect", { url }),
+    download: (req: YoutubeDownloadRequest) => invoke("youtube:download", req),
+    cancel: () => invoke("youtube:cancel", undefined),
+    reset: () => invoke("youtube:reset", undefined),
+    downloadStatus: () => invoke("youtube:downloadStatus", undefined),
+    openFolder: (kind: "video" | "audio") => invoke("youtube:openFolder", { kind }),
   },
 };
