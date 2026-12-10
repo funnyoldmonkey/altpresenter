@@ -15,6 +15,7 @@ import { previewVerseBounds, usePreviewStore } from "@renderer/stores/preview.st
 import { useProjectionStore } from "@renderer/stores/projection.store";
 import { type PreviewContent, usePreviewContent } from "@renderer/lib/hooks/use-preview";
 import { clearPreview, previewVerse, setPreviewSlide } from "@renderer/lib/actions/preview";
+import { setArrowFocus } from "@renderer/lib/arrow-focus";
 import { goLive, gotoSongSlide } from "@renderer/lib/actions/playback";
 import { sameSlideIn } from "@renderer/lib/actions/songs";
 import { SongSlideList } from "@renderer/components/shared/song-slide-list";
@@ -225,7 +226,7 @@ export function SlidesPanel() {
         meta={[heading]}
         title={t("slides.title")}
       />
-      <div className="flex min-h-0 flex-1 flex-col gap-4 p-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 p-4" onPointerDownCapture={() => setArrowFocus("preview")}>
         <MonitorWithStrip bus="preview">
           <PreviewMonitor />
         </MonitorWithStrip>

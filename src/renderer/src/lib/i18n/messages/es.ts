@@ -1278,6 +1278,8 @@ const es = {
     updatesInstallTitle: "¿Cerrar la app para actualizar?",
     updatesAutoCheck: "Buscar al abrir la app",
     updatesAutoCheckDesc: "Una vez por inicio, en silencio. Nunca descarga nada sin que lo pidas.",
+    updatesLater: "Más tarde",
+    updatesPopupNote: "Tus canciones, Biblias, programas, fondos y ajustes se conservan.",
     updatesState: {
       unsupported: "Las actualizaciones automáticas están desactivadas en esta versión.",
       idle: "Compara esta versión con la última publicada.",

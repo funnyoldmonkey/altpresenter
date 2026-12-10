@@ -1265,6 +1265,8 @@ const en: Messages = {
     updatesInstallTitle: "Close the app to update?",
     updatesAutoCheck: "Check when the app opens",
     updatesAutoCheckDesc: "Once per launch, quietly. It never downloads anything unless you ask.",
+    updatesLater: "Later",
+    updatesPopupNote: "Your songs, Bibles, schedules, backgrounds and settings are kept.",
     updatesState: {
       unsupported: "Automatic updates are disabled in this build.",
       idle: "Compares this version with the latest published release.",

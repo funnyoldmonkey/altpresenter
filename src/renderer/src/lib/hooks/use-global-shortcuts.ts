@@ -11,6 +11,8 @@ import {
 } from "@renderer/lib/actions/playback";
 import type { SongJumpTarget } from "@shared/song-jump";
 import { advancePreview } from "@renderer/lib/actions/preview";
+import { getArrowFocus } from "@renderer/lib/arrow-focus";
+import { usePreviewStore } from "@renderer/stores/preview.store";
 import { toggleAutoplay } from "@renderer/effects/deck-autoplay";
 import { advanceVerse } from "@renderer/lib/actions/bible";
 import { removeSelected } from "@renderer/lib/actions/remove-selected";
@@ -182,7 +184,16 @@ function runShortcut(key: string, repeat: boolean, shift = false, code = ""): bo
     return true;
   }
   if (key === "ArrowUp" || key === "ArrowDown") {
-    advancePreview(key === "ArrowDown" ? 1 : -1);
+    const direction: 1 | -1 = key === "ArrowDown" ? 1 : -1;
+    const { base } = useProjectionStore.getState();
+    const previewTarget = usePreviewStore.getState().target;
+    const verticalLive = base?.kind === "bible" || base?.kind === "song";
+    if (verticalLive && (getArrowFocus() === "live" || previewTarget === null)) {
+      if (base.kind === "bible") advanceVerse(direction);
+      else advanceSong(direction, repeat);
+      return true;
+    }
+    advancePreview(direction);
     return true;
   }
   // Only with a song live: anywhere else these keys are nobody's.

@@ -77,8 +77,8 @@ Pre-built installers are published automatically via GitHub Releases from [`funn
 | Action | Control / Shortcut | Notes |
 | --- | --- | --- |
 | **Send Preview to Live** | `Enter` / **GO LIVE** | Starts projecting the previewed item |
-| **Step Live Slide / Verse** | `←` / `→` or `PageUp` / `PageDown` | From a multi-verse Bible range, `→` goes to `end + 1` and `←` goes to `start - 1` |
-| **Step Preview Selection** | `↑` / `↓` | Moves preview selection without touching the projector |
+| **Step Live Slide / Verse** | `↑` / `↓` (Bible & Songs when Live is active), `←` / `→`, or `PageUp` / `PageDown` | For Bible & Songs, `↑` / `↓` steps whichever panel (**Live** or **Preview**) was last interacted with; `←` / `→` and remote keys always step Live. Presentations keep `←` / `→` for Live. From a multi-verse Bible range, stepping forward goes to `end + 1` and back goes to `start - 1`. |
+| **Step Preview Selection** | `↑` / `↓` | Moves preview selection without touching the projector whenever Preview has focus (or when Preview is active for Presentations) |
 | **Hide / Show Text (`Song` & `Bible`)** | `T` or Eye icon (`LIVE` bar) | Hides lyrics or Scripture while leaving the active `BG` image/video running; advancing reveals the next slide/verse |
 | **Toggle `LOGO`** | `L` or **LOGO** button | Pauses active media/background cleanly and displays the church logo |
 | **Toggle `BLACK`** | `B` / `.` or **BLACK** button | Fades/cuts projector to black and pauses active media |
@@ -103,6 +103,17 @@ While a song is **LIVE**, press a key to jump directly to a section (or hold `Sh
 ---
 
 ## Changelog
+
+### `v1.0.3`
+
+**Focus-Aware `↑` / `↓` Navigation & Automatic Update Popup**
+
+- **In-App Update Available Popup Modal:**
+  - *Before (`v1.0.2`):* Users only saw updates by opening **Settings › About** (or a subtle one-time toast).
+  - *Now (`v1.0.3`):* When an update is detected after launch, AltPresenter automatically opens a dedicated **New version** popup modal offering **Download**, **What's new**, **Later**, live download progress, and **Restart and update** / **When the app closes** (suppressed automatically while onboarding wizards or **Settings › About** are open).
+- **EasyWorship-Style Focus-Aware `↑` / `↓` Stepping (Bible & Songs):**
+  - *Before (`v1.0.2`):* Stepping **Live** Bible verses or Song slides used `←` / `→` while `↑` / `↓` only stepped **Preview**, even though both Preview and Live now display vertical text lists.
+  - *Now (`v1.0.3`):* Clicking inside **Live** or sending a Bible verse or Song **LIVE** gives `↑` / `↓` to **Live**; clicking inside **Preview** or selecting a preview item gives `↑` / `↓` to **Preview** without affecting the projector. `←` / `→` and presentation remotes (`PageUp` / `PageDown`) continue to step **Live**, and **Presentations (PPT/PDF)** keep their existing `←` / `→` (Live) and `↑` / `↓` (Preview) behavior.
 
 ### `v1.0.2`
 
@@ -154,9 +165,9 @@ While a song is **LIVE**, press a key to jump directly to a section (or hold `Sh
 
 AltPresenter checks **only** [`https://github.com/funnyoldmonkey/altpresenter/releases/latest`](https://github.com/funnyoldmonkey/altpresenter/releases/latest) via Electron Updater metadata (`latest.yml` / `latest-mac.yml`):
 
-1. **Quiet Launch Check:** Checks once 10 seconds after startup (configurable via **Settings › About › Check when the app opens**).
+1. **Quiet Launch Check & Automatic Update Popup:** Checks once 10 seconds after startup (configurable via **Settings › About › Check when the app opens**). When a newer version is found, an **Update available** modal pops up automatically outside the setup wizards and **Settings › About**.
 2. **Manual Check Anytime:** Click **Check for updates** in **Settings › About** to query the latest release on demand.
-3. **Never Interrupts a Service:** No bytes download in the background until you click **Download**. Every package is verified against its published SHA-512 checksum before installation, and you can choose **Restart and update** or **When the app closes**.
+3. **Never Interrupts a Service:** Click **Later** to defer the update popup for the current session; no bytes download until you click **Download**. Every package is verified against its published SHA-512 checksum before installation, and you can choose **Restart and update** or **When the app closes**.
 
 ---
 
@@ -217,11 +228,11 @@ npm.cmd run build
 
 Releases are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
-1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.2`).
+1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.3`).
 2. Commit and push to `main`, then push a matching tag:
    ```bash
-   git tag v1.0.2
-   git push origin v1.0.2
+   git tag v1.0.3
+   git push origin v1.0.3
    ```
 3. GitHub Actions validates that the tag matches `package.json`, builds Windows (`AltPresenter-win-x64.exe` + `latest.yml` + `.blockmap`) and macOS (`AltPresenter-mac-arm64.dmg` + `latest-mac.yml` + `.blockmap`) in parallel, and publishes the GitHub Release marked **Latest** so installed copies receive the in-app update notification.
 
