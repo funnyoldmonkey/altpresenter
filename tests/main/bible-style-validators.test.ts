@@ -48,6 +48,7 @@ describe("isBibleStyle", () => {
       fontFamily: 'Comic"; color: red',
       verticalAlign: "centre",
       text: { sizeCqw: 0, color: "#fff", weight: 450, shadow: "yes" },
+      uppercase: "yes",
       reference: null,
       textAlign: "middle",
       lineHeight: 0,

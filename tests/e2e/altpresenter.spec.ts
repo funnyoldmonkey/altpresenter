@@ -17,7 +17,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.3")).toBeVisible();
+  await expect(dialog.getByText("v1.0.4")).toBeVisible();
   await expect(dialog.getByText("Built for the sole use of Revival Christian Ministry.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -292,11 +292,12 @@ test("Single Song Style, Verse Style without background picker, and Settings Bac
   await expect(songStyleDialog).toBeVisible();
   await expect(songStyleDialog.getByText("Backgrounds are selected from the top bar BG button.")).toHaveCount(0);
   await expect(songStyleDialog.getByText("Background", { exact: true })).toHaveCount(0);
+  await expect(songStyleDialog.getByRole("switch", { name: "All caps" })).toBeVisible();
   await expect(songStyleDialog.getByRole("button", { name: "New theme" })).toHaveCount(0);
   await songStyleDialog.getByRole("button", { name: "Back" }).click();
   await expect(songStyleDialog).toBeHidden();
 
-  // Bible tab palette opens "Verse style" modal without background controls
+  // Bible tab palette opens "Verse style" modal without background controls and includes "All caps"
   await control.getByRole("tab", { name: "Bible" }).click();
   const biblePanel = control.getByRole("tabpanel", { name: "Bible" });
   await biblePanel.getByRole("button", { name: "Verse style" }).click();
@@ -304,6 +305,13 @@ test("Single Song Style, Verse Style without background picker, and Settings Bac
   await expect(verseStyleDialog).toBeVisible();
   await expect(verseStyleDialog.getByText("Backgrounds are selected from the top bar BG button.")).toHaveCount(0);
   await expect(verseStyleDialog.getByText("Background", { exact: true })).toHaveCount(0);
+  const bibleAllCaps = verseStyleDialog.getByRole("switch", { name: "All caps" });
+  await expect(bibleAllCaps).toBeVisible();
+  await bibleAllCaps.click();
+  await expect(bibleAllCaps).toBeChecked();
+  const previewTransform = await verseStyleDialog.locator("p[dir='auto']").first().evaluate((el) => getComputedStyle(el).textTransform);
+  expect(previewTransform).toBe("uppercase");
+  await bibleAllCaps.click();
   await verseStyleDialog.getByRole("button", { name: "Back" }).click();
   await expect(verseStyleDialog).toBeHidden();
 
@@ -384,39 +392,75 @@ test.describe("Backgrounds migration modal & independent persistent BG layer", (
     await songsPanel.getByRole("button", { name: "New song" }).click();
     const songEditor = control.getByRole("dialog", { name: "Songs" });
     await songEditor.getByLabel("Title", { exact: true }).fill("Amazing Grace");
-    await songEditor.getByLabel("Lyrics", { exact: true }).fill("[Verse 1]\nAmazing grace\n\n[Chorus]\nHow sweet the sound");
+    await songEditor
+      .getByLabel("Lyrics", { exact: true })
+      .fill(
+        [
+          "[Verse 1]\nAmazing grace",
+          "[Verse 2]\nLine two verse two\nSecond line two",
+          "[Verse 3]\nLine three verse three\nSecond line three",
+          "[Verse 4]\nLine four verse four\nSecond line four",
+          "[Verse 5]\nLine five verse five\nSecond line five",
+          "[Verse 6]\nLine six verse six\nSecond line six",
+          "[Chorus]\nHow sweet the sound",
+          "[Verse 7]\nLine seven verse seven\nSecond line seven",
+          "[Verse 8]\nLine eight verse eight\nSecond line eight",
+          "[Verse 9]\nLine nine verse nine\nSecond line nine",
+          "[Verse 10]\nLine ten verse ten\nSecond line ten",
+          "[Verse 11]\nLine eleven verse eleven\nSecond line eleven",
+          "[Verse 12]\nLine twelve verse twelve\nSecond line twelve",
+          "[Verse 13]\nLine thirteen verse thirteen\nSecond line thirteen",
+          "[Verse 14]\nLine fourteen verse fourteen\nSecond line fourteen",
+          "[Verse 15]\nLine fifteen verse fifteen\nSecond line fifteen",
+          "[Verse 16]\nLine sixteen verse sixteen\nSecond line sixteen",
+        ].join("\n\n"),
+      );
     await songEditor.getByRole("button", { name: "Save", exact: true }).click();
     await songEditor.getByRole("button", { name: "Close" }).click();
 
     await songsPanel.getByText("Amazing Grace").dblclick();
-    await expect(projector.getByText("Amazing grace")).toBeVisible();
+    await expect(projector.getByText("Amazing grace", { exact: true })).toBeVisible();
     await expect(bgLayer).toBeVisible();
     expect(await bgLayer.getAttribute("src")).toBe(bgSrcUnderBible);
 
     // Also verify shortcut keycap badges on LIVE song section buttons and compact SongSlideList
-    const v1Btn = control.getByRole("group", { name: "Song sections" }).getByRole("button", { name: "Verse 1" });
+    const v1Btn = control.getByRole("group", { name: "Song sections" }).getByRole("button", { name: "Verse 1", exact: true });
     await expect(v1Btn).toBeVisible();
     await expect(v1Btn.locator("kbd")).toHaveText("1");
 
     const liveSongList = control.getByTestId("song-slide-list");
     await expect(liveSongList).toBeVisible();
     const firstSlideRow = liveSongList.locator('[data-song-slide-index="1"]');
-    const secondSlideRow = liveSongList.locator('[data-song-slide-index="2"]');
+    const chorusSlideRow = liveSongList.locator('[data-song-slide-index="7"]');
+    const sixthSlideRow = liveSongList.locator('[data-song-slide-index="6"]');
     await expect(firstSlideRow).toHaveAttribute("data-live", "true");
     await expect(firstSlideRow).toHaveAttribute("data-section-start", "true");
     await expect(firstSlideRow).toContainText("V1");
     await expect(firstSlideRow).toContainText("Amazing grace");
-    await secondSlideRow.click();
+
+    // Pressing C shortcut jumps to Chorus and aligns Chorus to the TOP of the Live list
+    await control.keyboard.press("c");
     await expect(projector.getByText("How sweet the sound")).toBeVisible();
-    await expect(secondSlideRow).toHaveAttribute("data-live", "true");
+    await expect(chorusSlideRow).toHaveAttribute("data-live", "true");
+    await expect
+      .poll(async () =>
+        chorusSlideRow.evaluate((btn) => {
+          let p = btn.parentElement;
+          while (p && getComputedStyle(p).overflowY !== "auto" && getComputedStyle(p).overflowY !== "scroll") {
+            p = p.parentElement;
+          }
+          if (!p) return 999;
+          return Math.abs(btn.getBoundingClientRect().top - p.getBoundingClientRect().top);
+        }),
+      )
+      .toBeLessThanOrEqual(8);
 
     // Option 1: Up/Down step Live song slides while Live is focused
     await control.keyboard.press("ArrowUp");
-    await expect(projector.getByText("Amazing grace", { exact: true })).toBeVisible();
-    await expect(firstSlideRow).toHaveAttribute("data-live", "true");
+    await expect(sixthSlideRow).toHaveAttribute("data-live", "true");
     await control.keyboard.press("ArrowDown");
     await expect(projector.getByText("How sweet the sound")).toBeVisible();
-    await expect(secondSlideRow).toHaveAttribute("data-live", "true");
+    await expect(chorusSlideRow).toHaveAttribute("data-live", "true");
 
     // Select None (Black) in BG popup -> background image layer disappears cleanly
     await bgBtn.click();

@@ -48,6 +48,7 @@ export function SlidesPanel() {
     target?.kind === "scheduleItem" && s.selectedIndex !== null ? s.items[s.selectedIndex] : undefined,
   );
   const base = useProjectionStore((s) => s.base);
+  const [previewSectionJump, setPreviewSectionJump] = useState<{ index: number; seq: number } | null>(null);
   // The slide the PREVIEW monitor draws — the same pick `usePreviewOutput`
   // makes.
   const previewSlideIndex = usePreviewStore((s) => s.slideIndex);
@@ -117,6 +118,7 @@ export function SlidesPanel() {
           }}
           onSelect={setPreviewSlide}
           scrollToIndex={previewSlideIndex}
+          sectionJump={previewSectionJump}
           selectedIndex={previewSlideIndex}
           song={content.resolved}
         />
@@ -196,7 +198,10 @@ export function SlidesPanel() {
                   const direction = shift ? -1 : 1;
                   const ahead = jumpTo(resolved, here, target, direction);
                   const next = ahead && !ahead.detour ? ahead : jumpTo(resolved, here, target, direction === 1 ? -1 : 1);
-                  if (next && !next.detour) setPreviewSlide(next.slideIndex);
+                  if (next && !next.detour) {
+                    setPreviewSlide(next.slideIndex);
+                    setPreviewSectionJump((prev) => ({ index: next.slideIndex, seq: (prev?.seq ?? 0) + 1 }));
+                  }
                 }}
                 sections={resolved.sections}
               />

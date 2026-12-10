@@ -174,6 +174,9 @@ export function VerseStyleModal({ onOpenChange, open }: { onOpenChange: (open: b
                 t={t}
                 value={style.text}
               />
+              <FieldRow label={t("settings.verse.uppercase")}>
+                <Switch checked={style.uppercase} onChange={(e) => patch({ uppercase: e.target.checked })} />
+              </FieldRow>
             </InspectorSection>
 
             <InspectorSection id="autoFit" title={t("settings.verse.groups.autoFit")}>

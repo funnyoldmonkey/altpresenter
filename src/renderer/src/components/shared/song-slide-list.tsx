@@ -5,6 +5,35 @@ import { formatOrder, sectionLabel } from "@shared/song-text";
 import type { ResolvedSong } from "@shared/types/song";
 import { SECTION_FILL } from "./song-section-fill";
 
+function findScrollContainer(el: HTMLElement): HTMLElement | null {
+  let parent = el.parentElement;
+  while (parent) {
+    const overflowY = getComputedStyle(parent).overflowY;
+    if (overflowY === "auto" || overflowY === "scroll") return parent;
+    parent = parent.parentElement;
+  }
+  return null;
+}
+
+function scrollRowIntoContainer(row: HTMLLIElement, align: "start" | "nearest"): void {
+  const container = findScrollContainer(row);
+  if (!container) {
+    row.scrollIntoView?.({ block: align });
+    return;
+  }
+  const containerRect = container.getBoundingClientRect();
+  const rowRect = row.getBoundingClientRect();
+  if (align === "start") {
+    container.scrollTop += rowRect.top - containerRect.top;
+    return;
+  }
+  if (rowRect.top < containerRect.top) {
+    container.scrollTop += rowRect.top - containerRect.top;
+  } else if (rowRect.bottom > containerRect.bottom) {
+    container.scrollTop += rowRect.bottom - containerRect.bottom;
+  }
+}
+
 /**
  * Compact EasyWorship-style lyric list for the PREVIEW and LIVE columns.
  * Uses the exact same slide breaks and section colors as the live transport,
@@ -16,6 +45,7 @@ export function SongSlideList({
   onActivate,
   onSelect,
   scrollToIndex,
+  sectionJump,
   selectedIndex,
   song,
 }: {
@@ -24,16 +54,27 @@ export function SongSlideList({
   onSelect: (index: number) => void;
   /** The list follows this 1-based slide index (preview cursor or live slide). */
   scrollToIndex: number | null;
+  /** When bumped via a section button or section shortcut, aligns the first
+   *  slide of that section to the top of the list viewport. */
+  sectionJump?: { index: number; seq: number } | null | undefined;
   selectedIndex: number | null;
   song: ResolvedSong;
 }) {
   const { locale, t } = useI18n();
   const itemRefs = useRef(new Map<number, HTMLLIElement>());
+  const lastJumpSeqRef = useRef<number>(sectionJump?.seq ?? 0);
 
   useEffect(() => {
+    if (sectionJump && sectionJump.seq !== lastJumpSeqRef.current) {
+      lastJumpSeqRef.current = sectionJump.seq;
+      const target = itemRefs.current.get(sectionJump.index);
+      if (target) scrollRowIntoContainer(target, "start");
+      return;
+    }
     if (scrollToIndex === null) return;
-    itemRefs.current.get(scrollToIndex)?.scrollIntoView?.({ block: "nearest" });
-  }, [scrollToIndex]);
+    const target = itemRefs.current.get(scrollToIndex);
+    if (target) scrollRowIntoContainer(target, "nearest");
+  }, [scrollToIndex, sectionJump]);
 
   return (
     <ul

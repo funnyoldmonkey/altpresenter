@@ -371,7 +371,7 @@ export function jumpSong(target: SongJumpTarget, direction: 1 | -1): boolean {
   const next = jumpTo(base.song, base, target, direction);
   if (!next) return false;
   claimLiveIntent();
-  setSongPosition(next);
+  setSongPosition(next, { sectionJump: true });
   return true;
 }
 

@@ -1072,6 +1072,7 @@ const es = {
       showReference: "Mostrar la referencia",
       showReferenceHint: "La cita («Juan 3:16») debajo o encima del versículo.",
       referencePosition: "Posición",
+      uppercase: "Mayúsculas",
       referenceCase: "Mayúsculas",
       versionDisplay: "Mostrar la versión",
       versionDisplayHint: "El nombre de la versión, como lo tenga guardado en la sección Biblia.",

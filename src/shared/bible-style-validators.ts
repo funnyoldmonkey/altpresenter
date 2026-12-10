@@ -83,6 +83,7 @@ export const BIBLE_STYLE_VALIDATORS: Record<keyof BibleStyle, (value: unknown) =
   fontFamily: (v) => (v === null || typeof v === "string") && isSafeFontFamily(v),
   verticalAlign: isOneOf(SCENE_VERTICAL_ALIGNS),
   text: isTextStyle,
+  uppercase: isBoolean,
   reference: isTextStyle,
   textAlign: isOneOf(TEXT_ALIGNS),
   lineHeight: isNumberIn(BIBLE_LINE_HEIGHT_MIN, BIBLE_LINE_HEIGHT_MAX),
@@ -124,6 +125,7 @@ export function normalizeBibleStyle(value: unknown): BibleStyle {
       DEFAULT_BIBLE_STYLE.verticalAlign,
     ),
     text: normalizeTextStyle(value.text, DEFAULT_BIBLE_STYLE.text),
+    uppercase: keepOr(isBoolean(value.uppercase), value.uppercase, DEFAULT_BIBLE_STYLE.uppercase),
     reference: normalizeTextStyle(value.reference, DEFAULT_BIBLE_STYLE.reference),
     textAlign: keepOr(
       BIBLE_STYLE_VALIDATORS.textAlign(value.textAlign),
