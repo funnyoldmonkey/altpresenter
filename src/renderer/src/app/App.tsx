@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { AppShell } from "@renderer/components/pages/layout/AppShell";
 import { StartupSplash } from "@renderer/components/pages/layout/StartupSplash";
-import { UpdateAvailableModal } from "@renderer/components/pages/layout/UpdateAvailableModal";
 import { ProgramsModal } from "@renderer/components/pages/programs/ProgramsModal";
 import { SettingsModal } from "@renderer/components/pages/settings/SettingsModal";
 import { FirstStepsPanel } from "@renderer/components/pages/welcome/FirstStepsPanel";
@@ -27,7 +26,9 @@ import { Button, LoadingState, ToastHost } from "@renderer/components/ui";
 import { useT } from "@renderer/lib/i18n/i18n-provider";
 import { installGlobalErrorHandlers } from "@renderer/lib/global-error-handlers";
 import { api } from "@renderer/lib/api";
+import { onIpc } from "@renderer/lib/ipc";
 import { toast } from "@renderer/lib/toast";
+import type { UpdateStatus } from "@shared/types/updates";
 import {
   reopenProgram,
   restoreDraft,
@@ -111,6 +112,26 @@ export function App() {
   );
   const bgMigrationOpen =
     settingsLoaded && !splashVisible && !welcomeOpen && !whatsNewOpen && !welcomePending && !backgroundsMigrated;
+  const [updateStatus, setUpdateStatus] = useState<UpdateStatus | null>(null);
+  const redirectedUpdateVersionRef = useRef<string | null>(null);
+  const updateRedirectBlocked = splashVisible || welcomeOpen || whatsNewOpen || bgMigrationOpen;
+
+  useEffect(() => {
+    const stop = onIpc("update-status", setUpdateStatus);
+    api.updates
+      .getStatus()
+      .then((current) => setUpdateStatus((pushed) => pushed ?? current))
+      .catch((error: unknown) => console.warn("[updates] status failed", error));
+    return stop;
+  }, []);
+
+  useEffect(() => {
+    if (updateRedirectBlocked) return;
+    if (updateStatus?.kind !== "available" && updateStatus?.kind !== "downloaded") return;
+    if (redirectedUpdateVersionRef.current === updateStatus.version) return;
+    redirectedUpdateVersionRef.current = updateStatus.version;
+    useUiStore.getState().openSettings("about");
+  }, [updateRedirectBlocked, updateStatus]);
 
   useGlobalShortcuts(useAnyModalOpen() || splashVisible || bgMigrationOpen);
   // Every sound of this window is PREVIEW's (the monitors' copies of LIVE are muted).
@@ -406,9 +427,6 @@ export function App() {
         open={bgMigrationOpen}
       >
         <BackgroundsMigrationModal open={bgMigrationOpen} />
-      </ModalBoundary>
-      <ModalBoundary onCrash={() => toast.danger(t("app.modalCrashed"))} open={!splashVisible && !welcomeOpen && !whatsNewOpen && !bgMigrationOpen}>
-        <UpdateAvailableModal blocked={splashVisible || welcomeOpen || whatsNewOpen || bgMigrationOpen} />
       </ModalBoundary>
       <ToastHost />
       {splashVisible ? <StartupSplash onDone={() => setSplashVisible(false)} /> : null}

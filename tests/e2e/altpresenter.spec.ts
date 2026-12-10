@@ -80,19 +80,22 @@ test.describe("Update checker", () => {
     await expect(dialog.getByRole("button", { name: "Download" })).toBeVisible();
   });
 
-  test("pops up the Update Available modal automatically outside Settings > About and dismisses cleanly on Later", async ({
+  test("redirects automatically to Settings > About when an update is available (no popup modal) and stays closed after dismissing", async ({
     app,
   }) => {
     const { control } = app;
     await app.invoke("updates:check");
 
-    const modal = control.getByTestId("update-available-modal");
-    await expect(modal).toBeVisible();
-    await expect(modal.getByText("AltPresenter 9.9.9 is available.")).toBeVisible();
-    await expect(modal.getByRole("button", { name: "Download" })).toBeVisible();
-    await expect(modal.getByRole("button", { name: "What's new" })).toBeVisible();
-    await modal.getByRole("button", { name: "Later" }).click();
-    await expect(modal).toBeHidden();
+    await expect(control.getByTestId("update-available-modal")).toHaveCount(0);
+    const dialog = control.getByRole("dialog", { name: "Settings" });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole("tab", { name: "About" })).toHaveAttribute("aria-selected", "true");
+    await expect(dialog.getByText("AltPresenter 9.9.9 is available.")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Download" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "What's new" })).toBeVisible();
+
+    await control.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
   });
 });
 
