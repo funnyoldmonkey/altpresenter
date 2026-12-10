@@ -62,6 +62,7 @@ import { engineAvailable, killAllEngines, startEngines } from "./media/media-eng
 import { stopDeckClips } from "./media/deck-clips";
 import { stopPreviewEngine, syncLiveEngine } from "./media/engine-sessions";
 import { appendLogLine, crashDialogText, installMainLog } from "./logging";
+import { initUpdates } from "./updates/updater";
 import { LATEST_WHATS_NEW } from "@shared/whats-new";
 import { stageSharesProjector } from "@shared/display-roles";
 
@@ -366,6 +367,9 @@ if (gotSingleInstanceLock) {
           .catch((error: unknown) => console.warn("[db] daily backup failed:", error));
       }, DAILY_BACKUP_DELAY_MS);
     }
+    // After the window, like every launch chore: the check itself waits ten
+    // more seconds, and a failed one only reaches `main.log`.
+    initUpdates();
 
     app.on("activate", () => {
       // Counts only windows the user can actually see: the rasterizer is a

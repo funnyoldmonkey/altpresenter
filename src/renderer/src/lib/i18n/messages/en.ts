@@ -1176,6 +1176,19 @@ const en: Messages = {
     aboutTagline: "Presentation software for churches",
     aboutMinistry: "Built for the sole use of Revival Christian Ministry.",
     aboutBuiltBy: "Built by Jall Fiel.",
+    aboutCapabilitiesTitle: "What AltPresenter does",
+    aboutCapProjectionTitle: "Live projection control",
+    aboutCapProjectionDesc:
+      "Two-step preview to LIVE workflow with STOP, LOGO, BLACK, and clean startup without taking over the second screen.",
+    aboutCapBibleTitle: "Scripture and bilingual display",
+    aboutCapBibleDesc:
+      "Full-text search, bundled and custom Bibles (Zefania, OSIS, USFX, JSON, MyBible), side-by-side verses, and sample JSON export.",
+    aboutCapMediaTitle: "Decks, media, and worship songs",
+    aboutCapMediaDesc:
+      "Native .ppt, .pptx, and .pdf rendering, libmpv video and audio playback, lyric themes, and stage view with chords.",
+    aboutCapReliabilityTitle: "Broadcast and service reliability",
+    aboutCapReliabilityDesc:
+      "NDI® network streaming, timers and lower-third overlays, automatic schedule recovery, and daily backups.",
     versionDesc: "The one to mention when you report a problem.",
     onlineGuide: "Online guide",
     onlineGuideDesc: "Every feature explained step by step, on the AltPresenter website. Needs internet.",

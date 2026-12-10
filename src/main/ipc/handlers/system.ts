@@ -1,5 +1,6 @@
 import { app, BrowserWindow, shell, type WebContents } from "electron";
 import { userDataDir } from "../../paths";
+import { REPO_URL } from "../../updates/updater";
 import type { Handlers } from "../register";
 import { IpcError } from "@shared/ipc/result";
 import {
@@ -135,8 +136,8 @@ export const systemHandlers: Pick<
   | "system:openSourceCode"
   | "system:openGuide"
 > = {
-  "system:openSourceCode": () => Promise.resolve(),
-  "system:openGuide": () => Promise.resolve(),
+  "system:openSourceCode": () => shell.openExternal(REPO_URL),
+  "system:openGuide": () => shell.openExternal(`${REPO_URL}#readme`),
   "system:openLogsFolder": async () => {
     // `openPath` resolves to an error MESSAGE rather than rejecting.
     const failure = await shell.openPath(userDataDir);

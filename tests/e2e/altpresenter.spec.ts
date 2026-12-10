@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
@@ -7,7 +8,7 @@ import { expect, test } from "./support/app";
 
 test.use({ appLocale: "en" });
 
-test("Req 1 & 2: AltPresenter branding and simplified About page", async ({ app }) => {
+test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app }) => {
   const { control } = app;
   await expect(control).toHaveTitle("AltPresenter");
 
@@ -16,23 +17,40 @@ test("Req 1 & 2: AltPresenter branding and simplified About page", async ({ app 
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
+  await expect(dialog.getByText("v1.0.1")).toBeVisible();
   await expect(dialog.getByText("Built for the sole use of Revival Christian Ministry.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
-
-  await expect(dialog.getByRole("button", { name: "Check for updates" })).toHaveCount(0);
-  await expect(dialog.getByText("Source code")).toHaveCount(0);
-  await expect(dialog.getByText("Online guide")).toHaveCount(0);
-  await expect(dialog.getByText("License")).toHaveCount(0);
-  await expect(dialog.getByText("Trademarks")).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
+  await expect(dialog.getByText("What AltPresenter does")).toBeVisible();
+  await expect(dialog.getByText("GPL-3.0-or-later")).toBeVisible();
   await expect(dialog.getByText(/Himnova/i)).toHaveCount(0);
 });
 
-test.describe("Req 3: no auto-update check on launch", () => {
+test.describe("Update checker", () => {
   test.use({ appLocale: "en", launchCheck: true });
 
+  const FAKE_BIN = Buffer.from("altpresenter fake installer bytes");
+  const FAKE_SHA512 = createHash("sha512").update(FAKE_BIN).digest("base64");
+  const LATEST_YML = [
+    "version: 9.9.9",
+    "files:",
+    "  - url: AltPresenter-win-x64.exe",
+    `    sha512: ${FAKE_SHA512}`,
+    `    size: ${FAKE_BIN.length}`,
+    "path: AltPresenter-win-x64.exe",
+    `sha512: ${FAKE_SHA512}`,
+    "releaseDate: '2026-12-10T00:00:00.000Z'",
+  ].join("\n");
+
   let hits = 0;
-  const server = http.createServer((_req, res) => {
-    hits += 1;
+  const server = http.createServer((req, res) => {
+    const pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
+    if (pathname.endsWith(".yml")) {
+      hits += 1;
+      res.writeHead(200, { "content-type": "text/yaml" });
+      res.end(LATEST_YML);
+      return;
+    }
     res.writeHead(404);
     res.end();
   });
@@ -47,11 +65,19 @@ test.describe("Req 3: no auto-update check on launch", () => {
     await new Promise((resolve) => server.close(resolve));
   });
 
-  test("update status remains unsupported and makes zero network requests", async ({ app }) => {
-    expect(await app.invoke<UpdateStatus>("updates:getStatus")).toEqual({ kind: "unsupported" });
-    await app.invoke("updates:check");
-    expect(await app.invoke<UpdateStatus>("updates:getStatus")).toEqual({ kind: "unsupported" });
-    expect(hits).toBe(0);
+  test("checks the configured update feed manually and announces available updates in About", async ({ app }) => {
+    const { control } = app;
+    await control.getByRole("button", { name: "Settings" }).click();
+    const dialog = control.getByRole("dialog", { name: "Settings" });
+    await dialog.getByRole("tab", { name: "About" }).click();
+
+    await expect(dialog.getByRole("switch", { name: "Check when the app opens" })).toBeChecked();
+    await dialog.getByRole("button", { name: "Check for updates" }).click();
+
+    await expect.poll(async () => (await app.invoke<UpdateStatus>("updates:getStatus")).kind).toBe("available");
+    expect(hits).toBeGreaterThan(0);
+    await expect(dialog.getByText("AltPresenter 9.9.9 is available.")).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "Download" })).toBeVisible();
   });
 });
 
