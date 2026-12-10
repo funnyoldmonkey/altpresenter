@@ -1,10 +1,18 @@
 {
   "name": "altpresenter",
-  "version": "2.16.0",
+  "version": "1.0.1",
   "description": "Church presentation software: slides, video, Bible and timers on a second screen. Built by Jall Fiel.",
   "main": "./out/main/index.js",
   "author": "Jall Fiel",
   "license": "GPL-3.0-or-later",
+  "homepage": "https://github.com/funnyoldmonkey/altpresenter#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/funnyoldmonkey/altpresenter.git"
+  },
+  "bugs": {
+    "url": "https://github.com/funnyoldmonkey/altpresenter/issues"
+  },
   "type": "module",
   "scripts": {
     "postinstall": "install-electron && tsx scripts/fetch-binaries.ts",
@@ -19,9 +27,9 @@
     "tutorials": "npm run build && playwright test -c playwright.tutorials.config.ts",
     "db:generate": "drizzle-kit generate",
     "fetch:binaries": "tsx scripts/fetch-binaries.ts",
-    "package:win": "npm run build && tsx scripts/fetch-binaries.ts --release win32-x64 && electron-builder --win",
-    "package:mac": "npm run build && tsx scripts/fetch-binaries.ts --release darwin-arm64 && electron-builder --mac",
-    "package:linux": "npm run build && tsx scripts/fetch-binaries.ts --release linux-x64 && electron-builder --linux -c.productName=altpresenter",
+    "package:win": "npm run build && tsx scripts/fetch-binaries.ts --release win32-x64 && electron-builder --win --publish never",
+    "package:mac": "npm run build && tsx scripts/fetch-binaries.ts --release darwin-arm64 && electron-builder --mac --publish never",
+    "package:linux": "npm run build && tsx scripts/fetch-binaries.ts --release linux-x64 && electron-builder --linux -c.productName=altpresenter --publish never",
     "package:dir": "npm run build && tsx scripts/fetch-binaries.ts && electron-builder --dir"
   },
   "dependencies": {
@@ -70,7 +78,11 @@
     "productName": "AltPresenter",
     "copyright": "Built by Jall Fiel",
     "artifactName": "AltPresenter-${os}-${arch}.${ext}",
-    "publish": null,
+    "publish": {
+      "provider": "github",
+      "owner": "funnyoldmonkey",
+      "repo": "altpresenter"
+    },
     "asar": true,
     "asarUnpack": [
       "**/node_modules/better-sqlite3/**"

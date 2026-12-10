@@ -2,6 +2,8 @@ import type { UpdateErrorCode, UpdateStatus, UpdateStep } from "@shared/types/up
 
 /** The pure half of `updater.ts`: nothing here imports `electron`. */
 
+export const REPO_URL = "https://github.com/funnyoldmonkey/altpresenter";
+
 /** Chromium's and Node's ways of saying "no network". Checked against the
  *  message before the updater's own codes: `ERR_UPDATER_LATEST_VERSION_NOT_FOUND`
  *  wraps an offline machine too («…please ensure a production release exists:

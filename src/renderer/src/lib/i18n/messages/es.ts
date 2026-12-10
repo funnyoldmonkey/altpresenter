@@ -1189,6 +1189,19 @@ const es = {
     aboutTagline: "Proyección para iglesias",
     aboutMinistry: "Built for the sole use of Revival Christian Ministry.",
     aboutBuiltBy: "Built by Jall Fiel.",
+    aboutCapabilitiesTitle: "Qué hace AltPresenter",
+    aboutCapProjectionTitle: "Control en vivo",
+    aboutCapProjectionDesc:
+      "Flujo de dos pasos desde vista previa a EN VIVO con STOP, LOGO, NEGRO y sin ocupar la segunda pantalla al iniciar.",
+    aboutCapBibleTitle: "Biblia y modo bilingüe",
+    aboutCapBibleDesc:
+      "Búsqueda completa, traducciones incluidas e importación Zefania, OSIS, USFX, JSON y MyBible con plantilla JSON.",
+    aboutCapMediaTitle: "Presentaciones, medios y canciones",
+    aboutCapMediaDesc:
+      "Lectura nativa de .ppt, .pptx y .pdf, motor libmpv para video y audio, temas de letras y vista de escenario con acordes.",
+    aboutCapReliabilityTitle: "Transmisión y respaldo en servicio",
+    aboutCapReliabilityDesc:
+      "Salida NDI® para transmisión, temporizadores, placas sobrepuestas, recuperación automática y copias de seguridad diarias.",
     versionDesc: "La que hay que mencionar al reportar un problema.",
     onlineGuide: "Guía en línea",
     onlineGuideDesc: "Cada función explicada paso a paso, en el sitio de AltPresenter. Necesita internet.",

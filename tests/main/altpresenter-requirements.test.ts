@@ -8,14 +8,7 @@ import { BibleRepo } from "../../src/main/db/repositories/bible.repo";
 import { parseBibleJson } from "../../src/main/db/seed/bible-formats/json";
 import { sampleBibleJsonContent } from "../../src/main/db/seed/bible-formats/sample-json";
 import { seedBibleFromFile } from "../../src/main/db/seed/seed-bible";
-import {
-  checkForUpdates,
-  downloadUpdate,
-  getUpdateStatus,
-  initUpdates,
-  installUpdate,
-  openReleaseNotes,
-} from "../../src/main/updates/updater";
+import { REPO_URL, shouldCheckOnLaunch } from "../../src/main/updates/update-status";
 
 let tmpDir: string;
 
@@ -71,37 +64,52 @@ describe("AltPresenter requirements", () => {
     }
   });
 
-  test("auto-updater is permanently disabled and reports unsupported", async () => {
-    initUpdates();
-    checkForUpdates(true);
-    downloadUpdate();
-    installUpdate("now");
-    await openReleaseNotes();
-    expect(getUpdateStatus()).toEqual({ kind: "unsupported" });
+  test("updater targets AltPresenter GitHub repository and respects auto-check flags", () => {
+    expect(REPO_URL).toBe("https://github.com/funnyoldmonkey/altpresenter");
+    expect(shouldCheckOnLaunch(true, ["altpresenter"])).toBe(true);
+    expect(shouldCheckOnLaunch(false, ["altpresenter"])).toBe(false);
+    expect(shouldCheckOnLaunch(true, ["altpresenter", "--no-update-check"])).toBe(false);
   });
 
-  test("branding and attribution replace all original repo/author mentions", () => {
+  test("branding, version, publish target, and attribution belong solely to AltPresenter", () => {
     const root = process.cwd();
     const pkg = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf-8")) as {
       name: string;
+      version: string;
       author: string;
+      license: string;
       homepage?: string;
-      repository?: unknown;
-      bugs?: unknown;
-      build: { productName: string; appId: string; copyright?: string; publish?: unknown };
+      repository?: { type: string; url: string };
+      bugs?: { url: string };
+      build: {
+        productName: string;
+        appId: string;
+        copyright?: string;
+        publish?: { provider: string; owner: string; repo: string } | null;
+      };
     };
     expect(pkg.name).toBe("altpresenter");
+    expect(pkg.version).toBe("1.0.1");
     expect(pkg.author).toBe("Jall Fiel");
-    expect(pkg.homepage).toBeUndefined();
-    expect(pkg.repository).toBeUndefined();
-    expect(pkg.bugs).toBeUndefined();
+    expect(pkg.license).toBe("GPL-3.0-or-later");
+    expect(pkg.homepage).toBe("https://github.com/funnyoldmonkey/altpresenter#readme");
+    expect(pkg.repository?.url).toBe("git+https://github.com/funnyoldmonkey/altpresenter.git");
+    expect(pkg.bugs?.url).toBe("https://github.com/funnyoldmonkey/altpresenter/issues");
     expect(pkg.build.productName).toBe("AltPresenter");
     expect(pkg.build.appId).toBe("com.jallfiel.altpresenter");
     expect(pkg.build.copyright).toBe("Built by Jall Fiel");
-    expect(pkg.build.publish).toBeNull();
+    expect(pkg.build.publish).toEqual({
+      provider: "github",
+      owner: "funnyoldmonkey",
+      repo: "altpresenter",
+    });
 
     const files = [
       "package.json",
+      "README.md",
+      ".github/workflows/release.yml",
+      "src/main/updates/updater.ts",
+      "src/renderer/src/components/pages/settings/sections/about-section.tsx",
       "src/renderer/index.html",
       "src/renderer/projection.html",
       "src/renderer/stage.html",
@@ -116,7 +124,7 @@ describe("AltPresenter requirements", () => {
       "src/renderer/src/lib/i18n/messages/pt.ts",
       "resources/engine-NOTICE.txt",
     ];
-    const forbidden = /\bhimnova\b|\blumina\b|\bamorosi\b|github\.com\/nicolasamorosi/i;
+    const forbidden = /\bhimnova\b|\blumina\b|\bamorosi\b|cafecito|vercel\.app|github\.com\/nicolasamorosi/i;
     for (const rel of files) {
       const text = fs.readFileSync(path.join(root, rel), "utf-8").replace(/\bnotHimnova:/g, "");
       expect(text, `${rel} must not contain original branding or author`).not.toMatch(forbidden);
