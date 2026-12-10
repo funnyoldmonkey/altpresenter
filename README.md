@@ -7,7 +7,6 @@
 **Open-source church presentation software crafted for Revival Christian Ministry · Built by Jall Fiel**
 
 [![Release](https://img.shields.io/github/v/release/funnyoldmonkey/altpresenter?style=flat-square&color=f59e0b)](https://github.com/funnyoldmonkey/altpresenter/releases/latest)
-[![Build Status](https://img.shields.io/github/actions/workflow/status/funnyoldmonkey/altpresenter/checks.yml?style=flat-square&label=checks)](https://github.com/funnyoldmonkey/altpresenter/actions/workflows/checks.yml)
 [![Release Pipeline](https://img.shields.io/github/actions/workflow/status/funnyoldmonkey/altpresenter/release.yml?style=flat-square&label=release)](https://github.com/funnyoldmonkey/altpresenter/actions/workflows/release.yml)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg?style=flat-square)](LICENSE)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-1e293b?style=flat-square)](#download)
@@ -110,8 +109,10 @@ While a song is **LIVE**, press a key to jump directly to a section (or hold `Sh
 
 - **Built-In YouTube Downloader (`Settings › YouTube Downloader`):**
   - Added a dedicated **YouTube Downloader** section right below **System** managed with local `yt-dlp` and `ffmpeg` binaries (auto-checks for tool updates on open and includes per-tool **Check updates** and **Download / Update** buttons with inline progress).
-  - Paste any YouTube link to inspect its thumbnail, title, channel, and duration cleanly, then choose **Video (MP4)** (lists all available resolutions from 8K/4K down cleanly) or **Audio (MP3)** (320 / 256 / 192 / 128 kbps).
-  - Uses multi-fragment concurrent downloads saved straight to AltPresenter's **Videos** or **Audio** folder, displays accurate live progress percentage/speed/ETA, keeps downloading in the background if you navigate away from Settings, and pops up a completion toast anywhere in the app.
+  - Paste any YouTube link to inspect its thumbnail, title, channel, and duration cleanly (with a **Refresh** clear button to start over), then choose **Video (MP4)** (lists all available resolutions from 8K/4K down cleanly) or **Audio (MP3)** (320 / 256 / 192 / 128 kbps) with exact destination folder paths shown inline.
+  - Uses multi-fragment concurrent downloads saved straight to AltPresenter's **Videos** or **Audio** folder, displays accurate live progress percentage/speed/ETA (`--no-quiet --progress`), keeps downloading in the background if you navigate away from Settings, and pops up a completion toast anywhere in the app.
+- **Direct Redirect to About on Available Updates:**
+  - Removed the separate `UpdateAvailableModal` popup; when a new version is detected, AltPresenter opens **Settings › About** directly so you can review notes and download/install in one place.
 - **Cleaner Text List Selection & Section Jump Highlight:**
   - Removed browser white focus rectangle outlines from Song and Bible text rows in **Preview** and **Live** so active red live highlights and selections read unambiguously.
   - Fixed jumping to earlier sections (e.g. pressing `1` or clicking `V1` after `C`) so the red live highlight lands on that exact slide and stepping forward continues naturally through `V1` → `V2` instead of springing back.
