@@ -17,7 +17,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.5")).toBeVisible();
+  await expect(dialog.getByText("v1.0.6")).toBeVisible();
   await expect(dialog.getByText("Built for the sole use of Revival Christian Ministry.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -172,6 +172,8 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
+    await expect(splash.getByText("v1.0.6")).toBeVisible();
+    await expect(splash.getByText("Live Projection")).toBeVisible();
     await expect(splash.getByText("Built for the sole use of Revival Christian Ministry.")).toBeVisible();
     await expect(splash.getByText("Built by Jall Fiel.")).toBeVisible();
 

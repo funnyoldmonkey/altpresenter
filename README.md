@@ -103,6 +103,13 @@ While a song is **LIVE**, press a key to jump directly to a section (or hold `Sh
 
 ## Changelog
 
+### `v1.0.6`
+
+**Rich Startup Loading Screen**
+
+- **Enriched Launch Splash Screen (`StartupSplash`):**
+  - Displays the current version pill (`v1.0.6`), app tagline, dual-glow backdrop, thicker progress bar with stepped live startup status messages (*Loading church settings & styles…* → *Preparing Bible & song library…* → *Initializing projection & media engine…* → *Ready for worship*), core capability badges (**Live Projection**, **Scripture & Multi-Verse**, **Songs & Media**, **Stage & NDI®**), and an attribution card featuring Psalm 96:1.
+
 ### `v1.0.5`
 
 **YouTube Downloader & Clean Live Highlight / Section Jumps**
@@ -189,9 +196,9 @@ While a song is **LIVE**, press a key to jump directly to a section (or hold `Sh
 
 AltPresenter checks **only** [`https://github.com/funnyoldmonkey/altpresenter/releases/latest`](https://github.com/funnyoldmonkey/altpresenter/releases/latest) via Electron Updater metadata (`latest.yml` / `latest-mac.yml`):
 
-1. **Quiet Launch Check & Automatic Update Popup:** Checks once 10 seconds after startup (configurable via **Settings › About › Check when the app opens**). When a newer version is found, an **Update available** modal pops up automatically outside the setup wizards and **Settings › About**.
+1. **Quiet Launch Check & Direct Redirect to About:** Checks once 10 seconds after startup (configurable via **Settings › About › Check when the app opens**). When a newer version is found (and setup wizards are closed), AltPresenter redirects straight to **Settings › About**.
 2. **Manual Check Anytime:** Click **Check for updates** in **Settings › About** to query the latest release on demand.
-3. **Never Interrupts a Service:** Click **Later** to defer the update popup for the current session; no bytes download until you click **Download**. Every package is verified against its published SHA-512 checksum before installation, and you can choose **Restart and update** or **When the app closes**.
+3. **Never Interrupts a Service:** Close **Settings** at any time to dismiss; no bytes download until you click **Download**. Every package is verified against its published SHA-512 checksum before installation, and you can choose **Restart and update** or **When the app closes**.
 
 ---
 
@@ -252,11 +259,11 @@ npm.cmd run build
 
 Releases are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
-1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.5`).
+1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.6`).
 2. Commit and push to `main`, then push a matching tag:
    ```bash
-   git tag v1.0.5
-   git push origin v1.0.5
+   git tag v1.0.6
+   git push origin v1.0.6
    ```
 3. GitHub Actions validates that the tag matches `package.json`, builds Windows (`AltPresenter-win-x64.exe` + `latest.yml` + `.blockmap`) and macOS (`AltPresenter-mac-arm64.dmg` + `latest-mac.yml` + `.blockmap`) in parallel, and publishes the GitHub Release marked **Latest** so installed copies receive the in-app update notification.
 

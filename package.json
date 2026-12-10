@@ -1,6 +1,6 @@
 {
   "name": "altpresenter",
-  "version": "1.0.5",
+  "version": "1.0.6",
   "description": "Church presentation software: slides, video, Bible and timers on a second screen. Built by Jall Fiel.",
   "main": "./out/main/index.js",
   "author": "Jall Fiel",
