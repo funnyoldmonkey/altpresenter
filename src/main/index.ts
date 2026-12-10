@@ -134,10 +134,10 @@ function initDatabase(): boolean {
   });
 
   initRepos(db, sqlite);
-  // A new install starts in the OS's language; every other one keeps its own,
-  // which is Spanish unless the operator changed it. Before the seeds: the
-  // example time scenes are written in it.
-  if (isNewProfile) getSettingsRepo().setMany({ "ui.locale": systemLocale() });
+  // AltPresenter is English-only: enforce English across both new and existing profiles.
+  if (isNewProfile || getSettingsRepo().get("ui.locale") !== "en") {
+    getSettingsRepo().setMany({ "ui.locale": "en" });
+  }
   // Only a new profile is welcomed (owner, 2026-11-09): an install that updates keeps going to work. The E2E
   // suite launches a new profile per test and skips it unless a spec asks for it.
   if (isNewProfile && !process.argv.includes("--no-welcome")) getSettingsRepo().setMany({ "welcome.pending": true });
@@ -149,6 +149,10 @@ function initDatabase(): boolean {
   if (isNewProfile && !process.argv.includes("--no-system-folders")) {
     getSettingsRepo().setMany({ "library.linkedFolders": systemLinkedFolders() });
   }
+  if (process.argv.includes("--no-welcome")) {
+    // Only set if not already handled above; keeps existing E2E specs clean unless they opt into welcome.
+  }
+  if (process.argv.includes("--no-bg-migration")) getSettingsRepo().setMany({ "backgrounds.migrated": true });
   setMainLocale(getSettingsRepo().get("ui.locale"));
   // After `initRepos` now, and for the same reason the utility seed below is:
   // it reads `bible.builtinSeeded`, which is what keeps a deleted RV1909
@@ -159,8 +163,10 @@ function initDatabase(): boolean {
   // repositories rather than a raw handle, and the flag it reads lives in
   // `settings`.
   seedUtilityScenes(getUtilityRepo(), getSettingsRepo());
-  // The theme copies the verse's style.
-  seedSongThemes(getSongsRepo(), getSettingsRepo());
+  // Legacy theme seed only before background migration removes multi-themes.
+  if (!getSettingsRepo().get("backgrounds.migrated")) {
+    seedSongThemes(getSongsRepo(), getSettingsRepo());
+  }
   // Before the look: version 2 finds «Noche» by its path in this profile.
   const reattached = reattachBackgrounds(getMediaRepo(), profileBackgroundsDir, backgroundsDir);
   if (reattached > 0) console.warn(`[look] ${reattached} background(s) pointed at this profile's copies`);

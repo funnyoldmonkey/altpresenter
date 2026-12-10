@@ -52,16 +52,17 @@ export function liveEngineSlideVideo(output: ProjectionOutput | null, projectorO
   };
 }
 
-/** A live song's video background (`SongVideo`), when the engine plays it: silent, looping, and
- *  paused — never stopped — under BLACK/LOGO or with no projector, like the slide's clip. */
+/** A live persistent stage video background (`SongVideo` shared by Song and Bible), when the engine
+ *  plays it: silent, looping, and paused — never stopped — under BLACK/LOGO, non-text scenes, or with no projector. */
 export function liveEngineSongVideo(output: ProjectionOutput | null, projectorOpen: boolean): LiveEngineState | null {
   const video = output?.songVideo;
   if (!output || !video || !isEngineUrl(video.url)) return null;
+  const visible = output.kind === "song" || output.kind === "bible";
   return {
     url: video.url,
     epoch: video.epoch,
     startAtSeconds: 0,
-    paused: output.kind !== "song" || !projectorOpen,
+    paused: !visible || !projectorOpen,
     volume: 0,
     loop: true,
   };

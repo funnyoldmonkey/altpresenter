@@ -200,14 +200,20 @@ export class BibleRepo {
     chapter: number,
     verseFrom: number,
     verseTo: number,
-  ): { text: string; reference: string } | null {
+  ): { text: string; reference: string; verses: { verse: number; text: string }[] } | null {
     const books = this.listBooks(versionId);
     const index = CANON_ABBREVS.indexOf(bookAbbrev.toLowerCase());
     const book = books.find((b) => (index >= 0 ? canonIndex(b, books.length) === index : b.abbrev === bookAbbrev));
     if (!book) return null;
-    const verses = this.getChapter(book.id, chapter).filter((v) => v.verse >= verseFrom && v.verse <= verseTo);
+    const from = Math.min(verseFrom, verseTo);
+    const to = Math.max(verseFrom, verseTo);
+    const verses = this.getChapter(book.id, chapter).filter((v) => v.verse >= from && v.verse <= to);
     if (verses.length === 0) return null;
-    return { text: passageText(verses), reference: passageReference(book.name, chapter, verseFrom, verseTo) };
+    return {
+      text: passageText(verses),
+      reference: passageReference(book.name, chapter, verses[0]!.verse, verses[verses.length - 1]!.verse),
+      verses: verses.map((v) => ({ verse: v.verse, text: v.text })),
+    };
   }
 
   search(versionId: number, query: string, limit = 100): BibleSearchHit[] {

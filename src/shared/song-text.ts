@@ -27,7 +27,7 @@
  * label a tile shows comes from here too (`sectionLabel`), so the grid and the
  * header in the text can never name a section differently.
  */
-import { LOCALES, type Locale } from "./types/settings";
+import { LOCALES, type Locale } from "./constants";
 import {
   SECTION_KEY_PREFIX,
   SONG_SECTION_NUMBER_MAX,

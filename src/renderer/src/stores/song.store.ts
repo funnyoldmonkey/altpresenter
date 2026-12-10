@@ -73,15 +73,13 @@ export function findSong(songs: readonly Song[], id: number | null): Song | null
   return id === null ? null : (songs.find((song) => song.id === id) ?? null);
 }
 
-/** The song's own theme, else Settings ▸ Songs' default, else the first,
- *  else the built-in look — a song always projects. */
+/** Returns the single unified Song Style from settings (falling back cleanly to default). */
 export function themeForSong(
-  song: Pick<Song, "themeId">,
-  themes: readonly SongThemeRow[],
-  defaultThemeId: number | null = useSettingsStore.getState().settings["songs.defaultThemeId"],
+  _song?: Pick<Song, "themeId"> | null,
+  _themes?: readonly SongThemeRow[],
+  _defaultThemeId?: number | null,
 ): SongTheme {
-  const pick = (id: number | null) => themes.find((theme) => theme.id === id);
-  return (pick(song.themeId) ?? pick(defaultThemeId) ?? themes[0])?.style ?? DEFAULT_SONG_THEME;
+  return useSettingsStore.getState().settings["songs.style"] ?? DEFAULT_SONG_THEME;
 }
 
 /** The church's licence, from Settings ▸ Songs. */

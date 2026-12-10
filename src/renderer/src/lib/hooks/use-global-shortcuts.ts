@@ -1,6 +1,14 @@
 import { useEffect } from "react";
 import { useProjectionStore } from "@renderer/stores/projection.store";
-import { advanceSlide, advanceSong, goLive, jumpSong, toggleOverlay, toggleSongLyrics } from "@renderer/lib/actions/playback";
+import {
+  advanceSlide,
+  advanceSong,
+  goLive,
+  jumpSong,
+  toggleBibleText,
+  toggleOverlay,
+  toggleSongLyrics,
+} from "@renderer/lib/actions/playback";
 import type { SongJumpTarget } from "@shared/song-jump";
 import { advancePreview } from "@renderer/lib/actions/preview";
 import { toggleAutoplay } from "@renderer/effects/deck-autoplay";
@@ -178,7 +186,12 @@ function runShortcut(key: string, repeat: boolean, shift = false, code = ""): bo
     return true;
   }
   // Only with a song live: anywhere else these keys are nobody's.
-  const song = useProjectionStore.getState().base?.kind === "song" ? songKey(key, code) : null;
+  const baseKind = useProjectionStore.getState().base?.kind;
+  if (baseKind === "bible" && key.toLowerCase() === "t") {
+    if (!repeat) toggleBibleText();
+    return true;
+  }
+  const song = baseKind === "song" ? songKey(key, code) : null;
   if (song) {
     if (!repeat) {
       if (song === "lyrics") toggleSongLyrics();

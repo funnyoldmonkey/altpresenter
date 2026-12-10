@@ -20,7 +20,7 @@ import pt from "./messages/pt";
  */
 const dictionaries: Record<Locale, MainMessages> = { es, en, it, pt };
 
-let current: Locale = "es";
+let current: Locale = "en";
 
 export function setMainLocale(locale: Locale): void {
   current = locale;

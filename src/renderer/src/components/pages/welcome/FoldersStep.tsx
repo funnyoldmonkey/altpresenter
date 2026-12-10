@@ -1,5 +1,7 @@
+import { useEffect, useState } from "react";
 import { useT } from "@renderer/lib/i18n/i18n-provider";
 import { Button, Callout, FieldGroup, FieldRow, Icon, IconButton, Token, Tooltip, type IconName } from "@renderer/components/ui";
+import { api } from "@renderer/lib/api";
 import { addLinkedFolder, removeLinkedFolder } from "@renderer/lib/actions/library-folders";
 import { linkSongFolder, unlinkSongFolder } from "@renderer/lib/actions/songs";
 import { folderName } from "@renderer/lib/media-view";
@@ -17,7 +19,31 @@ export function FoldersStep() {
   const t = useT();
   const media = useSettingsStore((s) => s.settings["library.linkedFolders"]);
   const songs = useSettingsStore((s) => s.settings["songs.linkedFolders"]);
+  const backgroundsFolder = useSettingsStore((s) => s.settings["backgrounds.folder"]);
+  const update = useSettingsStore((s) => s.update);
+  const [defaultBgFolder, setDefaultBgFolder] = useState("");
   const kinds: readonly FolderKind[] = [...ASSET_KINDS, "songs"];
+
+  useEffect(() => {
+    let alive = true;
+    void api.backgrounds
+      .defaultFolder()
+      .then((folder) => {
+        if (alive) setDefaultBgFolder(folder);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  async function chooseBackgroundsFolder() {
+    const current = backgroundsFolder ?? (defaultBgFolder || undefined);
+    const chosen = await api.files.pickFolder(current);
+    if (chosen !== null) await update({ "backgrounds.folder": chosen });
+  }
+
+  const effectiveBgFolder = backgroundsFolder ?? defaultBgFolder;
 
   return (
     <StepLayout subtitle={t("welcome.folders.subtitle")} title={t("welcome.folders.title")}>
@@ -71,6 +97,33 @@ export function FoldersStep() {
             </FieldRow>
           );
         })}
+        <FieldRow
+          description={
+            effectiveBgFolder ? (
+              <span className="mt-1 flex flex-wrap gap-1.5">
+                <Token className="max-w-full">
+                  <Icon className="size-3.5" name="folder" />
+                  <Tooltip className="min-w-0" content={effectiveBgFolder} fit="path">
+                    <span className="truncate">{effectiveBgFolder}</span>
+                  </Tooltip>
+                </Token>
+              </span>
+            ) : (
+              t("welcome.folders.none")
+            )
+          }
+          label={
+            <span className="flex items-center gap-2">
+              <Icon className="text-muted-foreground" name="layers" />
+              {t("backgrounds.title")}
+            </span>
+          }
+        >
+          <Button onClick={() => void chooseBackgroundsFolder()} size="sm" variant="outline">
+            <Icon name="folderOpen" />
+            {t("settings.chooseFolder")}
+          </Button>
+        </FieldRow>
       </FieldGroup>
       <Callout>{t("welcome.folders.tip")}</Callout>
     </StepLayout>

@@ -1,7 +1,8 @@
-import { useLayoutEffect, useRef, useState } from "react";
+import { Fragment, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@renderer/lib/utils";
 import { sceneTextCss as textStyle } from "./scene-text";
 import { StageImage } from "./stage-image";
+import type { BibleProjectedVerse } from "@shared/types/bible";
 import { bibleReferenceLines, type BibleStyle } from "@shared/types/bible-style";
 import { cssFontFamily, cssSceneBackground, type SceneVerticalAlign } from "@shared/types/scene-style";
 import type { ProjectionOutput } from "@shared/types/projection";
@@ -228,14 +229,33 @@ function useFittedTextSize(
  * alignment — they share as code (`cssSceneBackground`, `cssFontFamily`),
  * not as a common component with two personalities.
  */
+function renderVerseBody(text: string, verses?: readonly BibleProjectedVerse[]) {
+  if (!verses || verses.length <= 1) return text;
+  return verses.map((entry, index) => (
+    <Fragment key={entry.verse}>
+      {index > 0 ? " " : null}
+      <sup
+        className="mr-[0.18em] font-semibold opacity-80"
+        data-verse-sup={entry.verse}
+        style={{ fontSize: "0.55em", lineHeight: 0, verticalAlign: "0.35em" }}
+      >
+        {entry.verse}
+      </sup>
+      {entry.text}
+    </Fragment>
+  ));
+}
+
 export function BibleScene({
+  bgBehind = false,
   onImageError,
   output,
 }: {
+  bgBehind?: boolean | undefined;
   onImageError?: ((url: string) => void) | undefined;
   output: BibleOutput;
 }) {
-  const { backgroundUrl, parallel, reference, style, text, versionLabel } = output;
+  const { backgroundUrl, parallel, reference, style, text, verses, versionLabel } = output;
   const referenceLines = bibleReferenceLines(reference, versionLabel, style);
   const parallelLines = parallel ? bibleReferenceLines(parallel.reference, parallel.versionLabel, style) : [];
 
@@ -245,7 +265,7 @@ export function BibleScene({
     style.autoFit.minSizeCqw,
     // Everything that moves a line break or changes the height of the block.
     // `versionLabel` is in via `referenceLines`.
-    JSON.stringify([text, referenceLines, parallel?.text, parallelLines, style]),
+    JSON.stringify([text, verses?.length ?? 0, referenceLines, parallel?.text, parallel?.verses?.length ?? 0, parallelLines, style]),
   );
   const blockStyle = {
     fontFamily: cssFontFamily(style.fontFamily),
@@ -260,10 +280,9 @@ export function BibleScene({
   const above = style.referencePosition === "above";
   const below = style.referencePosition === "below";
 
-  const background = cssSceneBackground(style.background);
-  // Narrowed once, rather than re-tested inside the JSX: `background.kind`
-  // does not narrow through a boolean.
-  const imageBackground = style.background.kind === "image" ? style.background : null;
+  const background = bgBehind ? null : cssSceneBackground(style.background);
+  const imageBackground = !bgBehind && style.background.kind === "image" ? style.background : null;
+  const hasContent = Boolean(text || parallel || referenceLines.length > 0);
 
   return (
     <>
@@ -278,10 +297,11 @@ export function BibleScene({
         />
       ) : null}
 
-      <div
-        className={cn("absolute inset-0 flex flex-col items-center", VERTICAL_ALIGN[style.verticalAlign])}
-        style={{ paddingBlock: `${EDGE_GUTTER_CQW}cqw` }}
-      >
+      {hasContent ? (
+        <div
+          className={cn("absolute inset-0 flex flex-col items-center", VERTICAL_ALIGN[style.verticalAlign])}
+          style={{ paddingBlock: `${EDGE_GUTTER_CQW}cqw` }}
+        >
         {/* `max-h-full min-h-0 overflow-hidden` is not defensive styling: it
             is what keeps a verse that has already shrunk to its floor, or one
             the operator sized past the frame with the auto-fit off, from
@@ -303,10 +323,10 @@ export function BibleScene({
             {above ? <ReferenceLines lines={referenceLines} style={style} /> : null}
             {above ? <ReferenceLines lines={parallelLines} style={style} /> : null}
             <p dir="auto" ref={columnRef(0)} style={verseStyle}>
-              {text}
+              {renderVerseBody(text, verses)}
             </p>
             <p dir="auto" ref={columnRef(1)} style={verseStyle}>
-              {parallel.text}
+              {renderVerseBody(parallel.text, parallel.verses)}
             </p>
             {below ? <ReferenceLines lines={referenceLines} style={style} /> : null}
             {below ? <ReferenceLines lines={parallelLines} style={style} /> : null}
@@ -321,12 +341,13 @@ export function BibleScene({
             {/* `dir="auto"`, like a song's lines: an Arabic or Hebrew version
                 reads right to left, punctuation included. */}
             <p dir="auto" ref={columnRef(0)} style={verseStyle}>
-              {text}
+              {renderVerseBody(text, verses)}
             </p>
             {below ? <ReferenceLines lines={referenceLines} style={style} /> : null}
           </div>
         )}
-      </div>
+        </div>
+      ) : null}
     </>
   );
 }

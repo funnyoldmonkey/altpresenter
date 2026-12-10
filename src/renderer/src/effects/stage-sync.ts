@@ -58,7 +58,7 @@ export function startStageSync(): () => void {
   const push = () => {
     queued = false;
     const projection = useProjectionStore.getState();
-    const { verses, currentVerseIndex } = useBibleStore.getState();
+    const { verses, currentVerseIndex, currentVerseEndIndex } = useBibleStore.getState();
     const { settings } = useSettingsStore.getState();
     const { countdown, message } = useStageStore.getState();
     if (settings["stage.displayId"] === null) {
@@ -73,6 +73,7 @@ export function startStageSync(): () => void {
       selectOutputMemo(projection),
       verses,
       currentVerseIndex,
+      currentVerseEndIndex,
       posterUrl,
       settings["ui.locale"],
       settings["stage.displayId"],
@@ -101,7 +102,7 @@ export function startStageSync(): () => void {
     const lyrics: StageLyricsFit = { screenAspect, songSizes };
     const output = stageOutputFor(
       projection,
-      { verses, currentVerseIndex },
+      { verses, currentVerseIndex, currentVerseEndIndex },
       posterUrl,
       {
         countdown,

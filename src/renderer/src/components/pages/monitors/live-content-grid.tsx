@@ -2,16 +2,15 @@ import { useT } from "@renderer/lib/i18n/i18n-provider";
 import {
   DECK_GRID_COLUMNS,
   SLIDE_GRID_GAP_PX,
-  SlideGrid,
   ThumbTile,
-  VERSE_TILE_MIN_WIDTH_PX,
   VirtualGrid,
   thumbTileHeight,
 } from "@renderer/components/ui";
 import { useBibleStore } from "@renderer/stores/bible.store";
 import { useProjectionStore } from "@renderer/stores/projection.store";
 import { gotoSlide, gotoSongSlide } from "@renderer/lib/actions/playback";
-import { SongSlideGrid } from "@renderer/components/shared/song-slide-grid";
+import { SongSlideList } from "@renderer/components/shared/song-slide-list";
+import { BibleVerseList, SingleBibleVerseRow } from "@renderer/components/shared/bible-verse-list";
 import { projectVerse } from "@renderer/lib/actions/bible";
 import { ModelSlide } from "@renderer/components/shared/slide-view/ModelSlide";
 import { DamagedSlideMark } from "@renderer/components/shared/damaged-slide";
@@ -28,6 +27,7 @@ export function LiveContentGrid() {
   const liveDeck = useProjectionStore((s) => s.liveDeck);
   const verses = useBibleStore((s) => s.verses);
   const currentVerseIndex = useBibleStore((s) => s.currentVerseIndex);
+  const currentVerseEndIndex = useBibleStore((s) => s.currentVerseEndIndex);
 
   if (base?.kind === "deck" && liveDeck) {
     const liveSlideIndex = base.slideIndex;
@@ -64,52 +64,38 @@ export function LiveContentGrid() {
   // Bible browser (see playback.ts) do we have a passage to walk — otherwise
   // it's a single scheduled reference, same as the centre column's fallback.
   if (base?.kind === "bible" && currentVerseIndex !== null && verses.length > 0) {
-    const liveVerseIndex = currentVerseIndex;
+    const start = Math.min(currentVerseIndex, currentVerseEndIndex ?? currentVerseIndex);
+    const end = Math.max(currentVerseIndex, currentVerseEndIndex ?? currentVerseIndex);
     return (
-      <VirtualGrid
-        aria-label={t("bible.title")}
-        gap={SLIDE_GRID_GAP_PX}
-        itemHeight={(columnWidth) => thumbTileHeight(columnWidth, { label: false })}
-        itemKey={(verse) => verse.id}
-        items={verses}
-        minItemWidth={VERSE_TILE_MIN_WIDTH_PX}
-        renderItem={(verse, index, { tabIndex }) => (
-          <ThumbTile
-            index={verse.verse}
-            live={liveVerseIndex === index}
-            onClick={() => projectVerse(index)}
-            selected={liveVerseIndex === index}
-            tabIndex={tabIndex}
-            text={verse.text}
-          />
-        )}
-        scrollToIndex={liveVerseIndex}
+      <BibleVerseList
+        ariaLabel={t("bible.title")}
+        liveRange={{ start, end }}
+        mode="live"
+        onSelectRange={(from, to) => projectVerse(from, to)}
+        scrollToIndex={start}
+        selectedRange={null}
+        verses={verses}
       />
     );
   }
 
-  // The live song: a click moves the projector, and the grid follows it. On
+  // The live song: a click moves the projector, and the list follows it. On
   // a detour no slide of the order is on air; the transport names the section.
   if (base?.kind === "song") {
     const live = base.detour ? null : base.slideIndex;
     return (
-      <SongSlideGrid
+      <SongSlideList
         liveIndex={live}
         onSelect={gotoSongSlide}
         scrollToIndex={base.slideIndex}
         selectedIndex={live}
         song={base.song}
-        theme={base.theme}
       />
     );
   }
 
   if (base?.kind === "bible") {
-    return (
-      <SlideGrid>
-        <ThumbTile label={base.reference} selected text={base.text} />
-      </SlideGrid>
-    );
+    return <SingleBibleVerseRow live reference={base.reference} text={base.text} />;
   }
 
   // A video/image/text base, a sounding audio track, or genuinely nothing

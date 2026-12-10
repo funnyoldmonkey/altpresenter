@@ -1,7 +1,7 @@
 import { useBibleStore } from "@renderer/stores/bible.store";
 import { useDeckStore } from "@renderer/stores/deck.store";
 import { useLibraryStore } from "@renderer/stores/library.store";
-import { usePreviewStore, type PreviewTarget } from "@renderer/stores/preview.store";
+import { previewVerseBounds, usePreviewStore, type PreviewTarget } from "@renderer/stores/preview.store";
 import { rowIndexOf, useProgramStore } from "@renderer/stores/program.store";
 import type { AssetKind } from "@shared/constants";
 import type { ProgramItemDTO } from "@shared/types/program";
@@ -25,10 +25,20 @@ export function previewScheduleItem(index: number): void {
   usePreviewStore.getState().setTarget({ kind: "scheduleItem" });
 }
 
-export function previewVerse(verseIndex: number, row?: ProgramItemDTO): void {
+export function previewVerse(verseIndex: number, endIndexOrRow?: number | ProgramItemDTO, rowArg?: ProgramItemDTO): void {
+  const endIndex = typeof endIndexOrRow === "number" ? endIndexOrRow : verseIndex;
+  const row = typeof endIndexOrRow === "number" ? rowArg : endIndexOrRow;
+  const start = Math.min(verseIndex, endIndex);
+  const end = Math.max(verseIndex, endIndex);
   useProgramStore.getState().select(null);
   useLibraryStore.getState().select(null);
-  usePreviewStore.getState().setTarget(row ? { kind: "verse", verseIndex, row } : { kind: "verse", verseIndex });
+  const target: PreviewTarget = {
+    kind: "verse",
+    verseIndex: start,
+    ...(end > start ? { verseEndIndex: end } : {}),
+    ...(row ? { row } : {}),
+  };
+  usePreviewStore.getState().setTarget(target);
 }
 
 export function previewAsset(assetId: number, assetKind: AssetKind): void {
@@ -102,9 +112,10 @@ export function advancePreview(direction: 1 | -1): void {
   if (!target) return;
 
   if (target.kind === "verse") {
-    const next = target.verseIndex + direction;
+    const bounds = previewVerseBounds(target)!;
+    const next = direction === 1 ? bounds.end + 1 : bounds.start - 1;
     if (next < 0 || next >= useBibleStore.getState().verses.length) return;
-    previewVerse(next, target.row);
+    previewVerse(next, next, target.row);
     return;
   }
 

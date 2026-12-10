@@ -92,6 +92,7 @@ export function SongTransport() {
             activeKey={activeKey}
             onPick={(picked, shift) => jumpSong({ type: picked.type, number: picked.number }, shift ? -1 : 1)}
             sections={base.song.sections}
+            showShortcuts
           />
         </div>
         {translated ? (

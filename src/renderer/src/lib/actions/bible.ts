@@ -16,7 +16,7 @@ import { usePreviewStore } from "@renderer/stores/preview.store";
 import { api } from "@renderer/lib/api";
 import type { DraggedVerse } from "@renderer/lib/dnd";
 import { canonAbbrev } from "@shared/bible-canon";
-import type { BibleSearchHit } from "@shared/types/bible";
+import { passageReference, passageText, type BibleSearchHit } from "@shared/types/bible";
 import type { BaseContent, BibleParallel } from "@shared/types/projection";
 import type { ProgramItemDTO } from "@shared/types/program";
 
@@ -86,56 +86,57 @@ export async function scheduleItemParallel(item: PassageSource): Promise<BiblePa
   }
 }
 
-/** Projects the verse at `index` and marks it current — the single
+/** Projects consecutive verses `startIndex..endIndex` and marks the range current — the single
  *  implementation behind `goLive()` on a verse target and the global ←/→
  *  shortcut (use-global-shortcuts.ts) while scripture is on the projector. */
-export function projectVerse(index: number): void {
+export function projectVerse(startIndex: number, endIndex = startIndex): void {
   const bible = useBibleStore.getState();
   const { bookId, chapter, recordRecent, setCurrentVerseIndex, versionId, verses, versions } = bible;
-  const verse = verses[index];
-  if (!verse) return;
-  const reference = `${verse.bookName} ${verse.chapter}:${verse.verse}`;
-  // Resolved HERE and stored in `base`, not looked up at push time:
-  // `selectOutput` is a pure function of the projection store and cannot reach
-  // into this one. See `BaseContent`'s `bible` variant.
+  if (verses.length === 0) return;
+  const from = Math.max(0, Math.min(startIndex, endIndex));
+  const to = Math.min(verses.length - 1, Math.max(startIndex, endIndex));
+  const selected = verses.slice(from, to + 1);
+  if (selected.length === 0) return;
+  const first = selected[0]!;
+  const last = selected[selected.length - 1]!;
+  const reference = passageReference(first.bookName, first.chapter, first.verse, last.verse);
+  const text = passageText(selected);
+  const projectedVerses = selected.map((v) => ({ verse: v.verse, text: v.text }));
   const versionLabel = bibleVersionLabel(versions, versionId);
-  // Claimed here rather than in `goLive()` alone, because `advanceVerse` is a
-  // second entry point: ←/→ moves what the congregation is reading, exactly
-  // like `advanceSlide` does for a deck, and a deck finishing its conversion
-  // must not land on top of it. See `live-intent.ts`.
   claimLiveIntent();
-  // A verse of the tab is never a schedule row: ←/→ from a row's verse that
-  // went live must take the row's on-air rail down with it.
   useProgramStore.getState().setActive(null);
-  // Already loaded beside the chapter, so ←/→ never waits for it.
-  const parallel = parallelAt(bible, index);
+  const parallel = parallelAt(bible, from, to);
   if (bible.parallelMismatch && bible.parallelVersionId !== null) {
     warnParallelVersification(
       bible.parallelVersionId,
       bibleVersionLabel(versions, bible.parallelVersionId) ?? "",
-      `${verse.bookName} ${verse.chapter}`,
+      `${first.bookName} ${first.chapter}`,
     );
   }
-  useProjectionStore.getState().setBase({ kind: "bible", text: verse.text, reference, versionLabel, parallel });
+  useProjectionStore
+    .getState()
+    .setBase({ kind: "bible", text, reference, verses: projectedVerses, versionLabel, parallel });
   recordLiveVerse({
     bibleVersionId: versionId,
     bibleBookId: bookId,
     chapter,
-    verseFrom: verse.verse,
-    verseTo: verse.verse,
+    verseFrom: first.verse,
+    verseTo: last.verse,
   });
-  setCurrentVerseIndex(index);
-  if (bookId !== null && chapter !== null) recordRecent(bookId, chapter, verse.verse, verse.verse);
+  setCurrentVerseIndex(from, to);
+  if (bookId !== null && chapter !== null) recordRecent(bookId, chapter, first.verse, last.verse);
 }
 
-/** Live navigation: the arrows move what the congregation sees, not the
- *  preview — consistent with a deck, where they drive the live slide too. */
+/** Live navigation: Option A — when a range (e.g. 1–3) is live, → advances to the next
+ *  single verse (end + 1) and ← steps back to the preceding single verse (start - 1). */
 export function advanceVerse(direction: 1 | -1): void {
-  const { currentVerseIndex, verses } = useBibleStore.getState();
+  const { currentVerseIndex, currentVerseEndIndex, verses } = useBibleStore.getState();
   if (currentVerseIndex === null) return;
-  const next = currentVerseIndex + direction;
+  const from = Math.min(currentVerseIndex, currentVerseEndIndex ?? currentVerseIndex);
+  const to = Math.max(currentVerseIndex, currentVerseEndIndex ?? currentVerseIndex);
+  const next = direction === 1 ? to + 1 : from - 1;
   if (next < 0 || next >= verses.length) return;
-  projectVerse(next);
+  projectVerse(next, next);
 }
 
 /** A search hit lives outside the loaded chapter: load it, then preview the
@@ -144,14 +145,18 @@ export async function previewSearchHit(hit: BibleSearchHit): Promise<void> {
   await previewPassage(hit.bookId, hit.chapter, hit.verse);
 }
 
-/** Loads a chapter and previews one of its verses — a search hit, a favorite,
- *  a recent passage or a typed reference. False: the chapter has no such
- *  verse (a reference typed past its end), and nothing is previewed. */
-export async function previewPassage(bookId: number, chapter: number, verse: number): Promise<boolean> {
+/** Loads a chapter and previews a verse or range of its verses — a search hit,
+ *  a favorite, a recent passage or a typed reference. False: the chapter has no
+ *  matching start verse, and nothing is previewed. */
+export async function previewPassage(bookId: number, chapter: number, verseFrom: number, verseTo?: number): Promise<boolean> {
   await useBibleStore.getState().setBookAndChapter(bookId, chapter);
-  const index = useBibleStore.getState().verses.findIndex((v) => v.verse === verse);
-  if (index >= 0) previewVerse(index);
-  return index >= 0;
+  const verses = useBibleStore.getState().verses;
+  const startIndex = verses.findIndex((v) => v.verse === verseFrom);
+  if (startIndex < 0) return false;
+  const rawEnd = verseTo !== undefined && verseTo > verseFrom ? verses.findIndex((v) => v.verse === verseTo) : startIndex;
+  const endIndex = rawEnd >= 0 ? rawEnd : verses.length - 1;
+  previewVerse(startIndex, Math.max(startIndex, endIndex));
+  return true;
 }
 
 /**
@@ -176,9 +181,13 @@ async function openItemChapter(item: BibleScheduleItem, stillWanted: () => boole
   // By id: an edit of the schedule meanwhile copied every row (2026-11-15 audit, A16).
   const { activeIndex, items } = useProgramStore.getState();
   if (activeIndex !== null && items[activeIndex]?.id === item.id && useProjectionStore.getState().base?.kind === "bible") {
+    const list = useBibleStore.getState().verses;
+    const first = item.verseFrom ?? item.verseTo;
     const last = item.verseTo ?? item.verseFrom;
-    const live = useBibleStore.getState().verses.findIndex((v) => v.verse === last);
-    if (live >= 0) useBibleStore.getState().setCurrentVerseIndex(live);
+    const fromIdx = first !== null ? list.findIndex((v) => v.verse === first) : -1;
+    const toIdx = last !== null ? list.findIndex((v) => v.verse === last) : fromIdx;
+    if (fromIdx >= 0) useBibleStore.getState().setCurrentVerseIndex(fromIdx, toIdx >= fromIdx ? toIdx : fromIdx);
+    else if (toIdx >= 0) useBibleStore.getState().setCurrentVerseIndex(toIdx, toIdx);
   }
   return true;
 }
@@ -190,16 +199,20 @@ async function openItemChapter(item: BibleScheduleItem, stillWanted: () => boole
  * must not reload it for nothing), and only while the operator is still on
  * that row.
  */
-export async function previewItemVerse(item: BibleScheduleItem, verse: number): Promise<void> {
+export async function previewItemVerse(item: BibleScheduleItem, verseFrom: number, verseTo = verseFrom): Promise<void> {
   const { bibleBookId, chapter } = item;
   if (bibleBookId === null || chapter === null) return;
   const target = usePreviewStore.getState().target;
   const stillHere = () => usePreviewStore.getState().target === target;
   const verses = await api.bible.chapter(bibleBookId, chapter);
-  if (!verses.some((v) => v.verse === verse) || !stillHere()) return;
+  if (!verses.some((v) => v.verse === verseFrom) || !stillHere()) return;
   if (!(await openItemChapter(item, stillHere))) return;
-  const index = useBibleStore.getState().verses.findIndex((v) => v.verse === verse);
-  if (index >= 0) previewVerse(index, item);
+  const tabVerses = useBibleStore.getState().verses;
+  const startIndex = tabVerses.findIndex((v) => v.verse === verseFrom);
+  if (startIndex < 0) return;
+  const rawEnd = verseTo !== verseFrom ? tabVerses.findIndex((v) => v.verse === verseTo) : startIndex;
+  const endIndex = rawEnd >= 0 ? rawEnd : startIndex;
+  previewVerse(startIndex, endIndex, item);
 }
 
 /**
@@ -215,27 +228,31 @@ export async function handLiveItemToTab(item: BibleScheduleItem): Promise<void> 
   await openItemChapter(item, () => useProjectionStore.getState().base === base);
 }
 
-/** Builds the drag/schedule payload for the verse at `index` of the loaded
- *  chapter — shared by the click-to-add footer button and the draggable row,
- *  so both add exactly the same item. */
-export function buildVerseDrag(index: number): DraggedVerse | null {
+/** Builds the drag/schedule payload for one verse or a range `startIndex..endIndex`
+ *  of the loaded chapter — shared by the click-to-add footer button and the draggable row. */
+export function buildVerseDrag(startIndex: number, endIndex = startIndex): DraggedVerse | null {
   const { bookId, chapter, verses, versionId } = useBibleStore.getState();
-  const verse = verses[index];
-  if (!verse || versionId === null || bookId === null || chapter === null) return null;
+  if (versionId === null || bookId === null || chapter === null || verses.length === 0) return null;
+  const from = Math.max(0, Math.min(startIndex, endIndex));
+  const to = Math.min(verses.length - 1, Math.max(startIndex, endIndex));
+  const selected = verses.slice(from, to + 1);
+  if (selected.length === 0) return null;
+  const first = selected[0]!;
+  const last = selected[selected.length - 1]!;
   return {
     bibleVersionId: versionId,
     bibleBookId: bookId,
     chapter,
-    verseFrom: verse.verse,
-    verseTo: verse.verse,
-    reference: `${verse.bookName} ${verse.chapter}:${verse.verse}`,
-    text: verse.text,
+    verseFrom: first.verse,
+    verseTo: last.verse,
+    reference: passageReference(first.bookName, first.chapter, first.verse, last.verse),
+    text: passageText(selected),
   };
 }
 
-/** Adds the verse at `index` of the loaded chapter to the program. */
-export function addVerseToSchedule(index: number): void {
-  const payload = buildVerseDrag(index);
+/** Adds one verse or range `startIndex..endIndex` of the loaded chapter to the program. */
+export function addVerseToSchedule(startIndex: number, endIndex = startIndex): void {
+  const payload = buildVerseDrag(startIndex, endIndex);
   if (!payload) return;
   useProgramStore.getState().addItem({ kind: "bible", ...payload });
 }

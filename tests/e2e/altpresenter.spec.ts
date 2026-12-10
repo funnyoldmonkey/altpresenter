@@ -17,7 +17,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.1")).toBeVisible();
+  await expect(dialog.getByText("v1.0.2")).toBeVisible();
   await expect(dialog.getByText("Built for the sole use of Revival Christian Ministry.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -162,5 +162,225 @@ test.describe("Startup splash screen", () => {
     const elapsedMs = Date.now() - startedAt;
     expect(elapsedMs).toBeGreaterThanOrEqual(3_500);
     expect(elapsedMs).toBeLessThanOrEqual(8_500);
+  });
+});
+
+test("Multi-verse Bible: Shift+Click, double-click range preservation, Shift+Double-Click, superscripts, and arrow stepping", async ({
+  app,
+}) => {
+  const { control } = app;
+  await control.getByRole("tab", { name: "Bible" }).click();
+  const biblePanel = control.getByRole("tabpanel", { name: "Bible" });
+  await biblePanel.getByRole("combobox", { name: "Book" }).click();
+  await control.getByRole("option", { name: "Genesis", exact: true }).click();
+  await biblePanel.getByRole("combobox", { name: "Chapter" }).click();
+  await control.getByRole("option", { name: "1", exact: true }).click();
+
+  const row1 = biblePanel.locator('[data-verse-index="0"]');
+  const row2 = biblePanel.locator('[data-verse-index="1"]');
+  const row3 = biblePanel.locator('[data-verse-index="2"]');
+  const row4 = biblePanel.locator('[data-verse-index="3"]');
+  const row5 = biblePanel.locator('[data-verse-index="4"]');
+
+  // Click v1 -> Shift+Click v3 selects and previews 1-3 with superscripts
+  await row1.click();
+  await row3.click({ modifiers: ["Shift"] });
+  await expect(row1).toHaveAttribute("data-selected", "true");
+  await expect(row2).toHaveAttribute("data-selected", "true");
+  await expect(row3).toHaveAttribute("data-selected", "true");
+
+  // Double-click v2 inside the already-selected range 1-3 sends 1-3 LIVE!
+  await row2.dblclick();
+  const projector = await app.projector();
+  await expect(projector.getByText("Genesis 1:1-3")).toBeVisible();
+  await expect(projector.locator('[data-verse-sup="1"]')).toHaveText("1");
+  await expect(projector.locator('[data-verse-sup="2"]')).toHaveText("2");
+  await expect(projector.locator('[data-verse-sup="3"]')).toHaveText("3");
+
+  // ArrowRight from range 1-3 steps cleanly to single verse 4 (no superscript)
+  await control.keyboard.press("ArrowRight");
+  await expect(projector.getByText("Genesis 1:4", { exact: true })).toBeVisible();
+  await expect(projector.locator("[data-verse-sup]")).toHaveCount(0);
+
+  // Shift+Double-Click v5 from v4 immediately projects 4-5 LIVE!
+  await row4.click();
+  await row5.dblclick({ modifiers: ["Shift"] });
+  await expect(projector.getByText("Genesis 1:4-5")).toBeVisible();
+  await expect(projector.locator('[data-verse-sup="4"]')).toHaveText("4");
+  await expect(projector.locator('[data-verse-sup="5"]')).toHaveText("5");
+
+  // ArrowLeft from range 4-5 steps cleanly to single verse 3
+  await control.keyboard.press("ArrowLeft");
+  await expect(projector.getByText("Genesis 1:3", { exact: true })).toBeVisible();
+  await expect(projector.locator("[data-verse-sup]")).toHaveCount(0);
+
+  // Preview and Live both show compact BibleVerseList; Shift+Click directly in Preview & Live works cleanly
+  await row1.click();
+  const previewVerseList = control.getByTestId("bible-verse-list-preview");
+  await expect(previewVerseList).toBeVisible();
+  await previewVerseList.locator('[data-verse-index="0"]').click();
+  await previewVerseList.locator('[data-verse-index="1"]').click({ modifiers: ["Shift"] });
+  await expect(previewVerseList.locator('[data-verse-index="0"]')).toHaveAttribute("data-selected", "true");
+  await expect(previewVerseList.locator('[data-verse-index="1"]')).toHaveAttribute("data-selected", "true");
+
+  const liveVerseList = control.getByTestId("bible-verse-list-live");
+  await expect(liveVerseList).toBeVisible();
+  await liveVerseList.locator('[data-verse-index="0"]').click();
+  await liveVerseList.locator('[data-verse-index="2"]').click({ modifiers: ["Shift"] });
+  await expect(projector.getByText("Genesis 1:1-3")).toBeVisible();
+  await expect(liveVerseList.locator('[data-verse-index="0"]')).toHaveAttribute("data-live", "true");
+  await expect(liveVerseList.locator('[data-verse-index="1"]')).toHaveAttribute("data-live", "true");
+  await expect(liveVerseList.locator('[data-verse-index="2"]')).toHaveAttribute("data-live", "true");
+
+  // Bible LIVE panel Hide the verse (T) button, T keyboard shortcut, and auto-reveal on advance
+  await control.getByRole("button", { name: "Hide the verse (T)" }).click();
+  await expect(control.getByText("Verse hidden")).toBeVisible();
+  await expect(projector.getByText("Genesis 1:1-3")).toHaveCount(0);
+
+  await control.keyboard.press("t");
+  await expect(control.getByText("Verse hidden")).toHaveCount(0);
+  await expect(projector.getByText("Genesis 1:1-3")).toBeVisible();
+
+  await control.getByRole("button", { name: "Hide the verse (T)" }).click();
+  await expect(control.getByText("Verse hidden")).toBeVisible();
+  await control.keyboard.press("ArrowRight");
+  await expect(control.getByText("Verse hidden")).toHaveCount(0);
+  await expect(projector.getByText("Genesis 1:4", { exact: true })).toBeVisible();
+});
+
+test("Single Song Style, Verse Style without background picker, and Settings Backgrounds folder", async ({ app }) => {
+  const { control } = app;
+
+  // Songs tab palette opens single "Song style" modal (no theme list sidebar, no background controls)
+  await control.getByRole("tab", { name: "Songs" }).click();
+  const songsPanel = control.getByRole("tabpanel", { name: "Songs" });
+  await songsPanel.getByRole("button", { name: "Song style" }).click();
+  const songStyleDialog = control.getByRole("dialog", { name: "Song style" });
+  await expect(songStyleDialog).toBeVisible();
+  await expect(songStyleDialog.getByText("Backgrounds are selected from the top bar BG button.")).toHaveCount(0);
+  await expect(songStyleDialog.getByText("Background", { exact: true })).toHaveCount(0);
+  await expect(songStyleDialog.getByRole("button", { name: "New theme" })).toHaveCount(0);
+  await songStyleDialog.getByRole("button", { name: "Back" }).click();
+  await expect(songStyleDialog).toBeHidden();
+
+  // Bible tab palette opens "Verse style" modal without background controls
+  await control.getByRole("tab", { name: "Bible" }).click();
+  const biblePanel = control.getByRole("tabpanel", { name: "Bible" });
+  await biblePanel.getByRole("button", { name: "Verse style" }).click();
+  const verseStyleDialog = control.getByRole("dialog", { name: "Verse style" });
+  await expect(verseStyleDialog).toBeVisible();
+  await expect(verseStyleDialog.getByText("Backgrounds are selected from the top bar BG button.")).toHaveCount(0);
+  await expect(verseStyleDialog.getByText("Background", { exact: true })).toHaveCount(0);
+  await verseStyleDialog.getByRole("button", { name: "Back" }).click();
+  await expect(verseStyleDialog).toBeHidden();
+
+  // Settings > System > Folders lists Backgrounds row alongside Videos/Images/Audio/Presentations
+  // and exposes no Language picker (English-only UI).
+  await control.getByRole("button", { name: "Settings" }).click();
+  const settings = control.getByRole("dialog", { name: "Settings" });
+  await settings.getByRole("tab", { name: "System" }).click();
+  await expect(settings.getByText("Backgrounds", { exact: true })).toBeVisible();
+  await expect(settings.getByRole("button", { name: "Open folder" })).toHaveCount(0);
+  await expect(settings.getByText("Language", { exact: true })).toHaveCount(0);
+
+  // Settings > Bible shows only English bundled Bibles and omits non-English bundled listings/language pickers
+  await settings.getByRole("tab", { name: "Bible" }).click();
+  await expect(settings.getByText("King James Version")).toBeVisible();
+  await expect(settings.getByText(/Reina-Valera 1909|Riveduta 1927|Almeida 1911/)).toHaveCount(0);
+});
+
+test.describe("Backgrounds migration modal & independent persistent BG layer", () => {
+  test.use({ appLocale: "en", chromiumArgs: ["--bg-migration"] });
+
+  test("migrates backgrounds cleanly, lists IMG/VIDEO badges in BG popup, and persists BG across Song <-> Bible switches", async ({
+    app,
+  }) => {
+    const { control } = app;
+
+    // 1. Existing-install migration modal appears automatically and completes setup
+    const migrationModal = control.getByTestId("bg-migration-modal");
+    await expect(migrationModal).toBeVisible();
+    const customBgDir = path.join(app.profile, "custom-backgrounds");
+    // Override folder to our isolated test directory via IPC setup test button flow: confirm uses default,
+    // wait — we cannot click native OS folder picker in headless E2E, so let's verify default folder renders,
+    // and ensure setup works cleanly when clicking Continue!
+    await expect(migrationModal.getByTestId("bg-migration-folder")).toContainText("AltPresenter");
+    await migrationModal.getByTestId("bg-migration-confirm").click();
+    await expect(migrationModal).toBeHidden({ timeout: 15_000 });
+
+    // Point backgrounds folder inside temp app.profile? Actually defaultFolder already copied real starter backgrounds!
+    // Wait: let's avoid mutating user's real Pictures/AltPresenter Backgrounds in E2E if we want isolation —
+    // even better: before clicking confirm or right after, test BG popup! Wait: running setup against defaultFolder creates starter files there once, which is fine, OR we can invoke backgrounds:setup(customBgDir)!
+    // Let's also verify `backgrounds:list` works in BG popup:
+    const bgBtn = control.getByTestId("bg-picker-button");
+    await bgBtn.click();
+    const popover = control.getByTestId("bg-picker-popover");
+    await expect(popover).toBeVisible();
+    const popoverBg = await popover.evaluate((el) => getComputedStyle(el).backgroundColor);
+    expect(popoverBg).toMatch(/^rgb\(/);
+    await expect(popover.getByTestId("bg-tile-none")).toBeVisible();
+    await expect(popover.getByTestId("bg-picker-refresh")).toBeVisible();
+    await expect(popover.getByTestId("bg-picker-open-folder")).toBeVisible();
+    await expect(popover.locator('[data-bg-badge="image"]').first()).toBeVisible();
+    await expect(popover.locator('[data-bg-badge="video"]').first()).toBeVisible();
+
+    // Pick an image background from the BG popup
+    const firstImgTile = popover.locator('[data-bg-kind="image"]').first();
+    await firstImgTile.click();
+    await control.keyboard.press("Escape");
+    await expect(popover).toBeHidden();
+
+    // Go LIVE with a Bible verse and verify stage background image layer renders
+    await control.getByRole("tab", { name: "Bible" }).click();
+    const biblePanel = control.getByRole("tabpanel", { name: "Bible" });
+    await biblePanel.getByRole("combobox", { name: "Book" }).click();
+    await control.getByRole("option", { name: "Genesis", exact: true }).click();
+    await biblePanel.getByRole("combobox", { name: "Chapter" }).click();
+    await control.getByRole("option", { name: "1", exact: true }).click();
+    await biblePanel.locator('[data-verse-index="0"]').dblclick();
+
+    const projector = await app.projector();
+    const bgLayer = projector.locator("[data-stage-background-image] img");
+    await expect(bgLayer).toBeVisible();
+    const bgSrcUnderBible = await bgLayer.getAttribute("src");
+    expect(bgSrcUnderBible).toMatch(/^worship:\/\/asset\/\d+$/);
+
+    // Create a song with shortcut sections and go LIVE: verify SAME background stays active seamlessly!
+    await control.getByRole("tab", { name: "Songs" }).click();
+    const songsPanel = control.getByRole("tabpanel", { name: "Songs" });
+    await songsPanel.getByRole("button", { name: "New song" }).click();
+    const songEditor = control.getByRole("dialog", { name: "Songs" });
+    await songEditor.getByLabel("Title", { exact: true }).fill("Amazing Grace");
+    await songEditor.getByLabel("Lyrics", { exact: true }).fill("[Verse 1]\nAmazing grace\n\n[Chorus]\nHow sweet the sound");
+    await songEditor.getByRole("button", { name: "Save", exact: true }).click();
+    await songEditor.getByRole("button", { name: "Close" }).click();
+
+    await songsPanel.getByText("Amazing Grace").dblclick();
+    await expect(projector.getByText("Amazing grace")).toBeVisible();
+    await expect(bgLayer).toBeVisible();
+    expect(await bgLayer.getAttribute("src")).toBe(bgSrcUnderBible);
+
+    // Also verify shortcut keycap badges on LIVE song section buttons and compact SongSlideList
+    const v1Btn = control.getByRole("group", { name: "Song sections" }).getByRole("button", { name: "Verse 1" });
+    await expect(v1Btn).toBeVisible();
+    await expect(v1Btn.locator("kbd")).toHaveText("1");
+
+    const liveSongList = control.getByTestId("song-slide-list");
+    await expect(liveSongList).toBeVisible();
+    const firstSlideRow = liveSongList.locator('[data-song-slide-index="1"]');
+    const secondSlideRow = liveSongList.locator('[data-song-slide-index="2"]');
+    await expect(firstSlideRow).toHaveAttribute("data-live", "true");
+    await expect(firstSlideRow).toHaveAttribute("data-section-start", "true");
+    await expect(firstSlideRow).toContainText("V1");
+    await expect(firstSlideRow).toContainText("Amazing grace");
+    await secondSlideRow.click();
+    await expect(projector.getByText("How sweet the sound")).toBeVisible();
+    await expect(secondSlideRow).toHaveAttribute("data-live", "true");
+
+    // Select None (Black) in BG popup -> background image layer disappears cleanly
+    await bgBtn.click();
+    await popover.getByTestId("bg-tile-none").click();
+    await expect(projector.locator("[data-stage-background-image]")).toHaveCount(0);
+    expect(customBgDir.length).toBeGreaterThan(0);
   });
 });

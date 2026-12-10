@@ -22,13 +22,16 @@ import type { TimerClock } from "@shared/types/timer";
 import { hasReachedZero, holdClock, resumeClock } from "@shared/timer";
 import type { UtilityScene } from "@shared/types/utility";
 import { PLATE_KINDS, platesCollide, type Plate } from "@shared/types/overlay";
-import { assetUrl } from "@shared/urls";
+import { counters } from "@renderer/lib/counters";
+import { playableAssetUrl } from "@renderer/stores/engine-assets.store";
+import { DEFAULT_ACTIVE_BACKGROUND, type ActiveBackground } from "@shared/types/backgrounds";
+import { assetThumbUrl, assetUrl } from "@shared/urls";
 import { DEFAULT_BIBLE_STYLE, type BibleStyle } from "@shared/types/bible-style";
 import type { SlideTextSettings } from "@shared/types/slide-model";
 import { bibleOutputFor } from "@renderer/lib/bible-output";
 import { timerOutputFor } from "@renderer/lib/utility-output";
 import { plateOutputFor } from "@renderer/lib/plate-output";
-import { footerAt, songBackgroundUrl, songBackgroundVideo, songOutputFor } from "@renderer/lib/song-output";
+import { footerAt, songOutputFor } from "@renderer/lib/song-output";
 import { linesAt, translationAt, type SongPosition } from "@shared/song-jump";
 import type { ResolvedSong, SongLanguage, SongTheme } from "@shared/types/song";
 import { defaultMediaVolume, useSettingsStore } from "@renderer/stores/settings.store";
@@ -172,6 +175,10 @@ export type ProjectionStoreState = {
    * falls out of the epoch discipline for free.
    */
   bibleStyle: BibleStyle;
+  /** Persistent background selected from the top-bar BG menu, shared by Songs & Bible. */
+  activeBackground: ActiveBackground;
+  stageBackgroundImage: string | null;
+  stageBackgroundVideo: SongVideo | null;
   /** `slides.fallbackFont` and `ui.locale`, mirrored by `App` like `bibleStyle`
    *  and carried by every `slide` output: the projector has no settings. */
   slideText: SlideTextSettings;
@@ -265,6 +272,8 @@ export type ProjectionStoreState = {
   setSongPosition: (position: SongPosition) => void;
   /** T: only the theme's background on the projector, or the lyrics back. */
   setLyricsHidden: (hidden: boolean) => void;
+  /** T: only the stage background on the projector, or the Bible verse back. */
+  setBibleTextHidden: (hidden: boolean) => void;
 
   setLiveDeck: (deck: LiveDeck | null) => void;
   setSlideIndex: (index: number) => void;
@@ -296,6 +305,7 @@ export type ProjectionStoreState = {
   setLiveMeters: (on: boolean) => void;
   setLiveAudioOut: (audioOut: AudioOut) => void;
   setBibleStyle: (style: BibleStyle) => void;
+  setActiveBackground: (bg: ActiveBackground) => void;
   setSlideText: (text: SlideTextSettings) => void;
   /** Puts a plate up, taking down whichever plate it collides with (`platesCollide`). */
   showPlate: (plate: Plate) => void;
@@ -444,6 +454,9 @@ export const useProjectionStore = create<ProjectionStoreState>()(
     liveMeters: false,
     liveAudioOut: DEFAULT_AUDIO_OUT,
     bibleStyle: DEFAULT_BIBLE_STYLE,
+    activeBackground: DEFAULT_ACTIVE_BACKGROUND,
+    stageBackgroundImage: null,
+    stageBackgroundVideo: null,
     slideText: { fallbackFont: null, locale: "es" },
     livePlates: [],
     plateHideClocks: {},
@@ -532,20 +545,17 @@ export const useProjectionStore = create<ProjectionStoreState>()(
                 returnTo: index,
               }
             : null;
-        // The same video file goes on; another theme's starts.
-        const backgroundVideo = songBackgroundVideo(theme, base.backgroundVideo);
         if (
           base.song === song &&
           base.theme === theme &&
           base.sizeCqw === sizeCqw &&
           base.slideIndex === index &&
-          base.backgroundVideo === backgroundVideo &&
           base.language === lang &&
           JSON.stringify(base.detour) === JSON.stringify(detour)
         ) {
           return state;
         }
-        const next = { base: { ...base, song, theme, sizeCqw, slideIndex: index, detour, backgroundVideo, language: lang } };
+        const next = { base: { ...base, song, theme, sizeCqw, slideIndex: index, detour, language: lang } };
         return { ...next, mediaErrors: errorsAfter(state, next) };
       }),
 
@@ -576,6 +586,13 @@ export const useProjectionStore = create<ProjectionStoreState>()(
         const { base } = state;
         if (base?.kind !== "song" || base.lyricsHidden === hidden) return state;
         return { base: { ...base, lyricsHidden: hidden } };
+      }),
+
+    setBibleTextHidden: (hidden) =>
+      set((state) => {
+        const { base } = state;
+        if (base?.kind !== "bible" || Boolean(base.textHidden) === hidden) return state;
+        return { base: { ...base, textHidden: hidden } };
       }),
 
     setLiveDeck: (liveDeck) =>
@@ -705,6 +722,61 @@ export const useProjectionStore = create<ProjectionStoreState>()(
           : { liveAudioOut },
       ),
     setBibleStyle: (bibleStyle) => set({ bibleStyle }),
+    setActiveBackground: (bg) =>
+      set((state) => {
+        if (bg.kind === "none") {
+          if (state.activeBackground.kind === "none" && state.stageBackgroundImage === null && state.stageBackgroundVideo === null) {
+            return state;
+          }
+          return {
+            activeBackground: bg,
+            stageBackgroundImage: null,
+            stageBackgroundVideo: null,
+            mediaErrors: withoutErrors(state.mediaErrors, [mediaErrorKey({ kind: "songVideo" })]),
+          };
+        }
+        if (bg.kind === "image") {
+          const nextImage = assetUrl(bg.assetId);
+          if (
+            state.activeBackground.kind === "image" &&
+            state.activeBackground.assetId === bg.assetId &&
+            state.stageBackgroundImage === nextImage &&
+            state.stageBackgroundVideo === null
+          ) {
+            return state;
+          }
+          return {
+            activeBackground: bg,
+            stageBackgroundImage: nextImage,
+            stageBackgroundVideo: null,
+            mediaErrors: withoutErrors(state.mediaErrors, [mediaErrorKey({ kind: "songVideo" })]),
+          };
+        }
+        const url = playableAssetUrl(bg.assetId);
+        const posterUrl = assetThumbUrl(bg.assetId, "");
+        const reuse = state.stageBackgroundVideo?.url === url ? state.stageBackgroundVideo : null;
+        if (
+          reuse &&
+          state.activeBackground.kind === "video" &&
+          state.activeBackground.assetId === bg.assetId &&
+          state.stageBackgroundImage === null
+        ) {
+          return state;
+        }
+        let video: NonNullable<SongVideo>;
+        if (reuse) {
+          video = reuse;
+        } else {
+          counters.songVideo += 1;
+          video = { url, epoch: counters.songVideo, fit: "cover", posterUrl };
+        }
+        return {
+          activeBackground: bg,
+          stageBackgroundImage: null,
+          stageBackgroundVideo: video,
+          ...(reuse ? {} : { mediaErrors: withoutErrors(state.mediaErrors, [mediaErrorKey({ kind: "songVideo" })]) }),
+        };
+      }),
     setSlideText: (slideText) => set({ slideText }),
     showPlate: (plate) =>
       set((state) => {
@@ -823,14 +895,18 @@ function selectSlideVideo(state: ProjectionStoreState): SlideVideo {
   };
 }
 
-/** The live song's video background, kept under BLACK/LOGO like the slide's
- *  video — see `SongVideo`. */
+/** Persistent stage video background, shared by Songs & Bible and kept under BLACK/LOGO. */
 function selectSongVideo(state: ProjectionStoreState): SongVideo | null {
   const { base } = state;
-  if (base?.kind !== "song" || !base.backgroundVideo || base.theme.background.kind !== "video") return null;
-  const posterUrl = songBackgroundUrl(base.theme);
-  if (!posterUrl) return null;
-  return { ...base.backgroundVideo, fit: base.theme.background.fit, posterUrl };
+  if (base?.kind !== "song" && base?.kind !== "bible") return null;
+  return state.stageBackgroundVideo;
+}
+
+/** Persistent stage image background, shared by Songs & Bible. */
+function selectStageBackgroundImage(state: ProjectionStoreState): string | null {
+  const { base } = state;
+  if (base?.kind !== "song" && base?.kind !== "bible") return null;
+  return state.stageBackgroundImage;
 }
 
 function logoKind(state: ProjectionStoreState): ProjectionOutputKind {
@@ -892,7 +968,12 @@ function selectOutputWithoutUnderlay(state: ProjectionStoreState): ProjectionOut
       // Shared with the PREVIEW monitor's own output, for the same reason a
       // time scene's is: two translations of one verse are two chances for a
       // monitor to disagree with the projector.
-      return bibleOutputFor(state.base, state.bibleStyle);
+      return state.base.textHidden
+        ? bibleOutputFor(
+            { text: "", reference: "", verses: [], versionLabel: null, parallel: null },
+            state.bibleStyle,
+          )
+        : bibleOutputFor(state.base, state.bibleStyle);
     case "utility":
       // Shared with the PREVIEW monitor's own output, so the two can never
       // translate the same scene differently.
@@ -937,10 +1018,12 @@ function selectPlates(state: ProjectionStoreState): ProjectionOutput["plates"] {
 
 export function selectOutput(state: ProjectionStoreState): ProjectionOutput {
   const songVideo = selectSongVideo(state);
+  const stageBackgroundImage = selectStageBackgroundImage(state);
   return {
     ...selectOutputWithoutUnderlay(state),
     videoUnderlay: selectVideoUnderlay(state),
     slideVideo: selectSlideVideo(state),
+    ...(stageBackgroundImage !== null ? { stageBackgroundImage } : {}),
     ...(songVideo ? { songVideo } : {}),
     plates: selectPlates(state),
     transition: selectTransition(state),
@@ -1000,6 +1083,8 @@ type OutputInputs = readonly [
   ProjectionStoreState["transitionStyle"],
   ProjectionStoreState["transitionDurationMs"],
   ProjectionStoreState["bibleStyle"],
+  ProjectionStoreState["stageBackgroundImage"],
+  ProjectionStoreState["stageBackgroundVideo"],
   ProjectionStoreState["slideText"],
   ProjectionStoreState["livePlates"],
 ];
@@ -1027,6 +1112,8 @@ function outputInputs(state: ProjectionStoreState): OutputInputs {
     state.transitionStyle,
     state.transitionDurationMs,
     state.bibleStyle,
+    state.stageBackgroundImage,
+    state.stageBackgroundVideo,
     state.slideText,
     state.livePlates,
   ];

@@ -11,11 +11,9 @@ import {
   Icon,
   Input,
   Label,
-  Select,
 } from "@renderer/components/ui";
 import { Modal, ModalTitle } from "@renderer/components/shared/modal";
 import { useSettingsStore } from "@renderer/stores/settings.store";
-import { useSongStore } from "@renderer/stores/song.store";
 import { useCommitOnUnmount } from "@renderer/lib/hooks/use-commit-on-unmount";
 import { exportSongUsage, refreshLiveSong } from "@renderer/lib/actions/songs";
 
@@ -38,8 +36,6 @@ function lastSixMonths(): { from: string; to: string } {
  */
 export function SongsSection() {
   const t = useT();
-  const themes = useSongStore((s) => s.themes);
-  const defaultThemeId = useSettingsStore((s) => s.settings["songs.defaultThemeId"]);
   const license = useSettingsStore((s) => s.settings["songs.ccliLicense"]);
   const update = useSettingsStore((s) => s.update);
   // Typed, then saved on leaving the field — or Settings, however it is left
@@ -58,15 +54,6 @@ export function SongsSection() {
 
   return (
     <FieldGroup title={t("settings.songs.title")}>
-      <FieldRow description={t("settings.songs.defaultThemeHint")} label={t("settings.songs.defaultTheme")}>
-        <Select
-          onChange={(value) =>
-            void update({ "songs.defaultThemeId": Number(value) }).then(() => refreshLiveSong())
-          }
-          options={themes.map((theme) => ({ label: theme.name, value: String(theme.id) }))}
-          value={String(themes.find((theme) => theme.id === defaultThemeId)?.id ?? themes[0]?.id ?? "")}
-        />
-      </FieldRow>
       <FieldRow description={t("settings.songs.licenseHint")} label={t("settings.songs.license")}>
         <Input
           aria-label={t("settings.songs.license")}

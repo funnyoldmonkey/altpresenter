@@ -17,6 +17,7 @@ import {
   STARTER_LOOK_VERSION,
 } from "../../src/main/db/seed/seed-starter-look";
 import { seedUtilityScenes } from "../../src/main/db/seed/seed-utility-scenes";
+import { setMainLocale } from "../../src/main/i18n";
 import mainEs from "../../src/main/i18n/messages/es";
 import mainPt from "../../src/main/i18n/messages/pt";
 import {
@@ -36,6 +37,7 @@ const backgroundsDir = path.join(process.cwd(), "resources", "backgrounds");
 const opened: { dir: string; close: () => void }[] = [];
 
 afterEach(() => {
+  setMainLocale("en");
   for (const { dir, close } of opened.splice(0)) {
     close();
     fs.rmSync(dir, { recursive: true, force: true });
@@ -44,6 +46,7 @@ afterEach(() => {
 
 /** A database as a launch leaves it before the look: the older seeds run. */
 function profile() {
+  setMainLocale("es");
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "worship-look-"));
   const { db, sqlite } = openDatabase(path.join(dir, "worship.db"));
   opened.push({ dir, close: () => sqlite.close() });

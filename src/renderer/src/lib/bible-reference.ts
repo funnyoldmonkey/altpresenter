@@ -45,9 +45,12 @@ export function parseReference(query: string): ParsedReference {
   const text = query.trim();
   const match = REFERENCE.exec(text);
   if (!match?.[1] || !match[2]) return { name: text, chapter: null, verseFrom: null, verseTo: null };
-  const verseFrom = match[3] ? Number(match[3]) : null;
-  const verseTo = match[4] && verseFrom !== null && Number(match[4]) > verseFrom ? Number(match[4]) : null;
-  return { name: match[1], chapter: Number(match[2]), verseFrom, verseTo };
+  const first = match[3] ? Number(match[3]) : null;
+  const second = match[4] ? Number(match[4]) : null;
+  if (first !== null && second !== null && second !== first) {
+    return { name: match[1], chapter: Number(match[2]), verseFrom: Math.min(first, second), verseTo: Math.max(first, second) };
+  }
+  return { name: match[1], chapter: Number(match[2]), verseFrom: first, verseTo: null };
 }
 
 export type ReferenceMatch = ParsedReference & { book: BibleBookDTO };
@@ -72,17 +75,24 @@ function rank(book: BibleBookDTO, forms: readonly string[], typed: string): numb
 
 /** The books what was typed may mean, best first (canonical order among
  *  equals), with the chapter and verses it named — only books that have that
- *  chapter. A verse is checked when the chapter is loaded: the books carry no
- *  verse counts. A number alone is a verse of the `open` chapter (owner,
- *  2026-11-10: the book and chapter pickers, then the verse typed here). */
+ *  chapter. A verse or range (e.g. `1-5`) is checked when the chapter is loaded:
+ *  the books carry no verse counts. */
 export function matchReference(
   books: readonly BibleBookDTO[],
   query: string,
   locale: Locale,
   open?: { book: BibleBookDTO; chapter: number },
 ): ReferenceMatch[] {
-  const verse = /^\d+$/.test(query.trim()) ? Number(query.trim()) : 0;
-  if (open && verse > 0) return [{ name: "", book: open.book, chapter: open.chapter, verseFrom: verse, verseTo: null }];
+  const bareRange = /^(\d+)(?:\s*[-–]\s*(\d+)?)?$/.exec(query.trim());
+  if (open && bareRange?.[1]) {
+    const a = Number(bareRange[1]);
+    const b = bareRange[2] ? Number(bareRange[2]) : a;
+    if (a > 0 && b > 0) {
+      const from = Math.min(a, b);
+      const to = Math.max(a, b);
+      return [{ name: "", book: open.book, chapter: open.chapter, verseFrom: from, verseTo: to > from ? to : null }];
+    }
+  }
   const reference = parseReference(query);
   const typed = compact(reference.name);
   if (!typed) return [];

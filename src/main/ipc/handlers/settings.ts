@@ -47,20 +47,21 @@ export const settingsHandlers: Pick<Handlers, "settings:get" | "settings:set" | 
   "settings:get": () => getSettingsRepo().getAll(),
   "settings:set": (partial) => {
     assertValidSettings(partial);
-    getSettingsRepo().setMany(partial);
+    const normalized = "ui.locale" in partial ? { ...partial, "ui.locale": "en" as const } : partial;
+    getSettingsRepo().setMany(normalized);
     // The chosen screen's print, kept for when Windows renumbers the screens (`reconcileDisplayRoles`).
-    if ("stage.displayId" in partial || "projection.displayId" in partial) reconcileDisplayRoles();
-    // Main speaks the interface language too: its menu, dialogs and errors.
-    if (partial["ui.locale"]) {
-      setMainLocale(partial["ui.locale"]);
+    if ("stage.displayId" in normalized || "projection.displayId" in normalized) reconcileDisplayRoles();
+    // Main speaks English across its menu, dialogs and errors.
+    if ("ui.locale" in normalized) {
+      setMainLocale("en");
       installApplicationMenu();
     }
     // Choosing the stage's screen undoes the operator's closing it. The projector's screen counts too: the stage
     // never shares it.
-    if ("stage.displayId" in partial) reopenStageWindow();
-    if ("stage.displayId" in partial || "projection.displayId" in partial) syncStageWindow();
-    if (Object.keys(partial).some((key) => key.startsWith("ndi.output."))) syncNdiOutput();
-    if ("projection.fit" in partial) syncProjectorFit();
+    if ("stage.displayId" in normalized) reopenStageWindow();
+    if ("stage.displayId" in normalized || "projection.displayId" in normalized) syncStageWindow();
+    if (Object.keys(normalized).some((key) => key.startsWith("ndi.output."))) syncNdiOutput();
+    if ("projection.fit" in normalized) syncProjectorFit();
   },
   "settings:factoryVerseStyle": () => factoryVerseStyle(getMediaRepo(), profileBackgroundsDir, mainMessages().look),
 };

@@ -54,10 +54,10 @@ export const BUNDLED_BIBLES: readonly BundledBible[] = [
   },
 ];
 
-/** The catalog as `bible:bundled` answers it: each entry with its installed row, if any. */
+/** The catalog as `bible:bundled` answers it: English bundled Bibles with their installed row, if any. */
 export function bundledBibleDTOs(installed: readonly BibleVersionDTO[]): BundledBibleDTO[] {
   const idByCode = new Map(installed.map((version) => [version.code, version.id]));
-  return BUNDLED_BIBLES.map(({ code, credit, language, name }) => ({
+  return BUNDLED_BIBLES.filter((bible) => bible.language === "en").map(({ code, credit, language, name }) => ({
     code,
     name,
     language,

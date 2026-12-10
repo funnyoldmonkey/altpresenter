@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { bibleVersionLabel, parallelAt, useBibleStore } from "@renderer/stores/bible.store";
+import { passageReference, passageText, type BibleProjectedVerse } from "@shared/types/bible";
 import { scheduleItemParallel, type BibleScheduleItem } from "@renderer/lib/actions/bible";
 import { useDeckStore } from "@renderer/stores/deck.store";
-import { usePreviewStore } from "@renderer/stores/preview.store";
+import { usePreviewStore, previewVerseBounds } from "@renderer/stores/preview.store";
 import { useProgramStore } from "@renderer/stores/program.store";
 import { selectOutputMemo, useProjectionStore } from "@renderer/stores/projection.store";
 import { usePlayableAssetUrl } from "@renderer/stores/engine-assets.store";
@@ -13,12 +14,12 @@ import { timerOutputFor } from "@renderer/lib/utility-output";
 import { platePreviewOutput } from "@renderer/lib/plate-output";
 import { useLiveVideoPoster } from "@renderer/lib/hooks/use-live-video-poster";
 import { findPlate, useOverlayStore } from "@renderer/stores/overlay.store";
-import { findSong, resolveSong, themeForSong, useSongStore } from "@renderer/stores/song.store";
+import { findSong, resolveSong, useSongStore } from "@renderer/stores/song.store";
 import { footerAt, slideLines, slideTranslation, songOutputFor } from "@renderer/lib/song-output";
 import { useSongFit } from "@renderer/lib/song-fit";
 import { useSettingsStore } from "@renderer/stores/settings.store";
 import type { ResolvedSong, Song, SongTheme } from "@shared/types/song";
-import { assetUrl } from "@shared/urls";
+import { assetThumbUrl, assetUrl } from "@shared/urls";
 import type { MediaAsset } from "@shared/types/media";
 import type { UtilityScene } from "@shared/types/utility";
 import type { Plate } from "@shared/types/overlay";
@@ -85,6 +86,7 @@ export type PreviewContent =
       kind: "bible";
       reference: string;
       text: string;
+      verses?: readonly BibleProjectedVerse[] | undefined;
       versionLabel: string | null;
       parallel: BibleParallel | null;
       verseIndex: number | null;
@@ -104,13 +106,12 @@ export function usePreviewContent(): PreviewContent | null {
   const scenes = useUtilityStore((s) => s.scenes);
   const plates = useOverlayStore((s) => s.plates);
   const songs = useSongStore((s) => s.songs);
-  const themes = useSongStore((s) => s.themes);
-  const defaultThemeId = useSettingsStore((s) => s.settings["songs.defaultThemeId"]);
+  const songStyle = useSettingsStore((s) => s.settings["songs.style"]);
   const license = useSettingsStore((s) => s.settings["songs.ccliLicense"]);
   const songContent = (id: number): PreviewContent | null => {
     const song = findSong(songs, id);
     if (!song) return null;
-    const theme = themeForSong(song, themes, defaultThemeId);
+    const theme = songStyle;
     return { kind: "song", song, resolved: resolveSong(song, theme, license), theme };
   };
 
@@ -127,16 +128,22 @@ export function usePreviewContent(): PreviewContent | null {
   if (!target) return null;
 
   if (target.kind === "verse") {
-    const verse = verses[target.verseIndex];
-    if (!verse) return null;
+    const bounds = previewVerseBounds(target)!;
+    const from = Math.max(0, bounds.start);
+    const to = Math.min(verses.length - 1, bounds.end);
+    const selected = verses.slice(from, to + 1);
+    if (selected.length === 0) return null;
+    const first = selected[0]!;
+    const last = selected[selected.length - 1]!;
     return {
       kind: "bible",
-      reference: `${verse.bookName} ${verse.chapter}:${verse.verse}`,
-      text: verse.text,
+      reference: passageReference(first.bookName, first.chapter, first.verse, last.verse),
+      text: passageText(selected),
+      verses: selected.map((v) => ({ verse: v.verse, text: v.text })),
       versionLabel: bibleVersionLabel(versions, versionId),
       // The twin `projectVerse` would send, from the same loaded chapter.
-      parallel: parallelAt({ parallelVersionId, parallelVerses, versions }, target.verseIndex),
-      verseIndex: target.verseIndex,
+      parallel: parallelAt({ parallelVersionId, parallelVerses, versions }, from, to),
+      verseIndex: from,
     };
   }
 
@@ -240,6 +247,18 @@ function usePreviewOutputWithoutPlates(content: PreviewContent | null): Projecti
   // directly would let the preview lead the projector by one render.
   const bibleStyle = useProjectionStore((s) => s.bibleStyle);
   const slideText = useProjectionStore((s) => s.slideText);
+  const activeBackground = useSettingsStore((s) => s.settings["backgrounds.active"]);
+  const previewBgVideoUrl = usePlayableAssetUrl(activeBackground.kind === "video" ? activeBackground.assetId : null);
+  const previewStageBgImage = activeBackground.kind === "image" ? assetUrl(activeBackground.assetId) : null;
+  const previewStageVideo =
+    activeBackground.kind === "video"
+      ? {
+          url: previewBgVideoUrl ?? assetUrl(activeBackground.assetId),
+          epoch: activeBackground.assetId,
+          fit: "cover" as const,
+          posterUrl: assetThumbUrl(activeBackground.assetId, ""),
+        }
+      : undefined;
   const deckEntry = useDeckStore((s) => (content?.kind === "deck" ? s.byAssetId[content.assetId] : undefined));
   const playableUrl = usePlayableAssetUrl(content?.kind === "media" ? content.asset.id : null);
   // The size the projector will get: the same measurement, the same cache.
@@ -330,6 +349,8 @@ function usePreviewOutputWithoutPlates(content: PreviewContent | null): Projecti
       // monitor cannot dress a verse differently from the room.
       return {
         ...bibleOutputFor(content, bibleStyle),
+        ...(previewStageBgImage !== null ? { stageBackgroundImage: previewStageBgImage } : {}),
+        ...(previewStageVideo ? { songVideo: previewStageVideo } : {}),
         videoUnderlay: null,
         slideVideo: null,
         plates: [],
@@ -352,6 +373,8 @@ function usePreviewOutputWithoutPlates(content: PreviewContent | null): Projecti
           null,
           slideTranslation(content.resolved, slideIndex),
         ),
+        ...(previewStageBgImage !== null ? { stageBackgroundImage: previewStageBgImage } : {}),
+        ...(previewStageVideo ? { songVideo: previewStageVideo } : {}),
         videoUnderlay: null,
         slideVideo: null,
         plates: [],

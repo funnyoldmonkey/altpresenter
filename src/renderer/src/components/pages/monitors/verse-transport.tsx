@@ -1,10 +1,10 @@
 import { useT } from "@renderer/lib/i18n/i18n-provider";
-import { IconButton, Icon, MediaPanel } from "@renderer/components/ui";
+import { Badge, Icon, IconButton, MediaPanel } from "@renderer/components/ui";
 import { useProjectionStore } from "@renderer/stores/projection.store";
 import { useBibleStore } from "@renderer/stores/bible.store";
 import { useLiveHeading } from "@renderer/lib/hooks/use-live";
 import { advanceVerse } from "@renderer/lib/actions/bible";
-import { clearBaseContent } from "@renderer/lib/actions/playback";
+import { clearBaseContent, toggleBibleText } from "@renderer/lib/actions/playback";
 
 /**
  * Transport for the verse currently being projected — the Bible counterpart
@@ -21,9 +21,11 @@ export function VerseTransport() {
   const base = useProjectionStore((s) => s.base);
   const heading = useLiveHeading();
   const currentVerseIndex = useBibleStore((s) => s.currentVerseIndex);
+  const currentVerseEndIndex = useBibleStore((s) => s.currentVerseEndIndex);
   const verses = useBibleStore((s) => s.verses);
 
   if (base?.kind !== "bible") return null;
+  const endIndex = currentVerseIndex === null ? null : Math.max(currentVerseIndex, currentVerseEndIndex ?? currentVerseIndex);
 
   return (
     <MediaPanel className="shrink-0">
@@ -31,6 +33,18 @@ export function VerseTransport() {
         <Icon className="text-muted-foreground" name="bible" />
 
         <span className="min-w-0 flex-1 truncate text-sm text-foreground">{heading ?? ""}</span>
+
+        {base.textHidden ? <Badge variant="neutral">{t("bible.textHidden")}</Badge> : null}
+        <IconButton
+          aria-label={base.textHidden ? t("bible.showText") : t("bible.hideText")}
+          onClick={toggleBibleText}
+          size="sm"
+          title={base.textHidden ? t("bible.showText") : t("bible.hideText")}
+          toggled={Boolean(base.textHidden)}
+          variant="ghost"
+        >
+          <Icon name={base.textHidden ? "eyeOff" : "eye"} />
+        </IconButton>
 
         <IconButton
           aria-label={t("bible.previous")}
@@ -44,7 +58,7 @@ export function VerseTransport() {
 
         <IconButton
           aria-label={t("bible.next")}
-          disabled={currentVerseIndex === null || currentVerseIndex >= verses.length - 1}
+          disabled={endIndex === null || endIndex >= verses.length - 1}
           onClick={() => advanceVerse(1)}
           size="sm"
           variant="ghost"
@@ -52,9 +66,11 @@ export function VerseTransport() {
           <Icon name="next" />
         </IconButton>
 
-        {currentVerseIndex !== null && verses.length > 0 ? (
+        {currentVerseIndex !== null && endIndex !== null && verses.length > 0 ? (
           <span className="shrink-0 whitespace-nowrap text-xs tabular-nums text-subtle">
-            {t("bible.counter", { current: currentVerseIndex + 1, total: verses.length })}
+            {endIndex > currentVerseIndex
+              ? `${currentVerseIndex + 1}-${endIndex + 1} / ${verses.length}`
+              : t("bible.counter", { current: currentVerseIndex + 1, total: verses.length })}
           </span>
         ) : null}
 

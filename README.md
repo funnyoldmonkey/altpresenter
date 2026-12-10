@@ -12,7 +12,7 @@
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg?style=flat-square)](LICENSE)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-1e293b?style=flat-square)](#download)
 
-[Download](#download) · [Key Features](#key-features) · [Updates & Data Safety](#updates--data-safety) · [Architecture](#architecture) · [Build From Source](#build-from-source) · [Release Workflow](#release-workflow) · [License](#license--third-party-notices)
+[Download](#download) · [Key Features](#key-features) · [Keyboard Shortcuts & Tips](#keyboard-shortcuts--tips) · [Changelog](#changelog) · [Updates & Data Safety](#updates--data-safety) · [Architecture](#architecture) · [Build From Source](#build-from-source) · [Release Workflow](#release-workflow) · [License](#license--third-party-notices)
 
 </div>
 
@@ -34,35 +34,119 @@ Pre-built installers are published automatically via GitHub Releases from [`funn
 | **macOS 13+ (Apple Silicon)** | Universal DMG | [`AltPresenter-mac-arm64.dmg`](https://github.com/funnyoldmonkey/altpresenter/releases/latest/download/AltPresenter-mac-arm64.dmg) | Gatekeeper: **System Settings** → **Privacy & Security** → **Open Anyway** |
 | **All Releases** | Version Archive | [View all releases](https://github.com/funnyoldmonkey/altpresenter/releases) | Includes SHA-512 manifests (`latest.yml`, `latest-mac.yml`) |
 
-> **Upgrading an existing install?** Your songs, schedules, imported Bibles, themes, overlays, backups, and settings live outside the application directory (`%APPDATA%\altpresenter` on Windows, `~/Library/Application Support/altpresenter` on macOS) and are preserved across every update.
+> **Upgrading an existing install (including `v1.0.0` → `v1.0.2` directly)?** You do not need to uninstall first or install intermediate versions. Your songs, schedules, imported Bibles, styles, overlays, backups, and settings live outside the application directory (`%APPDATA%\altpresenter` on Windows, `~/Library/Application Support/altpresenter` on macOS) and are preserved across every update. When upgrading from pre-`BG` builds (`v1.0.0` / `v1.0.1`), a guided migration prompt asks you to confirm your **Backgrounds** folder, safely **copies** existing starter and legacy theme/verse backgrounds into it, and carries your default song typography over into the unified **Song Style**.
 
 ---
 
 ## Key Features
 
-### Live Projection & Control
+### Live Projection, Independent Backgrounds (`BG`) & Control
 - **Two-Step Service Flow:** Queue and inspect items in **Preview** before sending them **LIVE** to the congregation screen.
-- **Clean Launch Behavior:** Starts without taking over the projector display until an operator explicitly triggers **LIVE**, **LOGO**, or **BLACK**.
+- **Persistent Independent Backgrounds (`BG`):** Select any still image (`IMG`) or looping video (`VIDEO`) background—or **None (Black)**—from the top-bar **`BG`** popup. Backgrounds sit on a dedicated stage layer shared seamlessly across **Songs** and **Bible** verses so switching between Scripture and worship never restarts a background loop or cuts the picture.
+- **Dedicated Backgrounds Folder:** Configured during the welcome wizard (or **Settings › System › File folders** with standard **Choose folder…** and **Reset** controls), automatically stocked with starter backgrounds and updated live whenever new images or looping videos are dropped into the folder (plus instant **Refresh** and **Open folder** buttons inside **`BG`**).
+- **Clean Launch Behavior:** Displays a branded startup splash screen and starts without taking over the projector display until an operator explicitly triggers **LIVE**, **LOGO**, or **BLACK**.
 - **`STOP` Control:** Immediately closes the live projection window at any moment, returning the second screen to its own desktop or external content.
-- **`LOGO` & `BLACK`:** Pause active media playback cleanly and resume from the exact timestamp when returning **LIVE**.
+- **`LOGO` & `BLACK`:** Pause active media and background video playback cleanly and resume from the exact timestamp when returning **LIVE**.
 - **Display Resilience:** Automatically restores projection if a display cable disconnects and reconnects, persists schedules continuously, and guards against accidental window closes.
 
 ### Scripture & Bilingual Bible
+- **Single & Multi-Verse Passage Projection:** Project one verse or select multiple consecutive verses (`Shift+Click`, `Shift+Double-Click`, double-click a selected range, or type ranges such as `John 3:16-18` or `1-5` inside the current chapter) — directly in the Bible tab as well as in the compact **Preview** and **Live** text lists. Multi-verse projections display compact superscript verse numbers automatically while auto-shrinking to fit the screen.
+- **Smooth Verse Stepping & Quick Text Hide (`←` / `→` / `T`):** Stepping forward from a projected range moves cleanly to the next single verse (`end + 1`), stepping back moves to the preceding verse (`start - 1`), and the eye button (`T`) hides/shows scripture text over the active background just like songs.
 - **Instant Full-Text Search:** SQLite FTS5-powered, accent-insensitive search alongside favorites and recently projected passages.
-- **Bundled & Custom Translations:** Ships with 9 public-domain / open-license Bibles (KJV, ASV, WEB, Reina-Valera 1909, VBL, Riveduta 1927, Diodati 1885, Almeida 1911, Bíblia Livre) and imports **Zefania XML**, **OSIS**, **USFX**, **MyBible/MySword** SQLite modules, and **JSON**.
-- **Side-by-Side Bilingual Mode:** Project two Bible translations simultaneously in split columns, each with its own scripture reference.
-- **Sample JSON Template:** Built-in **Download sample JSON** export in **Settings › Bible** verified directly against the JSON importer schema.
+- **Bundled & Custom Translations:** Ships with English public-domain Bibles (**KJV**, **ASV**, **WEB**) and imports **Zefania XML**, **OSIS**, **USFX**, **MyBible/MySword** SQLite modules, and **JSON**.
+- **Side-by-Side Bilingual Mode:** Project two Bible translations simultaneously in split columns (single verses or ranges), each with its own superscript numbering and scripture reference.
+- **Sample JSON Template & Verse Typography:** Built-in **Download sample JSON** export in **Settings › Bible**, plus a dedicated **Verse Style** editor for typography, margins, alignment, reference placement, and auto-fit scaling.
 
 ### Presentations, Media & Worship Songs
 - **Native Slide Engine:** Renders `.ppt`, `.pptx`, `.pps`, `.ppsx`, `.odp`, and `.pdf` natively with slide timings and embedded audio — no external office suite required.
 - **Standalone Media Engine (`libmpv`):** Plays AVI, WMV, ProRes, AC3, MP4, MP3, and more smoothly in a separate process without transcoding or modifying source files.
-- **Smart Lyric Formatting:** Auto-structures verses and choruses, scales typography uniformly across every slide of a song, supports bilingual lyric projections, chorded stage view, named themes, CCLI CSV reporting, and imports from **EasyWorship**, **OpenLP**, **OpenLyrics**, **SongSelect (`.txt`)**, and **ChordPro**.
+- **Unified Song Style & Compact Lyric Lists:** Auto-structures verses and choruses, scales typography uniformly across every slide of a song, displays songs as compact EasyWorship-style text rows in **Preview** and **Live** (`V1`, `C`, etc. shown once per contiguous section with color-coded section bars, no slide-number clutter, and 16:9 visual cards retained inside the Song Editor), lets you customize typography, margins, outline, slide fade, translation styling, and CCLI footers in one **Song Style** editor (under the Songs palette icon), adds an eye toggle (`T`) to hide/show lyrics over the active background, displays live keyboard shortcut badges (`V1 [1]`, `C [C]`, `B [P]`, `PC [R]`, `I [I]`, `E [F]`), supports CCLI CSV reporting, and imports from **EasyWorship**, **OpenLP**, **OpenLyrics**, **SongSelect (`.txt`)**, and **ChordPro**.
 
 ### Stage Display, Broadcast NDI® & Reliability
 - **Musician Stage Screen:** Dedicated third-screen layout displaying current/next lyrics with chords, clock, countdowns, and stage alerts.
 - **NDI® Network Output:** Streams projection video and app audio over local gigabit Ethernet or Wi-Fi to OBS, vMix, or studio switchers (requires the free [NDI runtime](https://ndi.video/)).
 - **Timers, Overlays & Backups:** Countdown, clock, stopwatch, lower-third speaker plates, daily verified database backups, portable USB backup restore, and automatic file relinking.
-- **Multilingual UI:** Light and dark themes with full localization in English, Spanish, Italian, and Portuguese.
+- **English-First Interface & Themes:** Clean English interface with light and dark themes.
+
+---
+
+## Keyboard Shortcuts & Operator Tips
+
+### Projection & Navigation Controls
+
+| Action | Control / Shortcut | Notes |
+| --- | --- | --- |
+| **Send Preview to Live** | `Enter` / **GO LIVE** | Starts projecting the previewed item |
+| **Step Live Slide / Verse** | `←` / `→` or `PageUp` / `PageDown` | From a multi-verse Bible range, `→` goes to `end + 1` and `←` goes to `start - 1` |
+| **Step Preview Selection** | `↑` / `↓` | Moves preview selection without touching the projector |
+| **Hide / Show Text (`Song` & `Bible`)** | `T` or Eye icon (`LIVE` bar) | Hides lyrics or Scripture while leaving the active `BG` image/video running; advancing reveals the next slide/verse |
+| **Toggle `LOGO`** | `L` or **LOGO** button | Pauses active media/background cleanly and displays the church logo |
+| **Toggle `BLACK`** | `B` / `.` or **BLACK** button | Fades/cuts projector to black and pauses active media |
+| **Stop Projection** | **STOP** button | Closes the projection output window completely without quitting the app |
+
+### Live Song Section Shortcuts
+
+While a song is **LIVE**, press a key to jump directly to a section (or hold `Shift` + key to jump to its previous occurrence; shortcut badges also appear right on the live section buttons):
+
+- **`1` – `9`**: Verse 1 through Verse 9 (`V1` – `V9`)
+- **`C`**: Chorus (`C`)
+- **`P`**: Bridge (`B`)
+- **`R`**: Pre-Chorus (`PC`)
+- **`I`**: Intro (`I`)
+- **`F`**: Ending (`E`)
+
+### Multi-Verse Scripture & Managing Backgrounds
+
+- **Multi-Verse Selection (Bible Tab, Preview, and Live):** Click a starting verse, then hold **`Shift` + Click** another verse in the same chapter to select the full consecutive range (or **`Shift` + Double-Click** to project it immediately). You can also type ranges directly in the reference box (e.g., `John 3:16-18`, or `1-5` inside the currently open chapter) and double-click inside an already-selected range without collapsing it.
+- **Persistent Backgrounds (`BG`):** Open the **`BG`** popup from the top bar at any time to switch between **None (Black)**, any still image (**`IMG`**), or any looping video (**`VIDEO`**) stored in your **Backgrounds** folder. Click the folder icon in **`BG`** to drop in new files and click **Refresh** to load them right away.
+
+---
+
+## Changelog
+
+### `v1.0.2`
+
+**Independent Persistent Backgrounds, EasyWorship-Style Text Lists & Multi-Verse Bible**
+
+- **Independent `BG` Layer & Top-Bar Picker:**
+  - *Before (`v1.0.0`–`v1.0.1`):* Backgrounds were configured separately inside Song themes and Bible Verse Style, causing backgrounds to cut or video loops to restart whenever switching between Songs and Scripture.
+  - *Now (`v1.0.2`):* A single shared **Backgrounds (`BG`)** stage layer renders behind both Songs and Bible verses with an opaque top-bar **`BG`** popup listing **None (Black)** plus all images (`IMG`) and looping videos (`VIDEO`) from your configured **Backgrounds** folder, alongside **Refresh** and **Open folder** actions.
+- **Dedicated Backgrounds Folder & Guided Upgrade Migration:**
+  - *Before:* Starter backgrounds lived inside theme records and had no user-facing Backgrounds folder setting.
+  - *Now:* Added a **Backgrounds** folder step in the Welcome wizard and in **Settings › System › File folders** (with **Choose folder…** and **Reset** matching Videos/Images/Audio/Presentations). Existing `v1.0.0`/`v1.0.1` installs show a one-time startup migration modal that copies (never deletes) existing starter, theme, and verse backgrounds into the chosen folder.
+- **Unified Single Song Style (Replaced Multi-Themes):**
+  - *Before:* Songs relied on managing multiple Song Themes and per-song theme dropdowns.
+  - *Now:* Replaced multi-theme management with one clean **Song Style** editor (under the Songs palette icon), automatically migrating your previous default theme typography into `songs.style`.
+- **Multi-Verse Bible Projection & `←` / `→` Stepping:**
+  - *Before:* Only single verses could be projected at a time.
+  - *Now:* Select consecutive verse ranges via `Shift+Click`, `Shift+Double-Click`, double-clicking inside an existing selection, or typing ranges (`John 3:16-18` / `1-5`) in the Bible reference box. Multi-verse projections auto-fit cleanly with compact superscript verse numbers and updated range references (e.g., `Genesis 1:1-3`), and pressing `←` / `→` steps cleanly to the preceding or next single verse.
+- **Compact EasyWorship-Style Text Lists in Preview & Live:**
+  - *Before:* Songs and Bible chapters in **Preview** and **Live** displayed in square 16:9 / card tiles that clipped longer verses and required lots of vertical scrolling for 1–2 line song slides.
+  - *Now:* **Preview** and **Live** display Songs and Bible chapters as clean, divider-separated full-width text rows (`V1`, `C`, etc. labeled once per section with section color bars and no slide-number clutter; Bible rows keep verse numbers, highlight the full active range, and support `Shift+Click` directly in **Preview** and **Live**). The **Song Editor** retains 16:9 visual slide previews while editing.
+- **Bible Live Hide Button (`T`) & Live Song Keycap Badges:**
+  - Added the **Hide/Show the verse (`T`)** eye toggle button and **Verse hidden** badge to the Bible **LIVE** transport bar, matching the Song **LIVE** panel (`T` hides text over the running background without disturbing video loops).
+  - Added compact keyboard shortcut keycap badges directly inside the live Song section buttons (`V1 [1]`, `C [C]`, etc.).
+- **English-Only Streamlined Interface & Bundled Bibles:**
+  - *Before:* UI included multi-language switchers (Spanish/Italian/Portuguese/English) and 9 non-English/English bundled Bibles.
+  - *Now:* Locked the interface cleanly to **English** across Welcome, Settings, and menus, and streamlined the built-in catalog to English public-domain Bibles (**KJV**, **ASV**, **WEB**) while preserving full Zefania XML / OSIS / USFX / MyBible / JSON import support for any translation.
+
+### `v1.0.1`
+
+**GitHub Release Auto-Updater & Documentation**
+
+- **In-App Update Checker Targeted to AltPresenter:** Added automatic startup update checking and manual **Check for updates** in **Settings › About**, pointing exclusively to `https://github.com/funnyoldmonkey/altpresenter/releases/latest` (SHA-512 verified before download/install, never downloading automatically mid-service).
+- **Enriched About Page & Documentation:** Expanded **Settings › About** with Revival Christian Ministry & AltPresenter capability details and updated repository documentation.
+
+### `v1.0.0`
+
+**Initial AltPresenter Release for Revival Christian Ministry**
+
+- **Full Rebranding & Attribution:** Rebuilt for **Revival Christian Ministry** by **Jall Fiel**, replacing upstream branding, icons, installer Publisher metadata, and **Settings › About** credits.
+- **Clean Startup & Explicit Live Projection (`STOP` Control):**
+  - *Before (upstream):* Projected `LOGO` or `BLACK` onto the second screen immediately on launch and had no button to stop projecting without closing the app.
+  - *Now:* Launches with a 6-second branded startup splash screen without taking over the second display until the operator explicitly clicks **LIVE**, **LOGO**, or **BLACK**, and adds a top-bar **STOP** button to close the projector window cleanly at any time.
+- **Sample JSON Bible Export:** Added **Download sample JSON** in **Settings › Bible** generating a multi-book/multi-chapter sample template that validates and imports cleanly.
+- **Automated Releases:** Configured GitHub Actions builds for Windows (`AltPresenter-win-x64.exe`) and macOS (`AltPresenter-mac-arm64.dmg`).
 
 ---
 
@@ -133,11 +217,11 @@ npm.cmd run build
 
 Releases are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
-1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.1`).
+1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.2`).
 2. Commit and push to `main`, then push a matching tag:
    ```bash
-   git tag v1.0.1
-   git push origin v1.0.1
+   git tag v1.0.2
+   git push origin v1.0.2
    ```
 3. GitHub Actions validates that the tag matches `package.json`, builds Windows (`AltPresenter-win-x64.exe` + `latest.yml` + `.blockmap`) and macOS (`AltPresenter-mac-arm64.dmg` + `latest-mac.yml` + `.blockmap`) in parallel, and publishes the GitHub Release marked **Latest** so installed copies receive the in-app update notification.
 

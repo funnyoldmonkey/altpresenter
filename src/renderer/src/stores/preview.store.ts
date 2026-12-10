@@ -19,9 +19,9 @@ export type PreviewTarget =
    *  different one in PREVIEW, which is what Enter then sent to the projector
    *  (2026-10-14 rehearsal). `previewedScheduleItem()` resolves it. */
   | { kind: "scheduleItem" }
-  /** A verse of the loaded chapter. `row`: the schedule's Bible row it was walked out of with ↓ (`previewItemVerse`),
+  /** One or more consecutive verses of the loaded chapter. `row`: the schedule's Bible row it was walked out of with ↓ (`previewItemVerse`),
    *  whose verse it still is (owner, 2026-11-22): sent, it takes that row's rail and leaves the row under it. */
-  | { kind: "verse"; verseIndex: number; row?: ProgramItemDTO }
+  | { kind: "verse"; verseIndex: number; verseEndIndex?: number; row?: ProgramItemDTO }
   | { kind: "asset"; assetId: number; assetKind: AssetKind }
   /** A saved utility scene (a countdown, the clock, a stopwatch). Only its id
    *  — unlike the live `base`, a preview target is re-resolved on every render
@@ -74,6 +74,12 @@ type PreviewStoreState = {
   setPlaying: (playing: boolean) => void;
   setDurationSeconds: (seconds: number) => void;
   setVolume: (volume: number) => void;
+};
+
+export const previewVerseBounds = (target: PreviewTarget | null): { start: number; end: number } | null => {
+  if (target?.kind !== "verse") return null;
+  const end = target.verseEndIndex ?? target.verseIndex;
+  return { start: Math.min(target.verseIndex, end), end: Math.max(target.verseIndex, end) };
 };
 
 /** What a new target (or none) leaves PREVIEW's volume at. */

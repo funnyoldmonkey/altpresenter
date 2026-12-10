@@ -532,6 +532,14 @@ export class SongsRepo {
     this.db.delete(songThemes).where(eq(songThemes.id, id)).run();
   }
 
+  /** Removes legacy per-song theme assignments and multi-theme rows after migrating to `songs.style`. */
+  clearAllThemes(): void {
+    this.sqlite.transaction(() => {
+      this.db.update(songs).set({ themeId: null }).run();
+      this.db.delete(songThemes).run();
+    })();
+  }
+
   /** The folders of linked folders' songs, and the files library songs are
    *  tied to: what a move of their folders may have left behind. */
   sourcePaths(): { folders: string[]; files: string[] } {

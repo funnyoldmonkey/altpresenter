@@ -1,5 +1,8 @@
 /** Cross-cutting constants shared by main and renderer. */
 
+export const LOCALES = ["es", "en", "it", "pt"] as const;
+export type Locale = (typeof LOCALES)[number];
+
 export const ASSET_KINDS = ["video", "image", "audio", "ppt"] as const;
 export type AssetKind = (typeof ASSET_KINDS)[number];
 

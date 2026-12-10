@@ -7,6 +7,7 @@ import { useProgramStore } from "@renderer/stores/program.store";
 import { goLive, setOverlayDirect, toggleOverlay } from "@renderer/lib/actions/playback";
 import { hasUnsavedChanges, newProgram, saveCurrentProgram } from "@renderer/lib/actions/programs";
 import { ConfirmModal } from "@renderer/components/shared/modal";
+import { BackgroundPicker } from "./BackgroundPicker";
 import { usePreviewContent } from "@renderer/lib/hooks/use-preview";
 
 type TopBarProps = {
@@ -129,6 +130,7 @@ export function TopBar({ onOpenPrograms, onOpenSettings }: TopBarProps) {
         </div>
 
         <div className="flex items-center justify-end gap-1 px-3">
+          <BackgroundPicker />
           <Tooltip content={<>{t("footerHints.logo")}<Kbd>L</Kbd></>}>
             <Button
               className="px-2"
