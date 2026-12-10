@@ -9,6 +9,7 @@ import { cn } from "@renderer/lib/utils";
 import { MonitorWithStrip } from "@renderer/components/shared/audio-strip";
 import { LiveMonitor } from "./live-monitor";
 import { LiveContentGrid } from "./live-content-grid";
+import { setArrowFocus } from "@renderer/lib/arrow-focus";
 import { LiveMediaPanel } from "./live-media-panel";
 import { DeckTransport } from "./deck-transport";
 import { VerseTransport } from "./verse-transport";
@@ -94,7 +95,7 @@ export function MonitorsColumn() {
           scrolling body for a while, which put it 6px lower and 18px narrower
           than the PREVIEW row; it caps its own height instead, so any number
           of tracks only ever takes part of the live grid's room. */}
-      <div className="flex min-h-0 flex-1 flex-col gap-4 p-4">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 p-4" onPointerDownCapture={() => setArrowFocus("live")}>
         <MonitorWithStrip bus="live">
           <LiveMonitor />
         </MonitorWithStrip>

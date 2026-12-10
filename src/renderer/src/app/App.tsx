@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { AppShell } from "@renderer/components/pages/layout/AppShell";
 import { StartupSplash } from "@renderer/components/pages/layout/StartupSplash";
+import { UpdateAvailableModal } from "@renderer/components/pages/layout/UpdateAvailableModal";
 import { ProgramsModal } from "@renderer/components/pages/programs/ProgramsModal";
 import { SettingsModal } from "@renderer/components/pages/settings/SettingsModal";
 import { FirstStepsPanel } from "@renderer/components/pages/welcome/FirstStepsPanel";
@@ -49,7 +50,6 @@ import { quitRiskText, startDraftAutosave } from "@renderer/effects/draft-autosa
 import { announceLaunchRestore } from "@renderer/lib/actions/backups";
 import { startStageSync } from "@renderer/effects/stage-sync";
 import { startEngineAssetsSync } from "@renderer/effects/engine-assets-sync";
-import { startUpdateAnnouncement } from "@renderer/effects/update-announcement";
 import { startFirstSteps } from "@renderer/effects/first-steps";
 import { startAudioRouteEffects } from "@renderer/effects/audio-route";
 import { startSettingsMirror } from "@renderer/effects/settings-mirror";
@@ -218,9 +218,6 @@ export function App() {
     // debounced, and the restore itself only ever rewrites the same draft.
     const stopDraftAutosave = startDraftAutosave();
     const stopOpenProgramMemory = startOpenProgramMemory();
-    // Main's launch check comes ten seconds after the window, long after the
-    // settings it reads have loaded.
-    const stopUpdateAnnouncement = startUpdateAnnouncement();
     const stopFirstSteps = startFirstSteps();
     const stopAudioRoute = startAudioRouteEffects();
     const stopLiveCopy = startLiveCopy();
@@ -236,7 +233,6 @@ export function App() {
       stopEngineAssetsSync();
       stopDraftAutosave();
       stopOpenProgramMemory();
-      stopUpdateAnnouncement();
       stopFirstSteps();
     };
   }, [loadSettings]);
@@ -407,6 +403,9 @@ export function App() {
         open={bgMigrationOpen}
       >
         <BackgroundsMigrationModal open={bgMigrationOpen} />
+      </ModalBoundary>
+      <ModalBoundary onCrash={() => toast.danger(t("app.modalCrashed"))} open={!splashVisible && !welcomeOpen && !whatsNewOpen && !bgMigrationOpen}>
+        <UpdateAvailableModal blocked={splashVisible || welcomeOpen || whatsNewOpen || bgMigrationOpen} />
       </ModalBoundary>
       <ToastHost />
       {splashVisible ? <StartupSplash onDone={() => setSplashVisible(false)} /> : null}

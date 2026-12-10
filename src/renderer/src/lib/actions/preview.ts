@@ -7,6 +7,7 @@ import type { AssetKind } from "@shared/constants";
 import type { ProgramItemDTO } from "@shared/types/program";
 import { findSong, resolveSong, themeForSong, useSongStore } from "@renderer/stores/song.store";
 import { previewItemVerse } from "@renderer/lib/actions/bible";
+import { setArrowFocus } from "@renderer/lib/arrow-focus";
 import { useSettingsStore } from "@renderer/stores/settings.store";
 
 /**
@@ -19,13 +20,15 @@ import { useSettingsStore } from "@renderer/stores/settings.store";
  * cursor.
  */
 
-export function previewScheduleItem(index: number): void {
+export function previewScheduleItem(index: number, auto = false): void {
+  if (!auto) setArrowFocus("preview");
   useProgramStore.getState().select(index);
   useLibraryStore.getState().select(null);
   usePreviewStore.getState().setTarget({ kind: "scheduleItem" });
 }
 
 export function previewVerse(verseIndex: number, endIndexOrRow?: number | ProgramItemDTO, rowArg?: ProgramItemDTO): void {
+  setArrowFocus("preview");
   const endIndex = typeof endIndexOrRow === "number" ? endIndexOrRow : verseIndex;
   const row = typeof endIndexOrRow === "number" ? rowArg : endIndexOrRow;
   const start = Math.min(verseIndex, endIndex);
@@ -42,6 +45,7 @@ export function previewVerse(verseIndex: number, endIndexOrRow?: number | Progra
 }
 
 export function previewAsset(assetId: number, assetKind: AssetKind): void {
+  setArrowFocus("preview");
   useProgramStore.getState().select(null);
   useLibraryStore.getState().select(assetId);
   usePreviewStore.getState().setTarget({ kind: "asset", assetId, assetKind });
@@ -52,6 +56,7 @@ export function previewAsset(assetId: number, assetKind: AssetKind): void {
  *  clicked a row is a countdown nobody asked for. Starting it is the
  *  transport's job, or `goLive()`'s. */
 export function previewUtilityScene(sceneId: number): void {
+  setArrowFocus("preview");
   useProgramStore.getState().select(null);
   useLibraryStore.getState().select(null);
   usePreviewStore.getState().setTarget({ kind: "utility", sceneId });
@@ -60,6 +65,7 @@ export function previewUtilityScene(sceneId: number): void {
 /** A saved overlay plate. Putting it up is `goLive()`'s job, like everything
  *  else — see `goLiveWithPlate`. */
 export function previewPlate(plateId: number): void {
+  setArrowFocus("preview");
   useProgramStore.getState().select(null);
   useLibraryStore.getState().select(null);
   usePreviewStore.getState().setTarget({ kind: "plate", plateId });
@@ -67,6 +73,7 @@ export function previewPlate(plateId: number): void {
 
 /** A song from the Songs tab. */
 export function previewSong(songId: number): void {
+  setArrowFocus("preview");
   useProgramStore.getState().select(null);
   useLibraryStore.getState().select(null);
   usePreviewStore.getState().setTarget({ kind: "song", songId });
@@ -82,6 +89,7 @@ export function previewSongId(): number | null {
 }
 
 export function setPreviewSlide(index: number): void {
+  setArrowFocus("preview");
   usePreviewStore.getState().setSlideIndex(index);
 }
 
@@ -154,7 +162,7 @@ export function dropSentPreview(sent: PreviewTarget, row?: ProgramItemDTO): void
   if (row && useSettingsStore.getState().settings["projection.previewNext"]) {
     const at = rowIndexOf(row);
     if (at >= 0 && at + 1 < useProgramStore.getState().items.length) {
-      previewScheduleItem(at + 1);
+      previewScheduleItem(at + 1, true);
       tookItself = { target: usePreviewStore.getState().target, at: performance.now() };
       return;
     }

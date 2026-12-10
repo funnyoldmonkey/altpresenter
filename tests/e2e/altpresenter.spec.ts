@@ -17,7 +17,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.2")).toBeVisible();
+  await expect(dialog.getByText("v1.0.3")).toBeVisible();
   await expect(dialog.getByText("Built for the sole use of Revival Christian Ministry.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -78,6 +78,21 @@ test.describe("Update checker", () => {
     expect(hits).toBeGreaterThan(0);
     await expect(dialog.getByText("AltPresenter 9.9.9 is available.")).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Download" })).toBeVisible();
+  });
+
+  test("pops up the Update Available modal automatically outside Settings > About and dismisses cleanly on Later", async ({
+    app,
+  }) => {
+    const { control } = app;
+    await app.invoke("updates:check");
+
+    const modal = control.getByTestId("update-available-modal");
+    await expect(modal).toBeVisible();
+    await expect(modal.getByText("AltPresenter 9.9.9 is available.")).toBeVisible();
+    await expect(modal.getByRole("button", { name: "Download" })).toBeVisible();
+    await expect(modal.getByRole("button", { name: "What's new" })).toBeVisible();
+    await modal.getByRole("button", { name: "Later" }).click();
+    await expect(modal).toBeHidden();
   });
 });
 
@@ -246,6 +261,24 @@ test("Multi-verse Bible: Shift+Click, double-click range preservation, Shift+Dou
   await control.keyboard.press("ArrowRight");
   await expect(control.getByText("Verse hidden")).toHaveCount(0);
   await expect(projector.getByText("Genesis 1:4", { exact: true })).toBeVisible();
+
+  // Option 1: Focus-aware Up/Down for Bible & Songs
+  // While Live was just updated, ArrowDown/ArrowUp step Live
+  await control.keyboard.press("ArrowDown");
+  await expect(projector.getByText("Genesis 1:5", { exact: true })).toBeVisible();
+  await control.keyboard.press("ArrowUp");
+  await expect(projector.getByText("Genesis 1:4", { exact: true })).toBeVisible();
+
+  // Clicking in Preview hands ArrowDown to Preview without touching the projector
+  await previewVerseList.locator('[data-verse-index="0"]').click();
+  await control.keyboard.press("ArrowDown");
+  await expect(previewVerseList.locator('[data-verse-index="1"]')).toHaveAttribute("data-selected", "true");
+  await expect(projector.getByText("Genesis 1:4", { exact: true })).toBeVisible();
+
+  // Clicking inside Live hands ArrowDown back to Live
+  await liveVerseList.locator('[data-verse-index="3"]').click();
+  await control.keyboard.press("ArrowDown");
+  await expect(projector.getByText("Genesis 1:5", { exact: true })).toBeVisible();
 });
 
 test("Single Song Style, Verse Style without background picker, and Settings Backgrounds folder", async ({ app }) => {
@@ -374,6 +407,14 @@ test.describe("Backgrounds migration modal & independent persistent BG layer", (
     await expect(firstSlideRow).toContainText("V1");
     await expect(firstSlideRow).toContainText("Amazing grace");
     await secondSlideRow.click();
+    await expect(projector.getByText("How sweet the sound")).toBeVisible();
+    await expect(secondSlideRow).toHaveAttribute("data-live", "true");
+
+    // Option 1: Up/Down step Live song slides while Live is focused
+    await control.keyboard.press("ArrowUp");
+    await expect(projector.getByText("Amazing grace", { exact: true })).toBeVisible();
+    await expect(firstSlideRow).toHaveAttribute("data-live", "true");
+    await control.keyboard.press("ArrowDown");
     await expect(projector.getByText("How sweet the sound")).toBeVisible();
     await expect(secondSlideRow).toHaveAttribute("data-live", "true");
 

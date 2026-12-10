@@ -32,6 +32,8 @@
  * that silently opts out of the guard — which is exactly how `advanceVerse`
  * and `display.store.open()` were left outside it.
  */
+import { setArrowFocus } from "@renderer/lib/arrow-focus";
+
 let liveIntent = 0;
 
 /**
@@ -45,6 +47,7 @@ let liveIntent = 0;
  */
 export function claimLiveIntent(): number {
   liveIntent += 1;
+  setArrowFocus("live");
   return liveIntent;
 }
 

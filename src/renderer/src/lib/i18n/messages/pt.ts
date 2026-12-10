@@ -1266,6 +1266,8 @@ const pt: Messages = {
     updatesInstallTitle: "Fechar o app para atualizar?",
     updatesAutoCheck: "Procurar ao abrir o app",
     updatesAutoCheckDesc: "Uma vez a cada abertura, em silêncio. Nunca baixa nada sem você pedir.",
+    updatesLater: "Mais tarde",
+    updatesPopupNote: "Suas músicas, Bíblias, roteiros, fundos e configurações são mantidos.",
     updatesState: {
       unsupported: "As atualizações automáticas estão desativadas nesta versão.",
       idle: "Compara esta versão com a última publicada.",
