@@ -1,5 +1,12 @@
 import type { AssetKind } from "../constants";
 import type { BackgroundItem, BackgroundsSetupResult } from "../types/backgrounds";
+import type {
+  YoutubeDownloadRequest,
+  YoutubeDownloadState,
+  YoutubeInspectResult,
+  YoutubeToolId,
+  YoutubeToolsState,
+} from "../types/youtube";
 import type { DisplayInfo, ProjectorFit } from "../types/display";
 import type {
   DecoderSupport,
@@ -492,6 +499,16 @@ export type IpcContract = {
   "backgrounds:list": { req: void; res: BackgroundItem[] };
   "backgrounds:setup": { req: { folder: string }; res: BackgroundsSetupResult };
   "backgrounds:openFolder": { req: void; res: void };
+
+  "youtube:toolsStatus": { req: void; res: YoutubeToolsState };
+  "youtube:checkToolUpdates": { req: { tool?: YoutubeToolId } | undefined; res: YoutubeToolsState };
+  "youtube:installTool": { req: { tool: YoutubeToolId }; res: YoutubeToolsState };
+  "youtube:inspect": { req: { url: string }; res: YoutubeInspectResult };
+  "youtube:download": { req: YoutubeDownloadRequest; res: YoutubeDownloadState };
+  "youtube:cancel": { req: void; res: void };
+  "youtube:reset": { req: void; res: YoutubeDownloadState };
+  "youtube:downloadStatus": { req: void; res: YoutubeDownloadState };
+  "youtube:openFolder": { req: { kind: "video" | "audio" }; res: void };
 };
 
 export type IpcChannel = keyof IpcContract;
@@ -583,6 +600,8 @@ export type IpcEvents = {
   "update-status": UpdateStatus;
   /** Every change of `ndi:getStatus`, receivers included. */
   "ndi-status": NdiOutputStatus;
+  "youtube-tools-status": YoutubeToolsState;
+  "youtube-download-status": YoutubeDownloadState;
 };
 
 export type IpcEventName = keyof IpcEvents;

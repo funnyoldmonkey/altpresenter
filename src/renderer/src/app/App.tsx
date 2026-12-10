@@ -53,6 +53,7 @@ import { startEngineAssetsSync } from "@renderer/effects/engine-assets-sync";
 import { startFirstSteps } from "@renderer/effects/first-steps";
 import { startAudioRouteEffects } from "@renderer/effects/audio-route";
 import { startSettingsMirror } from "@renderer/effects/settings-mirror";
+import { startYoutubeEffects } from "@renderer/effects/youtube-sync";
 import { finishRecovery, startLiveCopy, wasRecovered } from "@renderer/effects/live-copy";
 import { useAudioRouteStore } from "@renderer/stores/audio-route.store";
 import { useAudioSink } from "@renderer/lib/hooks/use-audio-sink";
@@ -221,10 +222,12 @@ export function App() {
     const stopFirstSteps = startFirstSteps();
     const stopAudioRoute = startAudioRouteEffects();
     const stopLiveCopy = startLiveCopy();
+    const stopYoutube = startYoutubeEffects();
     // Only once every effect listens: a video's end the projector reported while no page listened runs «Al terminar».
     finishRecovery();
     return () => {
       stopLiveCopy();
+      stopYoutube();
       stopAudioRoute();
       stopSettingsMirror();
       stopProjectionEffects();

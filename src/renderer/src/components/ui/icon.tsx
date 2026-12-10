@@ -82,6 +82,7 @@ import {
   VolumeX,
   Webcam,
   X,
+  Youtube,
   type LucideIcon,
 } from "lucide-react";
 import { cn } from "@renderer/lib/utils";
@@ -176,6 +177,7 @@ const icons = {
   headphones: Headphones,
   camera: Webcam,
   close: X,
+  youtube: Youtube,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

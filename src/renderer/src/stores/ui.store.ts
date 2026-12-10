@@ -9,6 +9,7 @@ export type SettingsSection =
   | "bible"
   | "songs"
   | "system"
+  | "youtube"
   | "backups"
   | "about";
 

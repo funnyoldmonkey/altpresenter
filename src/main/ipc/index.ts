@@ -20,6 +20,7 @@ import { ndiHandlers } from "./handlers/ndi";
 import { backupsHandlers } from "./handlers/backups";
 import { audioRouteHandlers } from "./handlers/audio-route";
 import { backgroundsHandlers } from "./handlers/backgrounds";
+import { youtubeHandlers } from "./handlers/youtube";
 
 /**
  * Assembling the object literal AS `Handlers` is what makes a missing or
@@ -49,6 +50,7 @@ export function registerAllIpcHandlers(): void {
     ...backupsHandlers,
     ...audioRouteHandlers,
     ...backgroundsHandlers,
+    ...youtubeHandlers,
   };
   registerHandlers(handlers);
 }

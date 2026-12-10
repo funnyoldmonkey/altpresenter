@@ -65,7 +65,7 @@ export function BibleVerseList({
               aria-current={isLive ? "true" : undefined}
               aria-pressed={isSelected || isLive}
               className={cn(
-                "flex w-full cursor-pointer select-none items-start gap-2.5 rounded-sm px-2 py-2 text-left transition-colors",
+                "flex w-full cursor-pointer select-none items-start gap-2.5 rounded-sm px-2 py-2 text-left transition-colors outline-none focus:outline-none focus-visible:outline-none",
                 highlightedAsLive
                   ? "bg-on-air/12 text-foreground ring-1 ring-on-air/40 ring-inset"
                   : isSelected
