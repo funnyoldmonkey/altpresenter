@@ -103,7 +103,7 @@
 
     /* Trust strip */
     .strip { border-block: 1px solid var(--border); background: #13202e; }
-    .strip ul { list-style: none; margin: 0; padding: 18px 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 36px; font-weight: 500; color: var(--text-2); font-size: 15px; }
+    .strip ul { list-style: none; margin: 0 auto; padding: 18px 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 12px 36px; font-weight: 500; color: var(--text-2); font-size: 15px; }
     .strip li { display: flex; align-items: center; gap: 8px; }
     .strip svg { width: 18px; height: 18px; color: var(--teal-ink); }
 
@@ -161,6 +161,36 @@
     .step::before { counter-increment: step; content: counter(step); display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; background: var(--gold); color: #162231; font-weight: 700; font-size: 19px; margin-bottom: 16px; }
     .step p { margin-top: 8px; color: var(--text-2); font-size: 15.5px; }
 
+
+    /* Guides */
+    .guides { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: 48px; align-items: start; }
+    @media (max-width: 980px) { .guides { grid-template-columns: 1fr; } .toc { position: static !important; } }
+    .toc { position: sticky; top: 92px; background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 18px; }
+    .toc b { display: block; font-family: var(--display); font-stretch: 75%; letter-spacing: .1em; text-transform: uppercase; font-size: 13px; color: var(--teal-ink); margin-bottom: 10px; }
+    .toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; counter-reset: toc; }
+    .toc a { display: flex; gap: 10px; padding: 7px 10px; border-radius: 6px; text-decoration: none; color: var(--text-2); font-size: 15px; }
+    .toc a::before { counter-increment: toc; content: counter(toc); color: var(--gold); font-weight: 700; min-width: 1.2em; }
+    .toc a:hover { background: var(--card-2); color: var(--text); }
+    .guide { scroll-margin-top: 92px; padding: 36px; background: var(--card); border: 1px solid var(--border); border-radius: 16px; }
+    .guide + .guide { margin-top: 24px; }
+    .guide .where { display: inline-flex; gap: 8px; align-items: center; font-size: 14px; color: var(--teal-ink); background: rgb(58 123 136 / .14); border: 1px solid rgb(58 123 136 / .35); padding: 4px 12px; border-radius: 999px; margin-top: 14px; }
+    .guide h3 { font-size: 32px; margin-top: 4px; }
+    .guide > p { margin-top: 12px; color: var(--text-2); }
+    .guide ol.how { margin: 22px 0 0; padding: 0; list-style: none; counter-reset: how; display: grid; gap: 12px; }
+    .guide ol.how > li { position: relative; padding-left: 44px; }
+    .guide ol.how > li::before { counter-increment: how; content: counter(how); position: absolute; left: 0; top: -1px; width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; background: rgb(240 180 74 / .14); color: var(--gold); font-weight: 700; font-size: 15px; }
+    .guide kbd, .keys kbd { font-family: var(--sans); font-size: 13px; font-weight: 600; padding: 2px 7px; border-radius: 5px; border: 1px solid var(--border-2); border-bottom-width: 2px; background: var(--card-2); color: var(--text); white-space: nowrap; }
+    .guide .ui { color: var(--text); font-weight: 600; }
+    .guide .shot { margin: 26px auto 0; max-width: 742px; }
+    .guide .shot.tall { max-width: 600px; }
+    .tip { margin-top: 20px; padding: 14px 18px; border-radius: 10px; background: rgb(240 180 74 / .08); border: 1px solid rgb(240 180 74 / .28); color: var(--text-2); font-size: 15.5px; }
+    .tip b { color: var(--gold-ink); }
+    .guide a { color: var(--teal-ink); }
+    .keys { width: 100%; border-collapse: collapse; margin-top: 18px; font-size: 15.5px; }
+    .keys td { padding: 10px 12px; border-top: 1px solid var(--border); vertical-align: top; }
+    .keys td:first-child { width: 42%; color: var(--text); }
+    .keys td:last-child { color: var(--text-2); }
+
     /* FAQ */
     .faq { max-width: 820px; margin: 0 auto; display: grid; gap: 12px; }
     details { background: var(--card); border: 1px solid var(--border); border-radius: var(--radius); padding: 0 24px; }
@@ -194,6 +224,7 @@
       <div class="nav-links">
         <a href="#features">Features</a>
         <a href="#remote">Phone remote</a>
+        <a href="#guides">Guides</a>
         <a href="#open-source">Open source</a>
         <a href="#faq">FAQ</a>
         <a href="https://github.com/funnyoldmonkey/altpresenter">GitHub</a>
@@ -369,6 +400,180 @@
         <div class="step reveal"><h3>Download</h3><p>One click, one installer. No account, no email address, no credit card.</p></div>
         <div class="step reveal"><h3>Install</h3><p>Windows may say it doesn't recognise the app yet — choose <b>More info</b> → <b>Run anyway</b>. On a Mac: <b>System Settings</b> → <b>Privacy &amp; Security</b> → <b>Open Anyway</b>.</p></div>
         <div class="step reveal"><h3>Connect &amp; go live</h3><p>Plug in the projector or TV. AltPresenter finds it, opens on it, and you're ready to build your first service.</p></div>
+      </div>
+    </div>
+  </section>
+
+
+  <section id="guides" style="padding-top: 0;">
+    <div class="wrap">
+      <div class="section-head reveal">
+        <span class="eyebrow">Guides</span>
+        <h2>How to use the extras</h2>
+        <p>Short, step-by-step guides for the tools built into AltPresenter — from free stock images and motion backgrounds to lyrics, YouTube and extra Bible versions.</p>
+      </div>
+      <div class="guides">
+        <nav class="toc" aria-label="Guides">
+          <b>On this page</b>
+          <ol>
+            <li><a href="#guide-pixabay">Get a free Pixabay key</a></li>
+            <li><a href="#guide-images">Image Finder</a></li>
+            <li><a href="#guide-motion">Motion BG Finder</a></li>
+            <li><a href="#guide-lyrics">Lyrics Finder</a></li>
+            <li><a href="#guide-youtube">YouTube Downloader</a></li>
+            <li><a href="#guide-bible">Add a Bible version</a></li>
+            <li><a href="#guide-songs">Bring your songs</a></li>
+            <li><a href="#guide-remote">Connect a phone</a></li>
+            <li><a href="#guide-backups">Backups</a></li>
+            <li><a href="#guide-keys">Keyboard shortcuts</a></li>
+          </ol>
+        </nav>
+        <div>
+          <article class="guide reveal" id="guide-pixabay">
+            <span class="eyebrow">Before you start</span>
+            <h3>Get a free Pixabay key</h3>
+            <p>Image Finder and Motion BG Finder search <a href="https://pixabay.com">Pixabay</a>, a library of free photos and videos you can use in church without paying or giving credit. Pixabay asks for a free key — it takes about two minutes, and you only do it once.</p>
+            <span class="where">Settings › Image Finder</span>
+            <ol class="how">
+              <li>Create a free account at <a href="https://pixabay.com/accounts/register/">pixabay.com</a> (or log in if you have one).</li>
+              <li>Open <a href="https://pixabay.com/api/docs/">pixabay.com/api/docs</a>. While you're logged in, your personal key is shown in the <span class="ui">Parameters</span> table, next to <span class="ui">key</span> — a long line of letters and numbers. Copy it. (The <span class="ui">Get a key</span> button in AltPresenter opens this page for you.)</li>
+              <li>In AltPresenter, open <span class="ui">Settings</span> (the gear, top left) › <span class="ui">Image Finder</span>.</li>
+              <li>Paste the key into <span class="ui">Pixabay API key</span> and click <span class="ui">Save key</span>. It's stored only on this computer, and Motion BG Finder uses the same key.</li>
+            </ol>
+            <div class="shot"><img src="assets/doc-image-key.webp" width="742" height="370" alt="Settings › Image Finder with the empty Pixabay API key field and the Get a key button" loading="lazy" /></div>
+          </article>
+
+          <article class="guide reveal" id="guide-images">
+            <span class="eyebrow">Free stock images</span>
+            <h3>Image Finder</h3>
+            <p>Find a photo for an announcement, a sermon series or a background without leaving the app.</p>
+            <span class="where">Settings › Image Finder</span>
+            <ol class="how">
+              <li>Type a few keywords — <em>sunset mountains</em>, <em>wooden cross</em>, <em>worship lights</em> — and click <span class="ui">Search</span>.</li>
+              <li>Click the pictures you want. You can pick several; each shows <span class="ui">Selected</span>.</li>
+              <li>Under <span class="ui">Save to</span>, choose <span class="ui">Images</span> (for slides and announcements) or <span class="ui">Backgrounds</span> (to show behind lyrics and verses).</li>
+              <li>Click <span class="ui">Download</span>. Pictures are saved at full HD (up to 1920 px wide) into that folder, ready in <span class="ui">Media › Images</span> or the <span class="ui">BG</span> button.</li>
+            </ol>
+            <div class="shot tall"><img src="assets/doc-image-finder.webp" width="742" height="920" alt="Image Finder results: a grid of soft background photos with two of them selected" loading="lazy" /></div>
+          </article>
+
+          <article class="guide reveal" id="guide-motion">
+            <span class="eyebrow">Free moving backgrounds</span>
+            <h3>Motion BG Finder</h3>
+            <p>Gentle, looping motion graphics behind your lyrics make a service feel alive — and these are free.</p>
+            <span class="where">Settings › Motion BG Finder</span>
+            <ol class="how">
+              <li>Make sure your Pixabay key is saved (see guide 1).</li>
+              <li>Type keywords like <em>particles</em>, <em>clouds</em> or <em>light rays</em> and click <span class="ui">Search</span>.</li>
+              <li>Rest the mouse on a result to watch it move. Click the ones you like to select them.</li>
+              <li>Click <span class="ui">Download</span>. Clips are saved at about 1080p straight into your <span class="ui">Backgrounds</span> folder, with a progress bar while they download.</li>
+              <li>Click the <span class="ui">BG</span> button in the top bar and pick your new background. It stays behind songs, verses and timers until you change it.</li>
+            </ol>
+            <div class="shot tall"><img src="assets/doc-motion-finder.webp" width="742" height="920" alt="Motion BG Finder results with durations and sizes, one clip selected" loading="lazy" /></div>
+          </article>
+
+          <article class="guide reveal" id="guide-lyrics">
+            <span class="eyebrow">Songs in seconds</span>
+            <h3>Lyrics Finder</h3>
+            <p>Know the song but not all the words? Let AltPresenter find them and lay them out as verses and choruses.</p>
+            <span class="where">Settings › Lyrics Finder</span>
+            <ol class="how">
+              <li>Type the <span class="ui">Song title</span> — or, if you only remember a line, type it in <span class="ui">Part of lyrics</span> instead.</li>
+              <li>Click <span class="ui">Search Lyrics</span>, then click a result to preview its sections.</li>
+              <li>Click <span class="ui">Import to New Song Editor</span>. Check the words, fix anything you sing differently, and <span class="ui">Save</span>.</li>
+            </ol>
+            <div class="tip"><b>Have a chord sheet?</b> Paste it into <span class="ui">Paste Chords or Lyrics</span> further down the same page: the chords are stripped automatically and the sections kept. You can also search Ultimate Guitar from there.</div>
+            <div class="shot tall"><img src="assets/doc-lyrics-finder.webp" width="742" height="920" alt="Lyrics Finder showing results for Blessed Assurance with the lyrics preview split into verses" loading="lazy" /></div>
+          </article>
+
+          <article class="guide reveal" id="guide-youtube">
+            <span class="eyebrow">Videos and music</span>
+            <h3>YouTube Downloader</h3>
+            <p>Save a video or a backing track to play during the service — no internet needed once it's downloaded.</p>
+            <span class="where">Settings › YouTube Downloader</span>
+            <ol class="how">
+              <li>The first time only: under <span class="ui">Downloader tools</span>, click <span class="ui">Download</span> next to <span class="ui">yt-dlp</span> and <span class="ui">ffmpeg</span>. Later, <span class="ui">Check updates</span> keeps them current.</li>
+              <li>Copy the video's link from YouTube, paste it into <span class="ui">YouTube link</span> and click <span class="ui">Fetch</span>.</li>
+              <li>Choose <span class="ui">Video (MP4)</span> or <span class="ui">Audio (MP3)</span>, and the quality.</li>
+              <li>Click <span class="ui">Download MP4</span> (or <span class="ui">MP3</span>). It's saved to your Videos or Audio folder and shows up in <span class="ui">Media</span>.</li>
+            </ol>
+            <div class="tip"><b>Please respect copyright.</b> Only download videos you have permission to use — your church's own uploads, or content whose owner allows it. Music for worship is usually covered by licences like CCLI's; check yours.</div>
+            <div class="shot"><img src="assets/doc-youtube.webp" width="742" height="345" alt="YouTube Downloader with the link field and the Video and Audio format choice" loading="lazy" /></div>
+          </article>
+
+          <article class="guide reveal" id="guide-bible">
+            <span class="eyebrow">Scripture</span>
+            <h3>Add a Bible version</h3>
+            <p>The <span class="ui">King James Version</span>, <span class="ui">American Standard Version</span> and <span class="ui">World English Bible</span> come built in. You can add any other version you have a file for.</p>
+            <span class="where">Settings › Bible</span>
+            <ol class="how">
+              <li>Get the version as a file. <a href="https://ebible.org/download.php">eBible.org</a> offers hundreds of free and openly licensed translations, in many languages — open a translation and download its <span class="ui">USFX</span> file (a .zip — no need to unzip it).</li>
+              <li>In AltPresenter, open <span class="ui">Settings › Bible</span> and click <span class="ui">Import</span>.</li>
+              <li>Choose the file. AltPresenter reads Zefania, USFX and OSIS XML (also inside a .zip), JSON, and MyBible / MySword modules.</li>
+              <li>The version appears under <span class="ui">Installed versions</span>. Drag to reorder, click the pencil to rename it, and pick it in the <span class="ui">Bible</span> tab.</li>
+            </ol>
+            <div class="tip"><b>About modern translations:</b> versions like the NIV, NKJV, NLT or ESV are owned by their publishers. Only import a file you're licensed to use — many churches already have permission through their Bible software or a publisher licence.</div>
+            <div class="shot"><img src="assets/doc-bible.webp" width="742" height="520" alt="Settings › Bible with the Import button and the three included versions" loading="lazy" /></div>
+          </article>
+
+          <article class="guide reveal" id="guide-songs">
+            <span class="eyebrow">Moving from another program</span>
+            <h3>Bring your songs</h3>
+            <p>Keep the songs your church already sings — no retyping.</p>
+            <span class="where">Songs tab › Import</span>
+            <ol class="how">
+              <li>Open the <span class="ui">Songs</span> tab (bottom left) and click <span class="ui">Import</span>.</li>
+              <li>Pick your files: EasyWorship 6/7's <span class="ui">Songs.db</span>, OpenLP's <span class="ui">songs.sqlite</span> or OpenLyrics files, SongSelect <span class="ui">.txt</span> files, or ChordPro.</li>
+              <li>AltPresenter tells you how many came in and skips the ones already there.</li>
+            </ol>
+            <div class="tip"><b>Prefer to keep songs as files?</b> Click <span class="ui">Link folder</span> in the Songs tab to use a folder of song files where it is — edits are written back to the file.</div>
+            <div class="shot"><img src="assets/app-song-editor.webp" width="1600" height="960" alt="The song editor: lyrics with Verse and Chorus headers, and the slides they become" loading="lazy" /></div>
+          </article>
+
+          <article class="guide reveal" id="guide-remote">
+            <span class="eyebrow">Phone remote</span>
+            <h3>Connect a phone</h3>
+            <p>Let someone run the screen from anywhere in the room.</p>
+            <span class="where">Settings › Remote</span>
+            <ol class="how">
+              <li>Turn on <span class="ui">Allow phones to control AltPresenter</span>.</li>
+              <li>Make sure the phone is on the <span class="ui">same Wi-Fi</span> as the computer.</li>
+              <li>Scan the QR code with the phone's camera. The remote opens in the browser — add it to the Home Screen to open it like an app next Sunday.</li>
+              <li>The first time, Windows asks whether AltPresenter may use the network: allow it on <span class="ui">Private networks</span>.</li>
+            </ol>
+            <div class="tip"><b>Lost a phone, or a volunteer moved on?</b> <span class="ui">Disconnect all phones</span> makes a new QR code, and every phone has to scan again.</div>
+            <div class="shot"><img src="assets/doc-remote.webp" width="742" height="740" alt="Settings › Remote with the switch on and the QR code to scan" loading="lazy" /></div>
+          </article>
+
+          <article class="guide reveal" id="guide-backups">
+            <span class="eyebrow">Peace of mind</span>
+            <h3>Backups</h3>
+            <p>Once a day, AltPresenter saves a copy of your schedules, songs, library, Bibles and settings on its own, and keeps the last seven.</p>
+            <span class="where">Settings › Backups</span>
+            <ol class="how">
+              <li>Before a big change, click <span class="ui">Make a backup</span>.</li>
+              <li>To move to a new computer, click <span class="ui">Open the folder</span> and copy the backups to a USB drive.</li>
+              <li>To go back in time, click <span class="ui">Restore…</span> and pick a backup. What you have now is saved first, just in case.</li>
+            </ol>
+            <div class="shot"><img src="assets/doc-backups.webp" width="742" height="260" alt="Settings › Backups with Make a backup, Open the folder and Restore" loading="lazy" /></div>
+          </article>
+
+          <article class="guide reveal" id="guide-keys">
+            <span class="eyebrow">For the operator</span>
+            <h3>Keyboard shortcuts</h3>
+            <p>Everything has a button, but these keys make Sunday morning smoother.</p>
+            <table class="keys">
+              <tr><td><kbd>Enter</kbd> or <span class="ui">GO LIVE</span></td><td>Send what's in Preview to the screen</td></tr>
+              <tr><td><kbd>←</kbd> <kbd>→</kbd> or <kbd>PageUp</kbd> <kbd>PageDown</kbd></td><td>Previous / next slide, verse or song section on the screen</td></tr>
+              <tr><td><kbd>↑</kbd> <kbd>↓</kbd></td><td>Move through verses and song slides</td></tr>
+              <tr><td><kbd>1</kbd>–<kbd>9</kbd>, <kbd>C</kbd>, <kbd>P</kbd>, <kbd>R</kbd>, <kbd>I</kbd>, <kbd>F</kbd></td><td>While a song is live: jump to Verse 1–9, Chorus, Bridge, Pre-Chorus, Intro or Ending</td></tr>
+              <tr><td><kbd>T</kbd></td><td>Hide or show the words, keeping the background</td></tr>
+              <tr><td><kbd>B</kbd> or <kbd>.</kbd></td><td>Black screen on / off</td></tr>
+              <tr><td><kbd>L</kbd></td><td>Logo on / off</td></tr>
+              <tr><td><kbd>Shift</kbd> + click</td><td>Select several Bible verses at once</td></tr>
+            </table>
+          </article>
+        </div>
       </div>
     </div>
   </section>
