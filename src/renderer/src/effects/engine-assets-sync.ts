@@ -69,6 +69,17 @@ export function rearmLive(assetId: number): void {
   ) {
     projection.setLiveSong(base.song, base.theme, base.sizeCqw, base.slideIndex, base.language);
   }
+  // The shared background (the BG layer under songs, verses and timers) follows its file too: the engine failing on
+  // it left the stage black for the rest of the run. Picked again with the new url, it starts again, like a song's.
+  const { activeBackground, stageBackgroundVideo } = projection;
+  if (
+    activeBackground.kind === "video" &&
+    activeBackground.assetId === assetId &&
+    stageBackgroundVideo !== null &&
+    stageBackgroundVideo.url !== url
+  ) {
+    projection.setActiveBackground(activeBackground);
+  }
   const audio = useAudioStore.getState();
   for (const track of audio.tracks) {
     if (track.source === "asset" && track.assetId === assetId && track.url !== url) audio.setUrl(track.trackId, url);

@@ -36,7 +36,7 @@ const JPEG_QUALITY = 90;
 /** Pixabay asks API clients to cache every search for 24 hours. */
 const SEARCH_CACHE_MS = 24 * 60 * 60 * 1000;
 const SEARCH_CACHE_MAX = 50;
-export const USER_AGENT = "AltPresenter/1.0.11 (https://github.com/funnyoldmonkey/altpresenter)";
+export const USER_AGENT = "AltPresenter/1.0.12 (https://github.com/funnyoldmonkey/altpresenter)";
 
 const searchCache = new Map<string, { at: number; response: ImageSearchResponse }>();
 

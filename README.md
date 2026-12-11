@@ -108,6 +108,20 @@ While a song is **LIVE**, press a key to jump directly to a section (or hold `Sh
 
 ## Changelog
 
+### `v1.0.12`
+
+**New App Icon, Simpler LIVE Header & Background Safety Net**
+
+- **New icon and logo:**
+  - *Before:* A gold sanctuary-arch «A» with a keystone, which turned to a blur at taskbar size.
+  - *Now:* A stack of three slides with an «A» on the front one, gold on navy, drawn to stay sharp from the 16 px taskbar to the 1024 px Dock. It is used everywhere AltPresenter's icon shows: the Windows installer, uninstaller and shortcuts, the app window and taskbar, the macOS disk image and Dock, Linux, the title bar, the startup splash, Settings › About and the welcome guide. The **phone remote** now has its own icon too (browser tab and iPhone/Android Home Screen). Windows may keep showing the old icon on shortcuts for a while after updating; signing out and back in refreshes it.
+- **Simpler LIVE header:**
+  - *Before:* With the projector closed, the LIVE column header showed **Projector off** with an **Open projector** button beside it.
+  - *Now:* Only the red **Projector off** warning stays. **GO LIVE**, **LOGO** and **BLACK** already open the projector, and **Settings › Screens** still has **Open/Close projector** for the rare manual case.
+- **Background safety net (Windows):**
+  - *Before:* If the media engine failed on the shared background video (**BG**), the background went black for the rest of the session, while the words stayed on.
+  - *Now:* The background is handed to the built-in player on the spot, as live videos, song backgrounds and slide clips already were: it starts again and keeps playing, with nothing else on the projector moving.
+
 ### `v1.0.11`
 
 **Phone Remote**
@@ -324,11 +338,11 @@ npm.cmd run build
 
 Releases are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
-1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.11`).
+1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.12`).
 2. Commit and push to `main`, then push a matching tag:
    ```bash
-   git tag v1.0.11
-   git push origin v1.0.11
+   git tag v1.0.12
+   git push origin v1.0.12
    ```
 3. GitHub Actions validates that the tag matches `package.json`, builds Windows (`AltPresenter-win-x64.exe` + `latest.yml` + `.blockmap`) and macOS (`AltPresenter-mac-arm64.dmg` + `latest-mac.yml` + `.blockmap`) in parallel, and publishes the GitHub Release marked **Latest** so installed copies receive the in-app update notification.
 
