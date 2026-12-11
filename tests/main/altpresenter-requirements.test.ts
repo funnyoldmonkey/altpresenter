@@ -89,7 +89,7 @@ describe("AltPresenter requirements", () => {
       };
     };
     expect(pkg.name).toBe("altpresenter");
-    expect(pkg.version).toBe("1.0.9");
+    expect(pkg.version).toBe("1.0.10");
     expect(pkg.author).toBe("Jall Fiel");
     expect(pkg.license).toBe("GPL-3.0-or-later");
     expect(pkg.homepage).toBe("https://github.com/funnyoldmonkey/altpresenter#readme");

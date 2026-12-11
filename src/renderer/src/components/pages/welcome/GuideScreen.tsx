@@ -45,6 +45,8 @@ export function GuideScreen<Id extends string>({
 
   return (
     <Modal onOpenChange={() => undefined} open={open} size="screen">
+      {/* Nothing but the window's title bar: where to move it from, clear of its buttons (owner, 2026-12-11). */}
+      <div aria-hidden="true" className="app-drag h-strip shrink-0 border-b border-border bg-background" />
       <div className="flex min-h-0 flex-1">
         <nav aria-label={title} className="flex w-60 shrink-0 flex-col border-r border-border bg-background">
           <div className="flex flex-col gap-1 px-4 pt-5 pb-4">

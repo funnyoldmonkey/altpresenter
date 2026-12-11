@@ -9,6 +9,7 @@ import { reconcileDisplayRoles, syncProjectorFit } from "../../windows/projector
 import { factoryVerseStyle } from "../../db/seed/seed-starter-look";
 import { profileBackgroundsDir } from "../../paths";
 import { syncNdiOutput } from "../../ndi/ndi-output";
+import { applyTitleBarTheme } from "../../windows/title-bar";
 
 /**
  * The IPC contract is a compile-time guarantee, and this is the one channel
@@ -62,6 +63,7 @@ export const settingsHandlers: Pick<Handlers, "settings:get" | "settings:set" | 
     if ("stage.displayId" in normalized || "projection.displayId" in normalized) syncStageWindow();
     if (Object.keys(normalized).some((key) => key.startsWith("ndi.output."))) syncNdiOutput();
     if ("projection.fit" in normalized) syncProjectorFit();
+    if ("ui.theme" in normalized && normalized["ui.theme"]) applyTitleBarTheme(normalized["ui.theme"]);
   },
   "settings:factoryVerseStyle": () => factoryVerseStyle(getMediaRepo(), profileBackgroundsDir, mainMessages().look),
 };

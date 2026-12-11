@@ -107,7 +107,8 @@ export function EditorScreen<T extends string>({
   return (
     <Modal onOpenChange={(next) => (next ? undefined : onClose())} open={open} size="screen">
       <div className="flex min-h-0 flex-1 flex-col" ref={rootRef}>
-        <header className="flex h-12 shrink-0 items-center gap-3 border-b border-border px-3">
+        {/* The window's title bar while it is open, one height with the main top bar's (owner, 2026-12-11). */}
+        <header className="app-drag titlebar-inset-left titlebar-inset-right flex h-strip shrink-0 items-center gap-3 border-b border-border">
           {save ? (
             <IconButton aria-label={t("common.close")} onClick={onClose} size="sm" title={t("common.close")} variant="ghost">
               <Icon name="close" />
