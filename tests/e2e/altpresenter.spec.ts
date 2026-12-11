@@ -19,7 +19,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.12")).toBeVisible();
+  await expect(dialog.getByText("v1.0.13")).toBeVisible();
   await expect(dialog.getByText("Built for the sole use of Revival Christian Ministry.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -180,7 +180,7 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-    await expect(splash.getByText("v1.0.12")).toBeVisible();
+    await expect(splash.getByText("v1.0.13")).toBeVisible();
     await expect(splash.getByText("Live Projection")).toBeVisible();
     await expect(splash.getByText("Built for the sole use of Revival Christian Ministry.")).toBeVisible();
     await expect(splash.getByText("Built by Jall Fiel.")).toBeVisible();
@@ -1414,5 +1414,51 @@ test.describe("Phone remote: schedule, presentations and media transport", () =>
     await audio.getByRole("button", { name: "Stop this audio" }).click();
     await expect(audio).toHaveCount(0);
     expect(clip && deck).toBeTruthy();
+  });
+});
+
+test.describe("Media › a linked folder opens on the computer", () => {
+  test.use({ appLocale: "en" });
+
+  test("the open-folder button sits before «Unlink», opens exactly that folder, and only linked folders open", async ({
+    app,
+  }) => {
+    const { control } = app;
+    const folder = path.join(app.profile, "Church pictures");
+    fs.mkdirSync(folder, { recursive: true });
+    // The file manager is the operating system's: recorded instead of opened.
+    await app.electron.evaluate(({ shell }) => {
+      const opened: string[] = [];
+      (globalThis as { __opened?: string[] }).__opened = opened;
+      shell.openPath = (target: string) => {
+        opened.push(target);
+        return Promise.resolve("");
+      };
+    });
+    const opened = () => app.electron.evaluate(() => (globalThis as { __opened?: string[] }).__opened ?? []);
+
+    await app.openResources("Medios", "Imágenes");
+    const panel = control.getByRole("tabpanel", { name: "Images" });
+    // Nothing to open while «Recent» shows: the button belongs to a folder.
+    await expect(panel.getByRole("button", { name: "Open folder" })).toHaveCount(0);
+    await app.answerOpenDialog(folder);
+    await panel.getByRole("button", { name: "Link folder" }).click();
+
+    const open = panel.getByRole("button", { name: "Open folder" });
+    const unlink = panel.getByRole("button", { name: "Unlink folder" });
+    await expect(open).toBeVisible();
+    // Right before «Unlink».
+    const [openBox, unlinkBox] = [await open.boundingBox(), await unlink.boundingBox()];
+    expect(openBox!.x).toBeLessThan(unlinkBox!.x);
+    await open.click();
+    await expect.poll(opened).toEqual([folder]);
+
+    // A path that is not a linked folder never reaches the file manager.
+    await expect(app.invoke("library:openFolder", { kind: "image", path: app.profile })).rejects.toThrow();
+    // A linked folder that is gone says so, and opens nothing.
+    fs.renameSync(folder, `${folder} (moved)`);
+    await open.click();
+    await expect(control.getByRole("status").filter({ hasText: "Couldn't open the folder" })).toBeVisible();
+    expect(await opened()).toEqual([folder]);
   });
 });

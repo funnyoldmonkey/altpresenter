@@ -1,6 +1,8 @@
 import { useLibraryStore, type MediaSourceView } from "@renderer/stores/library.store";
 import { useSettingsStore } from "@renderer/stores/settings.store";
 import { api } from "@renderer/lib/api";
+import { t } from "@renderer/lib/i18n/i18n-provider";
+import { toast } from "@renderer/lib/toast";
 import type { AssetKind } from "@shared/constants";
 import type { MediaSortOrder } from "@shared/types/media";
 
@@ -29,6 +31,16 @@ export async function addLinkedFolder(kind: AssetKind): Promise<void> {
 
   selectMediaSourceView(kind, chosen);
   await useLibraryStore.getState().refreshFolder(kind, chosen);
+}
+
+/** Opens a linked folder in the computer's file manager, to copy files in or out of it (owner, 2026-12-11). */
+export async function openLinkedFolder(kind: AssetKind, folderPath: string): Promise<void> {
+  try {
+    await api.library.openFolder(kind, folderPath);
+  } catch (error) {
+    console.error("[library] open folder failed", error);
+    toast.danger(t("resources.openFolderFailed"));
+  }
 }
 
 export async function removeLinkedFolder(kind: AssetKind, folderPath: string): Promise<void> {

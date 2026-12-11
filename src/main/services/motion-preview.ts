@@ -35,7 +35,7 @@ export async function serveMotionPreview(request: Request, token: string | undef
     const upstream = await fetch(sourceUrl, {
       method: request.method === "HEAD" ? "HEAD" : "GET",
       headers: {
-        "User-Agent": "AltPresenter/1.0.12 (https://github.com/funnyoldmonkey/altpresenter)",
+        "User-Agent": "AltPresenter/1.0.13 (https://github.com/funnyoldmonkey/altpresenter)",
         ...(range ? { Range: range } : {}),
       },
       redirect: "follow",

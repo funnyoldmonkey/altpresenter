@@ -129,6 +129,7 @@ export const api = {
     setLinkedAudio: (id: number, path: string | null) =>
       invoke("library:setLinkedAudio", { id, path }),
     listFolder: (kind: AssetKind, path: string) => invoke("library:listFolder", { kind, path }),
+    openFolder: (kind: AssetKind, path: string) => invoke("library:openFolder", { kind, path }),
   },
   programs: {
     list: () => invoke("programs:list", undefined),
