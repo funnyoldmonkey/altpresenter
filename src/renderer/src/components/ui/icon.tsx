@@ -1,4 +1,5 @@
 import {
+  Smartphone,
   AlarmClock,
   CornerDownLeft,
   Zap,
@@ -178,6 +179,8 @@ const icons = {
   camera: Webcam,
   close: X,
   youtube: Youtube,
+  /** The phone remote (Settings ▸ Remote, the top bar's «connected» mark). */
+  smartphone: Smartphone,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

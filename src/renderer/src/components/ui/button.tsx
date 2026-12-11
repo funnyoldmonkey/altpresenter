@@ -2,7 +2,8 @@ import { Children, type ButtonHTMLAttributes, type ReactNode, type Ref } from "r
 import { cn } from "@renderer/lib/utils";
 
 type ButtonVariant = "primary" | "outline" | "ghost" | "danger" | "live" | "link";
-type ButtonSize = "xs" | "sm";
+/** `touch`: 48 px, the phone remote's fingers-first size (owner, 2026-12-11); the main window keeps xs/sm. */
+type ButtonSize = "xs" | "sm" | "touch";
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   loading?: boolean;
@@ -70,11 +71,13 @@ const disabledVariants: Record<ButtonVariant, string> = {
 const linkSizes: Record<ButtonSize, string> = {
   xs: "text-xs",
   sm: "text-sm",
+  touch: "text-base",
 };
 
 const sizes: Record<ButtonSize, string> = {
   xs: "h-7 px-2 text-xs gap-1",
   sm: "h-8 px-3 text-sm gap-1.5",
+  touch: "h-12 px-4 text-base gap-2",
 };
 
 /** Puts each run of text children in its own `truncate` span. A bare text

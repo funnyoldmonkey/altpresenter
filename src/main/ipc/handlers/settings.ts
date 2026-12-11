@@ -10,6 +10,7 @@ import { factoryVerseStyle } from "../../db/seed/seed-starter-look";
 import { profileBackgroundsDir } from "../../paths";
 import { syncNdiOutput } from "../../ndi/ndi-output";
 import { applyTitleBarTheme } from "../../windows/title-bar";
+import { syncRemoteServer } from "../../remote/server";
 
 /**
  * The IPC contract is a compile-time guarantee, and this is the one channel
@@ -64,6 +65,7 @@ export const settingsHandlers: Pick<Handlers, "settings:get" | "settings:set" | 
     if (Object.keys(normalized).some((key) => key.startsWith("ndi.output."))) syncNdiOutput();
     if ("projection.fit" in normalized) syncProjectorFit();
     if ("ui.theme" in normalized && normalized["ui.theme"]) applyTitleBarTheme(normalized["ui.theme"]);
+    if ("remote.enabled" in normalized || "remote.port" in normalized) syncRemoteServer();
   },
   "settings:factoryVerseStyle": () => factoryVerseStyle(getMediaRepo(), profileBackgroundsDir, mainMessages().look),
 };

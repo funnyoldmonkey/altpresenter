@@ -61,6 +61,7 @@ Pre-built installers are published automatically via GitHub Releases from [`funn
 - **Native Slide Engine:** Renders `.ppt`, `.pptx`, `.pps`, `.ppsx`, `.odp`, and `.pdf` natively with slide timings and embedded audio — no external office suite required.
 - **Standalone Media Engine (`libmpv`) & Built-In YouTube Downloader:** Plays AVI, WMV, ProRes, AC3, MP4, MP3, and more smoothly in a separate process without transcoding or modifying source files. Includes a dedicated **Settings › YouTube Downloader** panel powered by managed `yt-dlp` and `ffmpeg` (auto-checking tool updates inside Settings) with thumbnail previews, MP4 video resolutions (up to 8K/4K/1080p/720p), MP3 audio bitrates (320/256/192/128 kbps), fast multi-fragment downloads saved directly to your Videos or Audio folders, live percentage/speed readout, background continuation, and a global completion toast.
 - **Audio as a Full-Width List:** **Media › Audio** shows audio files as compact full-width rows (like the **Songs** tab) so whole file names are readable, with the red on-air rail on the track playing live, a **Missing** badge for moved files, the full path on hover, and the same click-to-preview, double-click-to-play, drag-to-schedule, search, sort, linked folders and keyboard (`Tab` then `↑` / `↓`) as before. Videos, Images and Presentations stay as thumbnail grids.
+- **Phone Remote (Settings › Remote):** Scan a QR code and run the projection from a phone on the church's network — what's live (with an optional projector picture), **Prev / Next / BLACK / LOGO / LIVE / held STOP**, and **Schedule**, **Bible** (typed references and verse ranges), **Songs** (tap the lyrics to jump), **Media** (with video/audio transport) and **Functions** (timers and overlays). Picks wait in a **Ready** card and only a labelled **GO LIVE** sends them, through the PC's own GO LIVE; off by default, paired phones only, settings stay on the PC.
 - **Built-In Image Finder (Pixabay):** **Settings › Image Finder** (directly below **Lyrics Finder**) searches free Pixabay photos with your own free Pixabay API key (saved locally on that computer only), shows up to **10 landscape, safe-search matches** per search, and lets you select one or more and download them straight into your **Images** folder (**Media › Images**) or your **Backgrounds** folder (top-bar **`BG`** popup) — you choose which. Images are saved at projector-friendly sizes (up to 1920 px wide), and images you already downloaded are skipped instead of duplicated.
 - **Built-In Motion BG Finder (Pixabay):** **Settings › Motion BG Finder** (directly below **Image Finder**) uses the same Pixabay key to search free **motion graphics** (no filmed footage), up to **10 landscape clips** per search, and downloads one or more straight into your **Backgrounds** folder at about **1080p** (H.264 MP4) with live progress, ready to loop from the top-bar **`BG`** popup.
 - **Unified Song Style, Automatic Lyrics Finder & Compact Lyric Lists:** Auto-structures verses and choruses, scales typography uniformly across every slide of a song, includes **Settings › Lyrics Finder** directly above **Image Finder** (searches automatically in the background by **Song title** or **Part of lyrics**, lists up to 10 matches with title/artist for click-to-preview auto-sectioned lyrics and 1-click **New Song** pre-fill, plus an **Open Ultimate Guitar** browser fallback and chord-sheet paste cleaner), displays songs as compact EasyWorship-style text rows in **Preview** and **Live** (`V1`, `C`, etc. shown once per contiguous section with color-coded section bars, no slide-number clutter, and 16:9 visual cards retained inside the Song Editor), lets you customize typography, margins, outline, slide fade, translation styling, and CCLI footers in one **Song Style** editor (under the Songs palette icon), adds an eye toggle (`T`) to hide/show lyrics over the active background, displays live keyboard shortcut badges (`V1 [1]`, `C [C]`, `B [P]`, `PC [R]`, `I [I]`, `E [F]`), supports CCLI CSV reporting, and imports from **EasyWorship**, **OpenLP**, **OpenLyrics**, **SongSelect (`.txt`)**, and **ChordPro**.
@@ -106,6 +107,21 @@ While a song is **LIVE**, press a key to jump directly to a section (or hold `Sh
 ---
 
 ## Changelog
+
+### `v1.0.11`
+
+**Phone Remote**
+
+- **Settings › Remote (new, off by default):**
+  - Turn on **Allow phones to control AltPresenter** and scan the **QR code** with a phone's camera (or type the address shown) to open the remote in the phone's browser — nothing to install. Add it to the Home Screen to open it like an app next Sunday.
+  - Runs on the church's own Wi-Fi/network on **port 9999** (changeable if another program uses it). Only phones that scanned this computer's QR code can connect; **Disconnect all phones** makes a new code and every phone has to scan again.
+  - The top bar shows a 📱 mark next to **GO LIVE** while a phone is connected, so whoever is at the MM table knows.
+- **The remote (made for one hand on a phone):**
+  - A slim bar always says what is live (red while it is on the projector); the projector's **Picture** (about once a second) is hidden by default to leave room for the controls and opens with one tap (the phone remembers). Always-visible **Prev** / **Next**, **BLACK**, **LOGO**, **LIVE** and **STOP** (STOP must be **held** for a second, so a mis-tap can't turn the projector off).
+  - **Foolproof two steps:** tapping a song, verse, schedule row, media file, timer or overlay only puts it in a **Ready** card on the phone — the PC's own PREVIEW is not touched — and a big **GO LIVE** button says exactly what it will send (e.g. *GO LIVE with John 3:16-18 · KJV*). It goes through the PC's own GO LIVE, and double taps are ignored.
+  - **Live** tab: controls for whatever is on the projector — a song's full lyrics, slide by slide (tap one to go to it) with **Hide lyrics**, the Bible chapter with **Range** for several verses and **Hide text**, presentation slides as pictures, video play/pause/seek/volume, every live audio track (play/pause, volume, stop), the live timer (start/pause, reset), and overlays that are up (**Take down**).
+  - **Schedule** (use only), **Bible** (books → chapters → verses, or type a reference like `John 3:16-18`; **Range** picks several verses without a Shift key), **Songs** (search), **Media** (Videos, Images, Audio, Presentations — library and linked folders) and **Functions** (timers and overlays). Settings and editing stay on the PC.
+  - If the phone loses the Wi-Fi it says **Not connected**, disables its buttons and reconnects by itself.
 
 ### `v1.0.10`
 
@@ -308,11 +324,11 @@ npm.cmd run build
 
 Releases are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
-1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.10`).
+1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.11`).
 2. Commit and push to `main`, then push a matching tag:
    ```bash
-   git tag v1.0.10
-   git push origin v1.0.10
+   git tag v1.0.11
+   git push origin v1.0.11
    ```
 3. GitHub Actions validates that the tag matches `package.json`, builds Windows (`AltPresenter-win-x64.exe` + `latest.yml` + `.blockmap`) and macOS (`AltPresenter-mac-arm64.dmg` + `latest-mac.yml` + `.blockmap`) in parallel, and publishes the GitHub Release marked **Latest** so installed copies receive the in-app update notification.
 

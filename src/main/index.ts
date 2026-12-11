@@ -59,6 +59,7 @@ import { pruneThumbCache } from "./media/thumbnail-service";
 import { backfillContentHashes } from "./media/content-hash";
 import { initEngineAssets, shutdownEngineAssets } from "./media/engine-assets";
 import { engineAvailable, killAllEngines, startEngines } from "./media/media-engine";
+import { closeRemoteServer, syncRemoteServer } from "./remote/server";
 import { stopDeckClips } from "./media/deck-clips";
 import { stopPreviewEngine, syncLiveEngine } from "./media/engine-sessions";
 import { appendLogLine, crashDialogText, installMainLog } from "./logging";
@@ -327,6 +328,8 @@ if (gotSingleInstanceLock) {
     // A media engine started ahead of time, so the first video it plays does not pay for the
     // process (150–650 ms), on the card the app draws with.
     if (engineAvailable()) startEngines();
+    // The phone remote, when Settings ▸ Remote has it on (off by default).
+    syncRemoteServer();
 
     // Teaches main which cached deck each presentation's BYTES belong to, so
     // "is this converted?" can be answered by content instead of by which
@@ -411,6 +414,7 @@ app.on("before-quit", (event) => {
   shutdownEngineAssets();
   killAllEngines();
   stopNdiOutput();
+  closeRemoteServer();
 });
 
 // `will-quit`, not `before-quit`, for two reasons. It runs after every window

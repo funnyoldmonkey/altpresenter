@@ -27,6 +27,7 @@ import type { YoutubeDownloadRequest, YoutubeToolId } from "@shared/types/youtub
 import type { LyricsOpenSearchRequest } from "@shared/types/lyrics";
 import type { ImageDestination, ImageDownloadRequest } from "@shared/types/images";
 import type { MotionDownloadRequest } from "@shared/types/motion";
+import type { RemoteResponse, RemoteState } from "@shared/types/remote";
 
 /** Thin per-domain facade over `invoke` — pure readability sugar in the
  *  renderer, not a second definition of the contract: every method's types
@@ -259,6 +260,12 @@ export const api = {
     download: (req: ImageDownloadRequest) => invoke("images:download", req),
     openFolder: (destination: ImageDestination) => invoke("images:openFolder", { destination }),
     openKeyPage: () => invoke("images:openKeyPage", undefined),
+  },
+  remote: {
+    status: () => invoke("remote:status", undefined),
+    newKey: () => invoke("remote:newKey", undefined),
+    respond: (id: number, response: RemoteResponse) => invoke("remote:respond", { id, response }),
+    publish: (state: RemoteState) => invoke("remote:publish", state),
   },
   motion: {
     search: (query: string) => invoke("motion:search", { query }),

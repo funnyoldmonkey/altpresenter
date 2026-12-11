@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="UTF-8" />
+    <!-- Served by the app itself over the church's network (`main/remote/server.ts`), to a phone's browser: it talks
+         only to the server that served it, and loads nothing from anywhere else. -->
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; img-src 'self' data: blob:; font-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws://localhost:*;"
+    />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#162231" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="AltPresenter" />
+    <title>AltPresenter Remote</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="./src/remote.tsx"></script>
+  </body>
+</html>

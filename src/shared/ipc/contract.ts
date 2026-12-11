@@ -10,6 +10,7 @@ import type {
 import type { LyricsAutoSearchResponse, LyricsBrowserStatus, LyricsOpenSearchRequest } from "../types/lyrics";
 import type { ImageDestination, ImageDownloadRequest, ImageDownloadResult, ImageSearchResponse } from "../types/images";
 import type { MotionDownloadProgress, MotionDownloadRequest, MotionDownloadResult, MotionSearchResponse } from "../types/motion";
+import type { RemoteRequest, RemoteResponse, RemoteState, RemoteStatus } from "../types/remote";
 import type { DisplayInfo, ProjectorFit } from "../types/display";
 import type {
   DecoderSupport,
@@ -526,6 +527,13 @@ export type IpcContract = {
 
   "motion:search": { req: { query: string }; res: MotionSearchResponse };
   "motion:download": { req: MotionDownloadRequest; res: MotionDownloadResult };
+
+  /** The phone remote (`main/remote/`): its status for Settings, a new key (disconnects every phone), the control
+   *  window's answer to a phone's request, and the live state it publishes for the phones. */
+  "remote:status": { req: void; res: RemoteStatus };
+  "remote:newKey": { req: void; res: RemoteStatus };
+  "remote:respond": { req: { id: number; response: RemoteResponse }; res: void };
+  "remote:publish": { req: RemoteState; res: void };
 };
 
 export type IpcChannel = keyof IpcContract;
@@ -622,6 +630,10 @@ export type IpcEvents = {
   "lyrics-browser-status": LyricsBrowserStatus;
   /** Motion BG Finder download progress, at most 4/s. */
   "motion-download-progress": MotionDownloadProgress;
+  /** Settings ▸ Remote and the top bar's «remote connected» mark. */
+  "remote-status": RemoteStatus;
+  /** A phone's request, for the control window to run (`effects/remote-bridge.ts`) and answer with `remote:respond`. */
+  "remote-request": { id: number; request: RemoteRequest };
 };
 
 export type IpcEventName = keyof IpcEvents;

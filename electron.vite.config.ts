@@ -104,6 +104,9 @@ export default defineConfig({
           // It's a renderer (not a Node worker) because rasterizing needs a
           // real Canvas2D — see src/main/slides/rasterizer.ts.
           rasterizer: resolve("src/renderer/rasterizer.html"),
+          // The phone remote: not a window of this app but a page its own server hands to phones on the church's
+          // network (`main/remote/server.ts`).
+          remote: resolve("src/renderer/remote.html"),
         },
       },
     },

@@ -9,6 +9,7 @@ import { SlidesSection } from "./sections/slides-section";
 import { SystemSection } from "./sections/system-section";
 import { LyricsSection } from "./sections/lyrics-section";
 import { ImagesSection } from "./sections/images-section";
+import { RemoteSection } from "./sections/remote-section";
 import { MotionSection } from "./sections/motion-section";
 import { YoutubeSection } from "./sections/youtube-section";
 import { BackupsSection } from "./sections/backups-section";
@@ -27,6 +28,7 @@ const SECTION_PAGES: Record<SettingsSection, (active: boolean) => ReactNode> = {
   screens: () => <ScreensSection />,
   // The NDI® output, its own tab since 2026-11-25 (owner): the welcome's «Transmisión» step, with every control.
   stream: () => <NdiOutputGroup />,
+  remote: () => <RemoteSection />,
   sound: () => <SoundSection />,
   // `active` is not about painting: the panel does that. The cache figure is read at mount, and a section that stays
   // mounted would keep showing the number from the first visit after a conversion or a purge.
@@ -76,6 +78,7 @@ export function SettingsModal() {
     { icon: "display", label: t("settings.sections.projection"), value: "projection" },
     { icon: "columns", label: t("settings.sections.screens"), value: "screens" },
     { icon: "broadcast", label: t("settings.sections.stream"), value: "stream" },
+    { icon: "smartphone", label: t("settings.sections.remote"), value: "remote" },
     { icon: "volume", label: t("settings.sections.sound"), value: "sound" },
     { icon: "ppt", label: t("settings.sections.slides"), value: "slides" },
     { icon: "bible", label: t("settings.sections.bible"), value: "bible" },

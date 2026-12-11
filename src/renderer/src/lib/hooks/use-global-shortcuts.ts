@@ -173,7 +173,7 @@ function songKey(key: string, code: string): SongJumpTarget | "lyrics" | null {
 /** Runs the shortcut `key` stands for, if any, and says whether it was one.
  *  Shared by the control window's own keys and the ones the projector forwards
  *  (`projector-key`), so a key means the same thing in either window. */
-function runShortcut(key: string, repeat: boolean, shift = false, code = ""): boolean {
+export function runShortcut(key: string, repeat: boolean, shift = false, code = ""): boolean {
   const step = LIVE_STEP[key];
   if (step !== undefined) {
     const { base } = useProjectionStore.getState();

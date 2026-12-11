@@ -5,6 +5,7 @@ export type SettingsSection =
   | "projection"
   | "screens"
   | "stream"
+  | "remote"
   | "sound"
   | "slides"
   | "bible"
