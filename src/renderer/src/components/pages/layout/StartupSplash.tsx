@@ -24,7 +24,7 @@ const CAPABILITY_BADGES: { icon: IconName; label: string }[] = [
 /**
  * Full-window startup loading overlay displayed for ~6 seconds on launch,
  * showcasing the AltPresenter mark, wordmark, version pill, stepped status,
- * core highlights, and Revival Christian Ministry / Jall Fiel attribution.
+ * core highlights, and the free-and-open-source line with the Jall Fiel attribution.
  */
 export function StartupSplash({ onDone }: { onDone: () => void }) {
   const t = useT();

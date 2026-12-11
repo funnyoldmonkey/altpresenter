@@ -1193,7 +1193,7 @@ const pt: Messages = {
     theme: "Tema",
     version: "Versão",
     aboutTagline: "Projeção para igrejas",
-    aboutMinistry: "Built for the sole use of Revival Christian Ministry.",
+    aboutMinistry: "Free and open-source, for every church.",
     aboutBuiltBy: "Built by Jall Fiel.",
     aboutCapabilitiesTitle: "O que o AltPresenter faz",
     aboutCapProjectionTitle: "Controle de projeção ao vivo",

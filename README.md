@@ -4,14 +4,14 @@
 
 # AltPresenter
 
-**Open-source church presentation software crafted for Revival Christian Ministry · Built by Jall Fiel**
+**Free, open-source church presentation software for every church · Built by Jall Fiel**
 
 [![Release](https://img.shields.io/github/v/release/funnyoldmonkey/altpresenter?style=flat-square&color=f59e0b)](https://github.com/funnyoldmonkey/altpresenter/releases/latest)
 [![Release Pipeline](https://img.shields.io/github/actions/workflow/status/funnyoldmonkey/altpresenter/release.yml?style=flat-square&label=release)](https://github.com/funnyoldmonkey/altpresenter/actions/workflows/release.yml)
 [![License: GPL-3.0-or-later](https://img.shields.io/badge/License-GPL--3.0--or--later-blue.svg?style=flat-square)](LICENSE)
 [![Platforms](https://img.shields.io/badge/Platforms-Windows%20%7C%20macOS%20%7C%20Linux-1e293b?style=flat-square)](#download)
 
-[Download](#download) · [Key Features](#key-features) · [Keyboard Shortcuts & Tips](#keyboard-shortcuts--tips) · [Changelog](#changelog) · [Updates & Data Safety](#updates--data-safety) · [Architecture](#architecture) · [Build From Source](#build-from-source) · [Release Workflow](#release-workflow) · [License](#license--third-party-notices)
+[Website](https://funnyoldmonkey.github.io/altpresenter/) · [Download](#download) · [Key Features](#key-features) · [Keyboard Shortcuts & Tips](#keyboard-shortcuts--tips) · [Changelog](#changelog) · [Updates & Data Safety](#updates--data-safety) · [Architecture](#architecture) · [Build From Source](#build-from-source) · [Release Workflow](#release-workflow) · [License](#license--third-party-notices)
 
 </div>
 
@@ -19,7 +19,7 @@
 
 ## Overview
 
-**AltPresenter** is a desktop church presentation suite built for dependable live services at **Revival Christian Ministry** and maintained by **Jall Fiel**. Designed around a deliberate two-stage operator workflow — **Preview** first, then **LIVE** — it combines slide rendering, hardware-friendly media playback, Scripture search, stage confidence monitoring, and NDI® broadcast output inside a single self-contained application.
+**AltPresenter** is a desktop church presentation suite built for dependable live services in churches of every size — free and open-source — and maintained by **Jall Fiel**. Designed around a deliberate two-stage operator workflow — **Preview** first, then **LIVE** — it combines slide rendering, hardware-friendly media playback, Scripture search, stage confidence monitoring, and NDI® broadcast output inside a single self-contained application.
 
 ---
 
@@ -107,6 +107,15 @@ While a song is **LIVE**, press a key to jump directly to a section (or hold `Sh
 ---
 
 ## Changelog
+
+### `v1.0.14`
+
+**For Every Church**
+
+- **Free for every church:**
+  - *Before:* **Settings › About**, the startup splash, the README and each release's notes said AltPresenter was built for the sole use of one church.
+  - *Now:* AltPresenter is presented as free, open-source presentation software for **every church**: the About page and splash say **Free and open-source, for every church.**, and new releases are titled that way too. Nothing else about how the app works changed.
+- **A home page:** [funnyoldmonkey.github.io/altpresenter](https://funnyoldmonkey.github.io/altpresenter/) shows what AltPresenter does, with screenshots, and downloads the latest version in one click (Windows, or Mac on a Mac).
 
 ### `v1.0.13`
 
@@ -264,13 +273,13 @@ While a song is **LIVE**, press a key to jump directly to a section (or hold `Sh
 **GitHub Release Auto-Updater & Documentation**
 
 - **In-App Update Checker Targeted to AltPresenter:** Added automatic startup update checking and manual **Check for updates** in **Settings › About**, pointing exclusively to `https://github.com/funnyoldmonkey/altpresenter/releases/latest` (SHA-512 verified before download/install, never downloading automatically mid-service).
-- **Enriched About Page & Documentation:** Expanded **Settings › About** with Revival Christian Ministry & AltPresenter capability details and updated repository documentation.
+- **Enriched About Page & Documentation:** Expanded **Settings › About** with AltPresenter attribution and capability details and updated repository documentation.
 
 ### `v1.0.0`
 
-**Initial AltPresenter Release for Revival Christian Ministry**
+**Initial AltPresenter Release**
 
-- **Full Rebranding & Attribution:** Rebuilt for **Revival Christian Ministry** by **Jall Fiel**, replacing upstream branding, icons, installer Publisher metadata, and **Settings › About** credits.
+- **Full Rebranding & Attribution:** Rebuilt by **Jall Fiel**, replacing upstream branding, icons, installer Publisher metadata, and **Settings › About** credits.
 - **Clean Startup & Explicit Live Projection (`STOP` Control):**
   - *Before (upstream):* Projected `LOGO` or `BLACK` onto the second screen immediately on launch and had no button to stop projecting without closing the app.
   - *Now:* Launches with a 6-second branded startup splash screen without taking over the second display until the operator explicitly clicks **LIVE**, **LOGO**, or **BLACK**, and adds a top-bar **STOP** button to close the projector window cleanly at any time.
@@ -346,11 +355,11 @@ npm.cmd run build
 
 Releases are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
-1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.13`).
+1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.14`).
 2. Commit and push to `main`, then push a matching tag:
    ```bash
-   git tag v1.0.13
-   git push origin v1.0.13
+   git tag v1.0.14
+   git push origin v1.0.14
    ```
 3. GitHub Actions validates that the tag matches `package.json`, builds Windows (`AltPresenter-win-x64.exe` + `latest.yml` + `.blockmap`) and macOS (`AltPresenter-mac-arm64.dmg` + `latest-mac.yml` + `.blockmap`) in parallel, and publishes the GitHub Release marked **Latest** so installed copies receive the in-app update notification.
 
