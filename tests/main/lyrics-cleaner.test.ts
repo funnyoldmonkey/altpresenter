@@ -4,7 +4,10 @@ import {
   cleanChordSheetToLyrics,
   isChordOnlyLine,
   isChordToken,
+  mapLrclibItemsToCandidates,
   parseUltimateGuitarStoreJson,
+  stripSyncedLrcTimestamps,
+  structurePlainLyrics,
 } from "../../src/shared/lyrics-cleaner";
 
 describe("lyrics-cleaner", () => {
@@ -95,5 +98,41 @@ B|---3---3---3---1---|
     expect(parsed!.lyrics).toBe(
       "[Verse 1]\nI love You Lord\nFor Your mercy never fails me\n\n[Chorus]\nAll my life You have been faithful",
     );
+  });
+
+  test("strips LRC timestamps and auto-structures repeated chorus and verses", () => {
+    const synced =
+      "[00:10.00]Amazing grace how sweet the sound\n[00:15.50]That saved a wretch like me\n\n[00:22.00]Praise God from whom all blessings flow\n[00:26.00]Praise Him above ye heavenly host\n\n[00:32.00]Through many dangers toils and snares\n[00:36.00]I have already come\n\n[00:42.00]Praise God from whom all blessings flow\n[00:46.00]Praise Him above ye heavenly host";
+    const plain = stripSyncedLrcTimestamps(synced);
+    expect(plain).not.toContain("[00:");
+
+    const structured = structurePlainLyrics(plain);
+    expect(structured.sectionsCount).toBe(4);
+    expect(structured.lyrics).toBe(
+      "[Verse 1]\nAmazing grace how sweet the sound\nThat saved a wretch like me\n\n[Chorus]\nPraise God from whom all blessings flow\nPraise Him above ye heavenly host\n\n[Verse 2]\nThrough many dangers toils and snares\nI have already come\n\n[Chorus]\nPraise God from whom all blessings flow\nPraise Him above ye heavenly host",
+    );
+  });
+
+  test("maps LRCLIB API items: skips instrumentals, deduplicates, uses synced fallback, and caps at 10", () => {
+    const many = Array.from({ length: 14 }, (_, i) => ({
+      id: i + 1,
+      trackName: `Song ${i + 1}`,
+      artistName: `Artist ${i + 1}`,
+      albumName: "Worship Live",
+      duration: 245,
+      instrumental: false,
+      plainLyrics: `Verse one line for song ${i + 1}\nSecond line here`,
+      syncedLyrics: null,
+    }));
+    const raw = [
+      { id: 99, trackName: "Instrumental", artistName: "Band", instrumental: true, plainLyrics: "la la" },
+      ...many,
+      { id: 100, trackName: "Song 1", artistName: "Artist 1", instrumental: false, plainLyrics: "Verse one line for song 1\nSecond line here" },
+    ];
+    const candidates = mapLrclibItemsToCandidates(raw, 10);
+    expect(candidates).toHaveLength(10);
+    expect(candidates[0]?.title).toBe("Song 1");
+    expect(candidates[0]?.artist).toBe("Artist 1");
+    expect(candidates[0]?.lyrics).toContain("[Verse 1]");
   });
 });

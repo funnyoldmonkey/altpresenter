@@ -14,6 +14,24 @@ export type LyricsExtractedSong = {
   sourceUrl: string | null;
 };
 
+export type LyricsSearchCandidate = {
+  id: string;
+  title: string;
+  artist: string;
+  album: string | null;
+  durationSeconds: number | null;
+  lyrics: string;
+  firstVersePreview: string;
+  sectionsCount: number;
+  source: "lrclib";
+};
+
+export type LyricsAutoSearchResponse = {
+  query: string;
+  mode: LyricsSearchMode;
+  results: LyricsSearchCandidate[];
+};
+
 export type LyricsBrowserStatus = {
   open: boolean;
   loading: boolean;

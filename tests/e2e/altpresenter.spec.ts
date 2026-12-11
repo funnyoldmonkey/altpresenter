@@ -17,7 +17,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.7")).toBeVisible();
+  await expect(dialog.getByText("v1.0.8")).toBeVisible();
   await expect(dialog.getByText("Built for the sole use of Revival Christian Ministry.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -172,7 +172,7 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-    await expect(splash.getByText("v1.0.7")).toBeVisible();
+    await expect(splash.getByText("v1.0.8")).toBeVisible();
     await expect(splash.getByText("Live Projection")).toBeVisible();
     await expect(splash.getByText("Built for the sole use of Revival Christian Ministry.")).toBeVisible();
     await expect(splash.getByText("Built by Jall Fiel.")).toBeVisible();
@@ -540,5 +540,94 @@ test.describe("Backgrounds migration modal & independent persistent BG layer", (
     await popover.getByTestId("bg-tile-none").click();
     await expect(projector.locator("[data-stage-background-image]")).toHaveCount(0);
     expect(customBgDir.length).toBeGreaterThan(0);
+  });
+});
+
+test.describe("Lyrics Finder automatic search", () => {
+  test.use({ appLocale: "en" });
+
+  const server = http.createServer((req, res) => {
+    const parsed = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (parsed.pathname === "/api/search") {
+      const q = (parsed.searchParams.get("track_name") ?? parsed.searchParams.get("q") ?? "").toLowerCase();
+      res.writeHead(200, { "content-type": "application/json" });
+      if (q.includes("nonexistent")) {
+        res.end("[]");
+        return;
+      }
+      res.end(
+        JSON.stringify([
+          {
+            id: 101,
+            trackName: "Way Maker (Acoustic)",
+            artistName: "Leeland",
+            albumName: "Better Word",
+            duration: 320,
+            instrumental: false,
+            plainLyrics: "You are here moving in our midst\nI worship You",
+            syncedLyrics: null,
+          },
+          {
+            id: 102,
+            trackName: "Way Maker",
+            artistName: "Sinach",
+            albumName: "Way Maker (Live)",
+            duration: 332,
+            instrumental: false,
+            plainLyrics:
+              "You are here moving in our midst\nI worship You\n\nWay maker miracle worker\nPromise keeper light in the darkness\n\nEven when I don't see it You're working\nEven when I don't feel it You're working\n\nWay maker miracle worker\nPromise keeper light in the darkness",
+            syncedLyrics: null,
+          },
+        ]),
+      );
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  test.beforeAll(async () => {
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    process.env["WORSHIP_LYRICS_API_URL"] = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+  });
+
+  test.afterAll(async () => {
+    delete process.env["WORSHIP_LYRICS_API_URL"];
+    await new Promise((resolve) => server.close(resolve));
+  });
+
+  test("shows No matching songs found cleanly and lets operator pick a result, preview sections, and import to New Song Editor", async ({
+    app,
+  }) => {
+    const { control } = app;
+    await control.getByRole("button", { name: "Settings" }).click();
+    const settings = control.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("tab", { name: "Lyrics Finder" }).click();
+
+    await settings.getByTestId("lyrics-title-input").fill("nonexistent song xyz");
+    await settings.getByTestId("lyrics-auto-search-btn").click();
+    await expect(settings.getByTestId("lyrics-no-results")).toContainText("No matching songs found");
+
+    await settings.getByTestId("lyrics-reset-btn").click();
+    await settings.getByTestId("lyrics-snippet-input").fill("moving in our midst");
+    await settings.getByTestId("lyrics-auto-search-btn").click();
+
+    const items = settings.getByTestId("lyrics-result-item");
+    await expect(items).toHaveCount(2);
+    await expect(items.nth(1)).toContainText("Sinach");
+    await items.nth(1).click();
+
+    const preview = settings.getByTestId("lyrics-selected-preview");
+    await expect(preview).toContainText("Sinach");
+    await expect(preview).toContainText("[Verse 1]");
+    await expect(preview).toContainText("[Chorus]");
+    await expect(preview).toContainText("Promise keeper light in the darkness");
+
+    await settings.getByTestId("lyrics-import-selected-btn").click();
+    const editorDialog = control.getByRole("dialog", { name: "Songs" });
+    await expect(editorDialog).toBeVisible();
+    await expect(editorDialog.getByPlaceholder("Song title")).toHaveValue("Way Maker");
+    await expect(editorDialog.getByRole("textbox", { name: "Lyrics" })).toContainText("[Chorus]");
+    await expect(editorDialog.getByRole("textbox", { name: "Authors" })).toHaveValue("Sinach");
   });
 });

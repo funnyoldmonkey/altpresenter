@@ -2,12 +2,55 @@ import { BrowserWindow } from "electron";
 import {
   DEFAULT_LYRICS_BROWSER_STATUS,
   LYRICS_BROWSER_PARTITION,
+  type LyricsAutoSearchResponse,
   type LyricsBrowserStatus,
   type LyricsExtractedSong,
   type LyricsOpenSearchRequest,
 } from "@shared/types/lyrics";
-import { buildUltimateGuitarSearchUrl, cleanChordSheetToLyrics, parseUltimateGuitarStoreJson } from "@shared/lyrics-cleaner";
+import {
+  buildUltimateGuitarSearchUrl,
+  cleanChordSheetToLyrics,
+  mapLrclibItemsToCandidates,
+  parseUltimateGuitarStoreJson,
+} from "@shared/lyrics-cleaner";
 import { broadcast } from "./broadcast";
+
+const LRCLIB_TIMEOUT_MS = 12_000;
+
+async function fetchLrclibSearch(params: URLSearchParams) {
+  const baseUrl = (process.env["WORSHIP_LYRICS_API_URL"] ?? "https://lrclib.net").replace(/\/+$/, "");
+  const res = await fetch(`${baseUrl}/api/search?${params.toString()}`, {
+    headers: {
+      "User-Agent": "AltPresenter/1.0.8 (https://github.com/funnyoldmonkey/altpresenter)",
+      Accept: "application/json",
+    },
+    signal: AbortSignal.timeout(LRCLIB_TIMEOUT_MS),
+  });
+  if (!res.ok) {
+    throw new Error(`Lyrics lookup failed (HTTP ${res.status}).`);
+  }
+  const json: unknown = await res.json();
+  return mapLrclibItemsToCandidates(json, 10);
+}
+
+/** Searches LRCLIB automatically in the background and returns up to 10 structured candidates. */
+export async function searchLyricsOnline(req: LyricsOpenSearchRequest): Promise<LyricsAutoSearchResponse> {
+  const query = req.query.trim();
+  if (!query) {
+    throw new Error("Enter a song title or part of the lyrics to search.");
+  }
+
+  if (req.mode === "title") {
+    let results = await fetchLrclibSearch(new URLSearchParams({ track_name: query }));
+    if (results.length === 0) {
+      results = await fetchLrclibSearch(new URLSearchParams({ q: query }));
+    }
+    return { query, mode: req.mode, results };
+  }
+
+  const results = await fetchLrclibSearch(new URLSearchParams({ q: query }));
+  return { query, mode: req.mode, results };
+}
 
 const AUTO_SCAN_HOST_RE = /(?:^|\.)(?:tabs\.ultimate-guitar\.com|azlyrics\.com|genius\.com|worshiptogether\.com|chords\.tabs\.ultimate-guitar\.com)$/i;
 

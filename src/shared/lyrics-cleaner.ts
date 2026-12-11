@@ -1,4 +1,4 @@
-import type { LyricsExtractedSong, LyricsSearchMode } from "./types/lyrics";
+import type { LyricsExtractedSong, LyricsSearchCandidate, LyricsSearchMode } from "./types/lyrics";
 
 /** Builds the search URL for title search on Ultimate Guitar or lyric-snippet web search. */
 export function buildUltimateGuitarSearchUrl(mode: LyricsSearchMode, query: string): string {
@@ -243,4 +243,169 @@ export function parseUltimateGuitarStoreJson(rawJson: string, sourceUrl: string 
   } catch {
     return null;
   }
+}
+
+const LRC_TIMESTAMP_RE = /\[(?:\d{1,3}:)?\d{1,2}:\d{2}(?:[.:]\d{1,3})?\]\s*/g;
+
+/** Removes `[mm:ss.xx]` LRC timestamps while preserving stanza blank lines. */
+export function stripSyncedLrcTimestamps(synced: string): string {
+  return synced
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => line.replace(LRC_TIMESTAMP_RE, "").trim())
+    .join("\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function normalizeStanzaKey(lines: string[]): string {
+  return lines
+    .join(" ")
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const HAS_SECTION_HEADER_RE =
+  /^\s*\[(?:verse|pre[-\s]?chorus|prechorus|chorus|bridge|ending|outro|intro|estrofa|coro|puente|precoro|final|refr[aã]o)(?:\s+\d+)?\]\s*$/im;
+
+/**
+ * Turns plain lyrics into structured AltPresenter sections by detecting repeated stanzas
+ * as `[Chorus]` (or `[Pre-Chorus]` / `[Bridge]`) and numbering verses sequentially.
+ */
+export function structurePlainLyrics(raw: string): {
+  lyrics: string;
+  firstVersePreview: string;
+  sectionsCount: number;
+} {
+  const normalized = raw.replace(/\r\n?/g, "\n").trim();
+  if (!normalized) return { lyrics: "", firstVersePreview: "", sectionsCount: 0 };
+
+  if (HAS_SECTION_HEADER_RE.test(normalized)) {
+    return cleanChordSheetToLyrics(normalized);
+  }
+
+  let stanzas = normalized
+    .split(/\n{2,}/)
+    .map((block) =>
+      block
+        .split("\n")
+        .map((l) => l.trim())
+        .filter(Boolean),
+    )
+    .filter((lines) => lines.length > 0);
+
+  if (stanzas.length === 1 && stanzas[0]!.length > 8) {
+    const allLines = stanzas[0]!;
+    stanzas = [];
+    for (let i = 0; i < allLines.length; i += 4) {
+      stanzas.push(allLines.slice(i, i + 4));
+    }
+  }
+
+  if (stanzas.length === 0) return { lyrics: "", firstVersePreview: "", sectionsCount: 0 };
+
+  const counts = new Map<string, number>();
+  for (const stanza of stanzas) {
+    const key = normalizeStanzaKey(stanza);
+    if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+  }
+
+  let chorusKey: string | null = null;
+  let maxChorusCount = 1;
+  for (const [key, count] of counts.entries()) {
+    if (count > maxChorusCount) {
+      maxChorusCount = count;
+      chorusKey = key;
+    }
+  }
+
+  const labels: string[] = [];
+  let verseNum = 0;
+  let bridgeNum = 0;
+  let seenChorus = false;
+
+  for (let i = 0; i < stanzas.length; i++) {
+    const key = normalizeStanzaKey(stanzas[i]!);
+    const freq = counts.get(key) ?? 1;
+    const nextKey = i + 1 < stanzas.length ? normalizeStanzaKey(stanzas[i + 1]!) : null;
+
+    if (chorusKey && key === chorusKey) {
+      seenChorus = true;
+      labels.push("[Chorus]");
+    } else if (freq >= 2) {
+      if (chorusKey && nextKey === chorusKey) {
+        labels.push("[Pre-Chorus]");
+      } else {
+        bridgeNum += 1;
+        labels.push(bridgeNum > 1 ? `[Bridge ${bridgeNum}]` : "[Bridge]");
+      }
+    } else if (seenChorus && chorusKey && nextKey === chorusKey && verseNum >= 2) {
+      bridgeNum += 1;
+      labels.push(bridgeNum > 1 ? `[Bridge ${bridgeNum}]` : "[Bridge]");
+    } else {
+      verseNum += 1;
+      labels.push(`[Verse ${verseNum}]`);
+    }
+  }
+
+  const sections = stanzas.map((lines, idx) => `${labels[idx]}\n${lines.join("\n")}`);
+  const firstVersePreview = stanzas[0]!.slice(0, 4).join("\n");
+
+  return {
+    lyrics: sections.join("\n\n").trim(),
+    firstVersePreview,
+    sectionsCount: sections.length,
+  };
+}
+
+/** Maps raw LRCLIB `/api/search` items into deduplicated, structured AltPresenter candidates (capped at `limit`). */
+export function mapLrclibItemsToCandidates(items: unknown, limit = 10): LyricsSearchCandidate[] {
+  if (!Array.isArray(items)) return [];
+  const results: LyricsSearchCandidate[] = [];
+  const seen = new Set<string>();
+
+  for (const entry of items) {
+    if (!entry || typeof entry !== "object") continue;
+    const rec = entry as Record<string, unknown>;
+    if (rec.instrumental === true) continue;
+
+    const rawPlain = typeof rec.plainLyrics === "string" ? rec.plainLyrics.trim() : "";
+    const rawSynced = typeof rec.syncedLyrics === "string" ? stripSyncedLrcTimestamps(rec.syncedLyrics) : "";
+    const rawLyrics = rawPlain || rawSynced;
+    if (!rawLyrics) continue;
+
+    const structured = structurePlainLyrics(rawLyrics);
+    if (!structured.lyrics) continue;
+
+    const title = typeof rec.trackName === "string" && rec.trackName.trim() ? rec.trackName.trim() : "Untitled Song";
+    const artist = typeof rec.artistName === "string" && rec.artistName.trim() ? rec.artistName.trim() : "Unknown Artist";
+    const album = typeof rec.albumName === "string" && rec.albumName.trim() ? rec.albumName.trim() : null;
+    const durationSeconds =
+      typeof rec.duration === "number" && Number.isFinite(rec.duration) && rec.duration > 0
+        ? Math.round(rec.duration)
+        : null;
+
+    const firstLine = (structured.firstVersePreview.split("\n")[0] ?? "").toLowerCase().trim();
+    const dedupeKey = `${title.toLowerCase()}|${artist.toLowerCase()}|${firstLine}`;
+    if (seen.has(dedupeKey)) continue;
+    seen.add(dedupeKey);
+
+    results.push({
+      id: typeof rec.id === "number" || typeof rec.id === "string" ? String(rec.id) : `lrc-${results.length + 1}`,
+      title,
+      artist,
+      album,
+      durationSeconds,
+      lyrics: structured.lyrics,
+      firstVersePreview: structured.firstVersePreview,
+      sectionsCount: structured.sectionsCount,
+      source: "lrclib",
+    });
+
+    if (results.length >= limit) break;
+  }
+
+  return results;
 }

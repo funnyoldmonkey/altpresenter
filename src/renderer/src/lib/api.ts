@@ -246,6 +246,7 @@ export const api = {
     openFolder: (kind: "video" | "audio") => invoke("youtube:openFolder", { kind }),
   },
   lyrics: {
+    search: (req: LyricsOpenSearchRequest) => invoke("lyrics:search", req),
     openSearch: (req: LyricsOpenSearchRequest) => invoke("lyrics:openSearch", req),
     scanPage: () => invoke("lyrics:scanPage", undefined),
     closeBrowser: () => invoke("lyrics:closeBrowser", undefined),
