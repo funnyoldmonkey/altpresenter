@@ -1,5 +1,6 @@
 import path from "node:path";
 import fs from "node:fs";
+import { shell } from "electron";
 import { ASSET_EXTENSIONS, type AssetKind } from "@shared/constants";
 import { IpcError } from "@shared/ipc/result";
 import type { Handlers } from "../register";
@@ -27,6 +28,7 @@ export const libraryHandlers: Pick<
   | "library:relocateFolder"
   | "library:setLinkedAudio"
   | "library:listFolder"
+  | "library:openFolder"
 > = {
   // A pure read: the "is this file still there?" sweep no longer runs inline
   // on every list — see `services/library-sweeper.ts`. `missingSince` can lag
@@ -126,6 +128,21 @@ export const libraryHandlers: Pick<
       }
     }
     return getMediaRepo().setLinkedAudio(id, audioPath);
+  },
+
+  "library:openFolder": async ({ kind, path: folderPath }) => {
+    // Only a folder the operator linked in this tab: `shell.openPath` would just as well run a program it was given.
+    const linked = getSettingsRepo().get("library.linkedFolders")[kind] ?? [];
+    if (!linked.includes(folderPath)) {
+      throw new IpcError({ code: "INVALID_ARGUMENT", message: "Not a linked folder." });
+    }
+    const isFolder = await fs.promises
+      .stat(folderPath)
+      .then((stat) => stat.isDirectory())
+      .catch(() => false);
+    if (!isFolder) throw new IpcError({ code: "FOLDER_MISSING", message: mt("library.folderMissing") });
+    const error = await shell.openPath(folderPath);
+    if (error) throw new IpcError({ code: "UNKNOWN", message: error });
   },
 
   "library:listFolder": async ({ kind, path: folderPath }) => {

@@ -298,6 +298,11 @@ export type IpcContract = {
    *  changed), which the panel must not show as an empty folder. */
   "library:listFolder": { req: { kind: AssetKind; path: string }; res: MediaAsset[] };
 
+  /** Opens one of this tab's linked folders in the computer's file manager (Explorer, Finder). Only a folder linked
+   *  in `library.linkedFolders[kind]`: the renderer never gets to open an arbitrary path. Throws `FOLDER_MISSING`
+   *  when it is gone (moved, unplugged), `INVALID_ARGUMENT` when it isn't linked. */
+  "library:openFolder": { req: { kind: AssetKind; path: string }; res: void };
+
   /** The library videos and audios the media engine plays, to seed `engine-assets.store`;
    *  `engine-asset-changed` keeps it current from then on. Any other one plays in Chromium. */
   "engine:assets": { req: void; res: number[] };

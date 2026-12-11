@@ -25,6 +25,7 @@ import { removeAsset } from "@renderer/lib/actions/remove-asset";
 import { relocateFolder } from "@renderer/lib/actions/relocate-asset";
 import {
   addLinkedFolder,
+  openLinkedFolder,
   removeLinkedFolder,
   selectMediaSourceView,
   setMediaSortOrder,
@@ -331,20 +332,33 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
         activeView={activeView}
         addFolder={{ hint: t("resources.addFolderHint"), label: t("resources.addFolder"), onClick: () => void addLinkedFolder(kind) }}
         folderActions={
-          <Tooltip content={t("resources.removeFolderHint")}>
-            {/* Its own icon: a bare ✕ after a dropdown read as «clear the
-                choice». Asked first: the view the operator had open
-                disappearing looks exactly like data loss even though no file
-                is touched. */}
-            <IconButton
-              aria-label={t("resources.removeFolder")}
-              onClick={() => setConfirmRemoveFolder(activeView)}
-              size="sm"
-              variant="ghost"
-            >
-              <Icon name="folderMinus" />
-            </IconButton>
-          </Tooltip>
+          <>
+            {/* Opens the folder itself, to copy files in or out of it (owner, 2026-12-11). */}
+            <Tooltip content={t("resources.openFolderHint")}>
+              <IconButton
+                aria-label={t("resources.openFolder")}
+                onClick={() => void openLinkedFolder(kind, activeView)}
+                size="sm"
+                variant="ghost"
+              >
+                <Icon name="folderOpen" />
+              </IconButton>
+            </Tooltip>
+            <Tooltip content={t("resources.removeFolderHint")}>
+              {/* Its own icon: a bare ✕ after a dropdown read as «clear the
+                  choice». Asked first: the view the operator had open
+                  disappearing looks exactly like data loss even though no file
+                  is touched. */}
+              <IconButton
+                aria-label={t("resources.removeFolder")}
+                onClick={() => setConfirmRemoveFolder(activeView)}
+                size="sm"
+                variant="ghost"
+              >
+                <Icon name="folderMinus" />
+              </IconButton>
+            </Tooltip>
+          </>
         }
         onQueryChange={setQuery}
         onSelectView={(view) => selectMediaSourceView(kind, view)}
