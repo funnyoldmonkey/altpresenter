@@ -19,7 +19,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.9")).toBeVisible();
+  await expect(dialog.getByText("v1.0.10")).toBeVisible();
   await expect(dialog.getByText("Built for the sole use of Revival Christian Ministry.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -175,7 +175,7 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-    await expect(splash.getByText("v1.0.9")).toBeVisible();
+    await expect(splash.getByText("v1.0.10")).toBeVisible();
     await expect(splash.getByText("Live Projection")).toBeVisible();
     await expect(splash.getByText("Built for the sole use of Revival Christian Ministry.")).toBeVisible();
     await expect(splash.getByText("Built by Jall Fiel.")).toBeVisible();
@@ -1104,5 +1104,76 @@ test.describe("Timers on the shared BG layer", () => {
     await control.keyboard.press("Escape");
     await expect(projector.locator("[data-song-video]")).toHaveCount(0);
     await expect(projector.locator("[data-stage-background-image]")).toHaveCount(0);
+  });
+});
+
+test.describe("The top bar is the window's title bar", () => {
+  test.use({ appLocale: "en" });
+
+  test("no system title bar: the window buttons sit in the top bar, its empty parts move the window, and its buttons stay pressable", async ({
+    app,
+  }) => {
+    const { control } = app;
+    // The system's buttons are drawn over the page (Window Controls Overlay), 40 px tall.
+    const overlay = await control.evaluate(() => {
+      const wco = (navigator as unknown as { windowControlsOverlay?: { visible: boolean; getTitlebarAreaRect(): DOMRect } })
+        .windowControlsOverlay;
+      if (!wco) return null;
+      const rect = wco.getTitlebarAreaRect();
+      return { visible: wco.visible, x: rect.x, width: rect.width, height: rect.height, window: window.innerWidth };
+    });
+    expect(overlay?.visible).toBe(true);
+    expect(overlay?.height).toBe(40);
+    const buttonsWidth = overlay!.window - overlay!.x - overlay!.width;
+    if (process.platform !== "darwin") expect(buttonsWidth).toBeGreaterThan(60);
+
+    const regions = await control.evaluate(() => {
+      const region = (el: Element | null) => (el ? getComputedStyle(el).getPropertyValue("-webkit-app-region") : null);
+      const bar = document.querySelector(".app-drag");
+      const right = bar?.lastElementChild as HTMLElement | null;
+      const stop = [...document.querySelectorAll("button")].find((b) => b.textContent?.includes("STOP")) ?? null;
+      const stopRect = stop?.getBoundingClientRect();
+      return {
+        bar: region(bar),
+        goLive: region([...document.querySelectorAll("button")].find((b) => b.textContent?.includes("GO LIVE")) ?? null),
+        stop: region(stop),
+        rightPadding: right ? parseFloat(getComputedStyle(right).paddingRight) : 0,
+        stopRight: stopRect ? stopRect.right : 0,
+      };
+    });
+    expect(regions.bar).toBe("drag");
+    expect(regions.goLive).toBe("no-drag");
+    expect(regions.stop).toBe("no-drag");
+    // STOP ends before the window buttons begin.
+    expect(regions.rightPadding).toBeGreaterThanOrEqual(buttonsWidth);
+    expect(regions.stopRight).toBeLessThanOrEqual(overlay!.x + overlay!.width);
+
+    // Narrow: the five keep only their icons, and are still found by their names.
+    const stopBtn = control.getByRole("button", { name: "STOP", exact: true });
+    await expect(stopBtn).toBeVisible();
+    await expect(control.getByRole("button", { name: "LOGO", exact: true })).toBeVisible();
+
+    // A full-screen editor is the title bar while it is open: one height, draggable, clear of the buttons.
+    await control.getByRole("button", { name: "Settings" }).click();
+    const settings = control.getByRole("dialog", { name: "Settings" });
+    await expect(settings).toBeVisible();
+    const header = await settings.locator("header").first().evaluate((el) => ({
+      region: getComputedStyle(el).getPropertyValue("-webkit-app-region"),
+      height: el.getBoundingClientRect().height,
+      paddingRight: parseFloat(getComputedStyle(el).paddingRight),
+      back: getComputedStyle(el.querySelector("button")!).getPropertyValue("-webkit-app-region"),
+    }));
+    expect(header.region).toBe("drag");
+    expect(header.back).toBe("no-drag");
+    expect(header.height).toBe(41);
+    expect(header.paddingRight).toBeGreaterThanOrEqual(buttonsWidth);
+    // The dialog does not hand its clicks to the main title bar beneath it.
+    expect(
+      await control.evaluate(() =>
+        [...document.querySelectorAll(".app-no-drag")].some((el) => getComputedStyle(el).getPropertyValue("-webkit-app-region") === "no-drag"),
+      ),
+    ).toBe(true);
+    await control.keyboard.press("Escape");
+    await expect(settings).toBeHidden();
   });
 });

@@ -76,7 +76,7 @@ export function BackgroundPicker() {
           variant="outline"
         >
           <Icon name="layers" />
-          <span>{t("backgrounds.button")}</span>
+          <span className="@max-[25rem]/onair:sr-only">{t("backgrounds.button")}</span>
         </Button>
       </Tooltip>
 

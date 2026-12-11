@@ -62,6 +62,24 @@
   &:focus-visible { outline: 2px solid var(--color-ring); outline-offset: -2px; }
 }
 
+/* The control window's top bars are its title bar (owner, 2026-12-11; `main/windows/title-bar.ts`). `app-drag` makes
+ * a bar's empty parts the window's drag handle (double-click maximizes, Windows' snap works); `app-no-drag` gives a
+ * surface back its clicks. The `titlebar-inset-*` keep a bar's ends clear of the window buttons, from the Window
+ * Controls Overlay's own numbers: on Windows/Linux the buttons take the right end, on macOS the traffic lights the
+ * left. With no overlay (the variables unset) both come out as the bar's usual 12 px. */
+@utility app-drag {
+  -webkit-app-region: drag;
+}
+@utility app-no-drag {
+  -webkit-app-region: no-drag;
+}
+@utility titlebar-inset-left {
+  padding-left: calc(env(titlebar-area-x, 0px) + 0.75rem);
+}
+@utility titlebar-inset-right {
+  padding-right: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw) + 0.75rem);
+}
+
 /* A channel strip's fader (`ChannelStrip`): a native vertical range whose track is painted here, filled up to
  * `--fill` (set inline, 0..100%). With `accent-color` set, Chromium paints the unfilled track light on the dark theme,
  * so the whole track and thumb are drawn instead. `--wa-*`: Tailwind emits a `--color-*` of `@theme inline` only where a
@@ -553,3 +571,9 @@ body {
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb { background: var(--color-border); border-radius: 3px; }
 ::-webkit-scrollbar-thumb:hover { background: var(--color-border-light); }
+
+/* Inside a drag handle, everything that is pressed, typed in or focused stays pressable: a drag region swallows every
+ * click on it, and a button in the top bar that moved the window instead would be a dead button mid-service. */
+.app-drag :is(button, a, input, select, textarea, label, summary, [role="button"], [role="combobox"], [role="tab"], [role="switch"], [role="menu"], [role="listbox"], [role="dialog"], [tabindex]:not([tabindex="-1"])) {
+  -webkit-app-region: no-drag;
+}

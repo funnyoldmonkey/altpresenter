@@ -146,7 +146,8 @@ export function Modal({ children, className, onOpenChange, open, size }: ModalPr
       <div
         aria-hidden={open ? undefined : true}
         className={cn(
-          "fixed inset-0 z-[var(--z-modal)] flex items-center justify-center",
+          // A dialog takes its own clicks back from the title bar under it (`app-drag`).
+          "app-no-drag fixed inset-0 z-[var(--z-modal)] flex items-center justify-center",
           !screen && "p-4",
           !open && "pointer-events-none",
         )}

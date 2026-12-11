@@ -73,11 +73,13 @@ export function TopBar({ onOpenPrograms, onOpenSettings }: TopBarProps) {
     <>
       {/* The columns' own grid (`AppShell`: thirds, 1 px apart) and their
           headers' 12 px edges, so each group ends where its column does. */}
-      <Toolbar className="grid grid-cols-3 items-center gap-px px-0">
+      {/* The window's title bar too (owner, 2026-12-11): its empty parts move the window, and its two ends keep
+          clear of the system's window buttons (`titlebar-inset-*`). */}
+      <Toolbar className="app-drag grid grid-cols-3 items-center gap-px px-0">
         {/* The program's name as plain text, and «Save» with its word
             (2026-11-04 redesign, P7): saving the next service's program was a 16 px
             icon, and the name floated in a capsule. */}
-        <div className="@container/program flex min-w-0 items-center gap-1.5 px-3">
+        <div className="@container/program titlebar-inset-left flex min-w-0 items-center gap-1.5 pr-3">
           <BrandMark className="mr-1" />
           <Tooltip content={t("settings.title")}>
             <IconButton aria-label={t("settings.title")} onClick={onOpenSettings} variant="ghost">
@@ -129,7 +131,9 @@ export function TopBar({ onOpenPrograms, onOpenSettings }: TopBarProps) {
           </Tooltip>
         </div>
 
-        <div className="flex items-center justify-end gap-1 px-3">
+        {/* With the window buttons at its end, a narrow column keeps only the icons: each still has its tooltip and
+            its name (`sr-only`), like «Save» on the left. */}
+        <div className="@container/onair titlebar-inset-right flex min-w-0 items-center justify-end gap-1 pl-3">
           <BackgroundPicker />
           <Tooltip content={<>{t("footerHints.logo")}<Kbd>L</Kbd></>}>
             <Button
@@ -141,7 +145,8 @@ export function TopBar({ onOpenPrograms, onOpenSettings }: TopBarProps) {
               toggledTone="warning"
               variant="outline"
             >
-              <Icon name="image" /> {t("footer.logo")}
+              <Icon name="image" />
+              <span className="@max-[25rem]/onair:sr-only">{t("footer.logo")}</span>
             </Button>
           </Tooltip>
           <Tooltip content={<>{t("footerHints.black")}<Kbd>B</Kbd></>}>
@@ -154,7 +159,8 @@ export function TopBar({ onOpenPrograms, onOpenSettings }: TopBarProps) {
               toggledTone="warning"
               variant="outline"
             >
-              <Icon name="stop" /> {t("footer.black")}
+              <Icon name="stop" />
+              <span className="@max-[25rem]/onair:sr-only">{t("footer.black")}</span>
             </Button>
           </Tooltip>
           <Tooltip content={t("footerHints.live")}>
@@ -171,7 +177,8 @@ export function TopBar({ onOpenPrograms, onOpenSettings }: TopBarProps) {
               toggledTone="onAir"
               variant="outline"
             >
-              <Icon name="display" /> {t("footer.live")}
+              <Icon name="display" />
+              <span className="@max-[25rem]/onair:sr-only">{t("footer.live")}</span>
             </Button>
           </Tooltip>
           <Tooltip content={t("footerHints.stopLive")}>
@@ -182,7 +189,8 @@ export function TopBar({ onOpenPrograms, onOpenSettings }: TopBarProps) {
               size="sm"
               variant="outline"
             >
-              <Icon name="offAir" /> {t("footer.stopLive")}
+              <Icon name="offAir" />
+              <span className="@max-[25rem]/onair:sr-only">{t("footer.stopLive")}</span>
             </Button>
           </Tooltip>
         </div>

@@ -7,6 +7,8 @@ import { trustWindow } from "../ipc/trusted-senders";
 import { broadcast, controlWindows, registerBroadcastTarget } from "../services/broadcast";
 import { syncStageWindow } from "./stage-window";
 import { crashLimit } from "./crash-limit";
+import { titleBarOptions } from "./title-bar";
+import { getSettingsRepo, isDatabaseOpen } from "../services/repos";
 
 const PRELOAD = path.join(__dirname, "../preload/index.js");
 
@@ -22,6 +24,8 @@ export function createControlWindow(): BrowserWindow {
     minHeight: 700,
     backgroundColor: "#162231",
     show: false,
+    // The top bar is the title bar (`title-bar.ts`).
+    ...titleBarOptions(isDatabaseOpen() ? getSettingsRepo().get("ui.theme") : "dark"),
     webPreferences: {
       preload: PRELOAD,
       contextIsolation: true,
@@ -42,7 +46,12 @@ export function createControlWindow(): BrowserWindow {
   const query = process.argv.includes("--no-splash") ? { noSplash: "1" } : undefined;
   void loadPage(win, "index.html", query);
 
-  win.once("ready-to-show", () => win.show());
+  // Opens maximized, every launch (owner, 2026-12-11): the operator's screen is the app's. Maximized rather than
+  // full screen, which would hide the taskbar and the window buttons.
+  win.once("ready-to-show", () => {
+    win.maximize();
+    win.show();
+  });
   // A dead page left the operator without controls for the rest of the service, with only quitting left, which took
   // the projector with it (2026-11-15 audit, A30). Reloaded, the page starts from the copy of what is live it kept
   // with main (`window:liveCopy`), so the room sees and hears nothing of it. Past the cap it is the operator's call:

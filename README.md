@@ -43,7 +43,8 @@ Pre-built installers are published automatically via GitHub Releases from [`funn
 - **Two-Step Service Flow:** Queue and inspect items in **Preview** before sending them **LIVE** to the congregation screen.
 - **Persistent Independent Backgrounds (`BG`):** Select any still image (`IMG`) or looping video (`VIDEO`) background—or **None (Black)**—from the top-bar **`BG`** popup. Backgrounds sit on a dedicated stage layer shared seamlessly across **Songs**, **Bible** verses and **Timers** (countdown, countdown to time, clock, stopwatch), so going from a pre-service countdown into worship or Scripture never restarts a background loop or cuts the picture.
 - **Dedicated Backgrounds Folder:** Configured during the welcome wizard (or **Settings › System › File folders** with standard **Choose folder…** and **Reset** controls), automatically stocked with starter backgrounds and updated live whenever new images or looping videos are dropped into the folder (plus instant **Refresh** and **Open folder** buttons inside **`BG`**).
-- **Clean Launch Behavior:** Displays a branded startup splash screen and starts without taking over the projector display until an operator explicitly triggers **LIVE**, **LOGO**, or **BLACK**.
+- **Clean Launch Behavior:** Displays a branded startup splash screen, opens **maximized** on the operator's screen, and starts without taking over the projector display until an operator explicitly triggers **LIVE**, **LOGO**, or **BLACK**.
+- **Integrated Title Bar:** No separate system title bar — the app's own top bar is the window's title bar, with the minimize / maximize / close buttons (Windows, Linux) or traffic lights (macOS) built into it in the app's colors (following the light/dark theme). Drag its empty space to move the window, double-click it to maximize, and snap it as usual; on narrower screens **BG**, **LOGO**, **BLACK**, **LIVE** and **STOP** show just their icons (with tooltips) to make room.
 - **`STOP` Control:** Immediately closes the live projection window at any moment, returning the second screen to its own desktop or external content.
 - **`LOGO` & `BLACK`:** Pause active media and background video playback cleanly and resume from the exact timestamp when returning **LIVE**.
 - **Display Resilience:** Automatically restores projection if a display cable disconnects and reconnects, persists schedules continuously, and guards against accidental window closes.
@@ -105,6 +106,14 @@ While a song is **LIVE**, press a key to jump directly to a section (or hold `Sh
 ---
 
 ## Changelog
+
+### `v1.0.10`
+
+**Integrated Title Bar & Maximized Start**
+
+- **Integrated Title Bar & Maximized Start:**
+  - *Before:* A separate grey system title bar sat above the app's own top bar, and the app opened as a smaller window.
+  - *Now:* The top bar **is** the window's title bar: the system's minimize / maximize / close buttons (traffic lights on macOS) sit inside it in the app's own colors and follow the light/dark theme. Drag any empty part of the bar to move the window, double-click to maximize/restore, and use Windows snap as usual. Full-screen screens (**Settings**, song/timer/overlay editors, **Programs**, Welcome and What's New) work the same way, and their headers now match the top bar's height. The app always opens **maximized**. On narrower screens, **BG**, **LOGO**, **BLACK**, **LIVE** and **STOP** collapse to icons (tooltips keep their names) to make room for the window buttons.
 
 ### `v1.0.9`
 
@@ -299,11 +308,11 @@ npm.cmd run build
 
 Releases are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
-1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.9`).
+1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.10`).
 2. Commit and push to `main`, then push a matching tag:
    ```bash
-   git tag v1.0.9
-   git push origin v1.0.9
+   git tag v1.0.10
+   git push origin v1.0.10
    ```
 3. GitHub Actions validates that the tag matches `package.json`, builds Windows (`AltPresenter-win-x64.exe` + `latest.yml` + `.blockmap`) and macOS (`AltPresenter-mac-arm64.dmg` + `latest-mac.yml` + `.blockmap`) in parallel, and publishes the GitHub Release marked **Latest** so installed copies receive the in-app update notification.
 
