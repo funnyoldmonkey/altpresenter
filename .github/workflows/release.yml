@@ -96,7 +96,7 @@ jobs:
 
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" release-assets/* --clobber
-            gh release edit "$TAG" --latest
+            gh release edit "$TAG" --draft=false --prerelease=false --latest
           else
             gh release create "$TAG" release-assets/* \
               --target "${GITHUB_SHA}" \
