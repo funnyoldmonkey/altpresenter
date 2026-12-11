@@ -36,6 +36,7 @@ export { ListRow } from "./list-row";
 export { RowThumb } from "./row-thumb";
 export { Toolbar } from "./toolbar";
 export { Callout } from "./callout";
+export { QrCode } from "./qr-code";
 export { Tooltip } from "./tooltip";
 export { Kbd } from "./kbd";
 export { Segmented } from "./segmented";

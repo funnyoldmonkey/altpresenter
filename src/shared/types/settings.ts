@@ -246,6 +246,12 @@ export type SettingsMap = {
   "backgrounds.active": ActiveBackground;
   /** The operator's own Pixabay API key for Settings › Image Finder; kept only in this profile. */
   "images.pixabayKey": string | null;
+  /** The phone remote (Settings ▸ Remote): off until the operator turns it on. */
+  "remote.enabled": boolean;
+  /** The port the phone remote listens on, on every network of this computer. */
+  "remote.port": number;
+  /** The secret every phone needs (it rides in the QR code); a new one disconnects every phone. */
+  "remote.key": string | null;
   /** The church's CCLI licence number, for the copyright footer. */
   "songs.ccliLicense": string | null;
   /** The Songs tab's order, linked folders and open view («library» or one of
@@ -387,6 +393,9 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   "backgrounds.migrated": false,
   "backgrounds.active": DEFAULT_ACTIVE_BACKGROUND,
   "images.pixabayKey": null,
+  "remote.enabled": false,
+  "remote.port": 9999,
+  "remote.key": null,
   "songs.ccliLicense": null,
   "songs.sort": "title-asc",
   "functions.scenesSort": "own",
@@ -560,6 +569,9 @@ export const SETTINGS_VALIDATORS: Record<keyof SettingsMap, (value: unknown) => 
   "backgrounds.migrated": isBoolean,
   "backgrounds.active": isActiveBackground,
   "images.pixabayKey": (v) => v === null || (typeof v === "string" && v.length <= 200),
+  "remote.enabled": isBoolean,
+  "remote.port": (v) => typeof v === "number" && Number.isInteger(v) && v >= 1024 && v <= 65535,
+  "remote.key": (v) => v === null || (typeof v === "string" && /^[0-9a-f]{32,128}$/.test(v)),
   "songs.ccliLicense": (v) => v === null || (typeof v === "string" && v.length <= 100),
   "songs.sort": isOneOf(SONG_SORT_ORDERS),
   "functions.scenesSort": isOneOf(NAMED_SORT_ORDERS),

@@ -19,7 +19,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.10")).toBeVisible();
+  await expect(dialog.getByText("v1.0.11")).toBeVisible();
   await expect(dialog.getByText("Built for the sole use of Revival Christian Ministry.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -175,7 +175,7 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-    await expect(splash.getByText("v1.0.10")).toBeVisible();
+    await expect(splash.getByText("v1.0.11")).toBeVisible();
     await expect(splash.getByText("Live Projection")).toBeVisible();
     await expect(splash.getByText("Built for the sole use of Revival Christian Ministry.")).toBeVisible();
     await expect(splash.getByText("Built by Jall Fiel.")).toBeVisible();
@@ -1175,5 +1175,239 @@ test.describe("The top bar is the window's title bar", () => {
     ).toBe(true);
     await control.keyboard.press("Escape");
     await expect(settings).toBeHidden();
+  });
+});
+
+test.describe("Phone remote", () => {
+  test.use({ appLocale: "en" });
+
+  test("pairs a phone, which runs Bible, songs, media, timers, BLACK/LIVE and a held STOP through the PC's own GO LIVE", async ({
+    app,
+  }) => {
+    test.setTimeout(180_000);
+    const { control } = app;
+    const [photo] = await app.addMedia("image", "photo.png");
+
+    // A song to send.
+    await control.getByRole("tab", { name: "Songs" }).click();
+    const songsPanel = control.getByRole("tabpanel", { name: "Songs" });
+    await songsPanel.getByRole("button", { name: "New song" }).click();
+    const songEditor = control.getByRole("dialog", { name: "Songs" });
+    await songEditor.getByLabel("Title", { exact: true }).fill("Amazing Grace");
+    await songEditor
+      .getByLabel("Lyrics", { exact: true })
+      .fill("[Verse 1]\nAmazing grace\n\n[Chorus]\nHow sweet the sound\n\n[Verse 2]\nThrough many dangers");
+    await songEditor.getByRole("button", { name: "Save", exact: true }).click();
+    await songEditor.getByRole("button", { name: "Close" }).click();
+
+    // Settings ▸ Remote: off by default; on, it shows the QR code and the address.
+    await control.getByRole("button", { name: "Settings" }).click();
+    const settings = control.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("tab", { name: "Remote" }).click();
+    const enable = settings.getByTestId("remote-enable");
+    await expect(enable).not.toBeChecked();
+    await settings.getByTestId("remote-port").fill("19999");
+    await settings.getByRole("button", { name: "Use port" }).click();
+    await enable.click();
+    const urlBox = settings.getByTestId("remote-url");
+    await expect(urlBox).toContainText(":19999/remote.html#k=");
+    await expect(settings.getByRole("img", { name: "Scan with the phone's camera" })).toBeVisible();
+    const url = (await urlBox.textContent())!.trim();
+    await expect(settings.getByTestId("remote-clients")).toHaveText("No phones connected");
+
+    // The phone: a 390 × 844 window on that address.
+    const opening = app.electron.waitForEvent("window", { predicate: (page) => page.url().includes("remote.html") });
+    await app.electron.evaluate(({ BrowserWindow }, address) => {
+      const win = new BrowserWindow({ width: 390, height: 844 });
+      void win.loadURL(address);
+    }, url);
+    const phone = await opening;
+    await phone.setViewportSize({ width: 390, height: 844 });
+    await expect(phone.getByTestId("remote-connection")).toHaveText("Connected");
+    await expect(settings.getByTestId("remote-clients")).toHaveText("1 phone connected");
+    await control.keyboard.press("Escape");
+    await expect(control.getByTestId("remote-connected-mark")).toBeVisible();
+    const caption = phone.getByTestId("remote-live-caption");
+    await expect(caption).toHaveText("Nothing live");
+
+    // Bible: a typed range, sent with the labelled GO LIVE.
+    await phone.getByTestId("remote-tab-bible").click();
+    await phone.getByTestId("remote-bible-reference").fill("John 3:16-18");
+    await phone.getByTestId("remote-bible-find").click();
+    await expect(phone.getByTestId("remote-ready")).toContainText("John 3:16-18 · KJV");
+    await expect(phone.getByTestId("remote-go-live")).toHaveAccessibleName("GO LIVE with John 3:16-18 · KJV");
+    await phone.getByTestId("remote-go-live").click();
+    const projector = await app.projector();
+    await expect(projector.getByText(/For God so loved the world/)).toBeVisible();
+    await expect(caption).toContainText("John 3:16-18");
+    // The projector's picture is hidden until asked for, and the phone remembers the choice.
+    await expect(phone.getByTestId("remote-picture")).toHaveCount(0);
+    await phone.getByTestId("remote-picture-toggle").click();
+    await expect(phone.getByTestId("remote-picture")).toBeVisible();
+    await phone.reload();
+    await expect(phone.getByTestId("remote-connection")).toHaveText("Connected");
+    await expect(phone.getByTestId("remote-picture")).toBeVisible();
+    await phone.getByTestId("remote-picture-toggle").click();
+    await expect(phone.getByTestId("remote-picture")).toHaveCount(0);
+    // Next steps on from the range, as → does on the PC.
+    await phone.getByTestId("remote-next").click();
+    await expect(caption).toContainText("John 3:19");
+    // Range from the Live tab: the first verse, then the last.
+    await phone.getByTestId("remote-tab-live").click();
+    await phone.getByTestId("remote-live-range").click();
+    const liveVerses = phone.getByTestId("remote-live-verse");
+    await liveVerses.nth(0).click();
+    await liveVerses.nth(2).click();
+    await expect(caption).toContainText("John 3:1-3");
+
+    // The PC's PREVIEW is the operator's: a photo previewed there survives the phone sending a song.
+    await app.openResources("Medios", "Imágenes");
+    await control.getByRole("tabpanel", { name: "Images" }).getByRole("button", { name: "photo" }).click();
+    await phone.getByTestId("remote-tab-songs").click();
+    await phone.getByTestId("remote-song-search").fill("amazing");
+    await phone.getByTestId("remote-song-row").filter({ hasText: "Amazing Grace" }).click();
+    await phone.getByTestId("remote-go-live").click();
+    await expect(projector.getByText("Amazing grace", { exact: true })).toBeVisible();
+    // The lyrics themselves, tapped: no section buttons on a phone.
+    await phone.getByTestId("remote-tab-live").click();
+    await expect(phone.getByRole("button", { name: "Chorus", exact: true })).toHaveCount(0);
+    await phone.getByTestId("remote-song-slide").filter({ hasText: "How sweet the sound" }).click();
+    await expect(projector.getByText("How sweet the sound")).toBeVisible();
+    await expect(caption).toContainText("Amazing Grace · C");
+    // GO LIVE on the PC sends what the operator had in PREVIEW: the photo.
+    await app.goLive();
+    await expect(projector.locator(`img[src="worship://asset/${photo!.id}"]`)).toBeVisible();
+
+    // A timer from Functions, started and paused from the Live tab.
+    await phone.getByTestId("remote-tab-functions").click();
+    await phone.getByTestId("remote-timer-row").filter({ hasText: "10-minute countdown" }).click();
+    await phone.getByTestId("remote-go-live").click();
+    await expect(projector.getByText(/\b(10:00|9:5\d|09:5\d)\b/).first()).toBeVisible();
+    await phone.getByTestId("remote-tab-live").click();
+    const toggle = phone.getByTestId("remote-timer-toggle");
+    const before = (await toggle.textContent())!.trim();
+    await toggle.click();
+    await expect(toggle).not.toHaveText(before);
+
+    // Media from the phone.
+    await phone.getByTestId("remote-tab-media").click();
+    await phone.getByRole("button", { name: "Images" }).click();
+    await phone.getByTestId("remote-media-row").filter({ hasText: "photo" }).click();
+    await phone.getByTestId("remote-go-live").click();
+    await expect(projector.locator(`img[src="worship://asset/${photo!.id}"]`)).toBeVisible();
+    await expect(caption).toHaveText("photo");
+
+    // BLACK, then LIVE uncovers.
+    await phone.getByTestId("remote-black").click();
+    await expect(caption).toHaveText("BLACK");
+    await expect(phone.getByTestId("remote-black")).toHaveAttribute("aria-pressed", "true");
+    await phone.getByTestId("remote-live").click();
+    await expect(caption).toHaveText("photo");
+
+    // STOP: a tap does nothing; held for a second, the projector closes.
+    const stop = phone.getByTestId("remote-stop");
+    await stop.click();
+    await phone.waitForTimeout(1500);
+    expect(app.hasProjector()).toBe(true);
+    await stop.hover();
+    await phone.mouse.down();
+    await phone.waitForTimeout(1300);
+    await phone.mouse.up();
+    await expect.poll(() => app.hasProjector()).toBe(false);
+
+    // «Disconnect all phones»: this phone must pair again.
+    await control.getByRole("button", { name: "Settings" }).click();
+    await settings.getByRole("tab", { name: "Remote" }).click();
+    await settings.getByTestId("remote-disconnect-all").click();
+    await expect(phone.getByTestId("remote-unpaired")).toBeVisible();
+    await expect(settings.getByTestId("remote-url")).not.toHaveText(url);
+  });
+});
+
+test.describe("Phone remote: schedule, presentations and media transport", () => {
+  test.use({ appLocale: "en" });
+
+  test("sends schedule rows, walks a deck by its slide pictures, and drives the video and audio transport", async ({ app }) => {
+    test.setTimeout(180_000);
+    const { control } = app;
+    const [clip] = await app.addMedia("video", "clip.mp4");
+    await app.addMedia("audio", "song.mp3");
+    const [deck] = await app.addMedia("ppt", "deck.pdf");
+
+    // The schedule: the video, then the deck.
+    await app.openResources("Medios", "Videos");
+    await control.getByRole("tabpanel", { name: "Videos" }).getByRole("button", { name: "clip" }).click();
+    await control.getByRole("button", { name: "Add to schedule" }).click();
+    await app.openResources("Medios", "Presentaciones");
+    await control.getByRole("tabpanel", { name: "Presentations" }).getByRole("button", { name: "deck" }).click();
+    await control.getByRole("button", { name: "Add to schedule" }).click();
+
+    await app.invoke("settings:set", { "remote.port": 19998 });
+    await control.getByRole("button", { name: "Settings" }).click();
+    const settings = control.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("tab", { name: "Remote" }).click();
+    await settings.getByTestId("remote-enable").click();
+    const url = (await settings.getByTestId("remote-url").textContent())!.trim();
+    await control.keyboard.press("Escape");
+    const opening = app.electron.waitForEvent("window", { predicate: (page) => page.url().includes("remote.html") });
+    await app.electron.evaluate(({ BrowserWindow }, address) => {
+      void new BrowserWindow({ width: 390, height: 844 }).loadURL(address);
+    }, url);
+    const phone = await opening;
+    await phone.setViewportSize({ width: 390, height: 844 });
+    await expect(phone.getByTestId("remote-connection")).toHaveText("Connected");
+    const caption = phone.getByTestId("remote-live-caption");
+
+    // Schedule: use only — a row, GO LIVE, and the on-air rail follows.
+    await phone.getByTestId("remote-tab-schedule").click();
+    const rows = phone.getByTestId("remote-schedule-row");
+    await expect(rows).toHaveCount(2);
+    await rows.nth(1).click();
+    await expect(phone.getByTestId("remote-ready")).toContainText("deck");
+    await phone.getByTestId("remote-go-live").click();
+    const projector = await app.projector();
+    await expect(caption).toContainText("deck · 1/3");
+    await expect(rows.nth(1)).toHaveAttribute("data-live", "true");
+
+    // The deck's slides, with their pictures, as the Live tab shows them; tap one to go to it.
+    await phone.getByTestId("remote-tab-live").click();
+    const slides = phone.getByTestId("remote-deck-slide");
+    await expect(slides).toHaveCount(3);
+    await expect
+      .poll(() => slides.nth(1).locator("img").evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth > 0), { timeout: 30_000 })
+      .toBe(true);
+    await slides.nth(1).click();
+    await expect(caption).toContainText("deck · 2/3");
+    await expect(slides.nth(1)).toHaveAttribute("data-live", "true");
+    await phone.getByTestId("remote-next").click();
+    await expect(caption).toContainText("deck · 3/3");
+
+    // The first row, the video: its transport on the Live tab.
+    await phone.getByTestId("remote-tab-schedule").click();
+    await rows.nth(0).click();
+    await phone.getByTestId("remote-go-live").click();
+    await expect(caption).toHaveText("clip");
+    await expect(rows.nth(0)).toHaveAttribute("data-live", "true");
+    await phone.getByTestId("remote-tab-live").click();
+    const videoToggle = phone.getByTestId("remote-video-toggle");
+    await expect(videoToggle).toHaveAccessibleName("Pause");
+    await videoToggle.click();
+    await expect(videoToggle).toHaveAccessibleName("Play");
+    await expect.poll(() => projector.locator("video").first().evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
+    await videoToggle.click();
+    await expect(videoToggle).toHaveAccessibleName("Pause");
+
+    // Audio from Media: it plays alongside, with its own transport, and stops from the phone.
+    await phone.getByTestId("remote-tab-media").click();
+    await phone.getByRole("button", { name: "Audio" }).click();
+    await phone.getByTestId("remote-media-row").filter({ hasText: "song" }).click();
+    await phone.getByTestId("remote-go-live").click();
+    await phone.getByTestId("remote-tab-live").click();
+    const audio = phone.getByTestId("remote-audio");
+    await expect(audio).toHaveCount(1);
+    await expect(audio).toContainText("song");
+    await audio.getByRole("button", { name: "Stop this audio" }).click();
+    await expect(audio).toHaveCount(0);
+    expect(clip && deck).toBeTruthy();
   });
 });

@@ -6,7 +6,7 @@
 - **The inherited Himnova suites are broken on purpose-unrelated grounds.** AltPresenter forces `ui.locale` to `en` at
   every launch (`src/main/index.ts`), but almost every inherited E2E spec locates Spanish strings (`EN VIVO`,
   «Ajustes», «Acerca de») and times out at 20 s. Measured on v1.0.8 and v1.0.9 alike: `settings.spec.ts` and
-  `startup.spec.ts` fail whole. The AltPresenter E2E baseline is `tests/e2e/altpresenter.spec.ts` (12 tests as of v1.0.9, ~40 s);
+  `startup.spec.ts` fail whole. The AltPresenter E2E baseline is `tests/e2e/altpresenter.spec.ts` (17 tests as of v1.0.11, ~70 s);
   write new feature tests there, in English (`test.use({ appLocale: "en" })`).
 - **Vitest has a known red baseline too**, identical on v1.0.8: 9 in `main` (Spanish texts expected in
   `bible-passage`, `crash-dialog`, `songs`; `deck-source` PDF errors) and 30 in `renderer` (audio-route,

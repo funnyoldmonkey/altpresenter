@@ -57,6 +57,7 @@ import { startFirstSteps } from "@renderer/effects/first-steps";
 import { startAudioRouteEffects } from "@renderer/effects/audio-route";
 import { startSettingsMirror } from "@renderer/effects/settings-mirror";
 import { startYoutubeEffects } from "@renderer/effects/youtube-sync";
+import { startRemoteBridge } from "@renderer/effects/remote-bridge";
 import { finishRecovery, startLiveCopy, wasRecovered } from "@renderer/effects/live-copy";
 import { useAudioRouteStore } from "@renderer/stores/audio-route.store";
 import { useAudioSink } from "@renderer/lib/hooks/use-audio-sink";
@@ -248,11 +249,13 @@ export function App() {
     const stopAudioRoute = startAudioRouteEffects();
     const stopLiveCopy = startLiveCopy();
     const stopYoutube = startYoutubeEffects();
+    const stopRemote = startRemoteBridge();
     // Only once every effect listens: a video's end the projector reported while no page listened runs «Al terminar».
     finishRecovery();
     return () => {
       stopLiveCopy();
       stopYoutube();
+      stopRemote();
       stopAudioRoute();
       stopSettingsMirror();
       stopProjectionEffects();

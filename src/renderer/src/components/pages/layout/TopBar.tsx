@@ -9,6 +9,7 @@ import { hasUnsavedChanges, newProgram, saveCurrentProgram } from "@renderer/lib
 import { ConfirmModal } from "@renderer/components/shared/modal";
 import { BackgroundPicker } from "./BackgroundPicker";
 import { usePreviewContent } from "@renderer/lib/hooks/use-preview";
+import { useRemoteStore } from "@renderer/stores/remote.store";
 
 type TopBarProps = {
   onOpenPrograms: (opts?: { mode: "create" }) => void;
@@ -123,7 +124,8 @@ export function TopBar({ onOpenPrograms, onOpenSettings }: TopBarProps) {
         {/* 32 px like every control of a bar, not the 40 of what is pressed
             during a service: the bar is a strip tall like all the others
             (owner, 2026-11-06). They keep their width and their words. */}
-        <div className="flex items-center justify-end px-3">
+        <div className="flex items-center justify-end gap-2 px-3">
+          <RemoteMark />
           <Tooltip content={<>{t("footerHints.goLive")}<Kbd>{t("keys.enter")}</Kbd></>}>
             <Button disabled={previewContent === null} onClick={() => void goLive()} size="sm" variant="live">
               <Icon name="play" /> {t("actions.goLive")}
@@ -209,3 +211,25 @@ export function TopBar({ onOpenPrograms, onOpenSettings }: TopBarProps) {
     </>
   );
 }
+
+/** «A phone remote is connected» (owner, 2026-12-11): so whoever is at the table knows someone else can move the
+ *  projector too. Nothing while no phone is connected. */
+function RemoteMark() {
+  const t = useT();
+  const clients = useRemoteStore((s) => s.status?.clients ?? 0);
+  if (clients === 0) return null;
+  return (
+    <Tooltip content={t("remote.connectedMark", { count: clients })}>
+      <span
+        aria-label={t("remote.connectedMark", { count: clients })}
+        className="flex items-center gap-1 text-xs text-accent-ink"
+        data-testid="remote-connected-mark"
+        role="status"
+      >
+        <Icon name="smartphone" />
+        {clients > 1 ? <span className="tabular-nums">{clients}</span> : null}
+      </span>
+    </Tooltip>
+  );
+}
+
