@@ -101,6 +101,6 @@ jobs:
             gh release create "$TAG" release-assets/* \
               --target "${GITHUB_SHA}" \
               --title "AltPresenter $TAG" \
-              --notes "AltPresenter $TAG — Built for the sole use of Revival Christian Ministry. Built by Jall Fiel." \
+              --notes "AltPresenter $TAG — Free, open-source presentation software for churches. Built by Jall Fiel." \
               --latest
           fi

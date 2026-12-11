@@ -1192,7 +1192,7 @@ const en: Messages = {
     theme: "Theme",
     version: "Version",
     aboutTagline: "Presentation software for churches",
-    aboutMinistry: "Built for the sole use of Revival Christian Ministry.",
+    aboutMinistry: "Free and open-source, for every church.",
     aboutBuiltBy: "Built by Jall Fiel.",
     aboutCapabilitiesTitle: "What AltPresenter does",
     aboutCapProjectionTitle: "Live projection control",

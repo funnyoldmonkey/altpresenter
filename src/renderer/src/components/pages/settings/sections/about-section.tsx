@@ -81,7 +81,7 @@ function describe(status: UpdateStatus | null, t: Translate, locale: Locale): st
 const megabytes = (bytes: number, locale: Locale) =>
   new Intl.NumberFormat(locale, { maximumFractionDigits: 0 }).format(bytes / 1_000_000);
 
-/** About page: AltPresenter branding, Revival Christian Ministry / Jall Fiel
+/** About page: AltPresenter branding, free-and-open-source line, Jall Fiel
  *  attribution, version & GitHub updates, logs/license, and core capabilities. */
 export function AboutSection() {
   const { t, locale } = useI18n();

@@ -1205,7 +1205,7 @@ const es = {
     theme: "Tema",
     version: "Versión",
     aboutTagline: "Proyección para iglesias",
-    aboutMinistry: "Built for the sole use of Revival Christian Ministry.",
+    aboutMinistry: "Free and open-source, for every church.",
     aboutBuiltBy: "Built by Jall Fiel.",
     aboutCapabilitiesTitle: "Qué hace AltPresenter",
     aboutCapProjectionTitle: "Control en vivo",
