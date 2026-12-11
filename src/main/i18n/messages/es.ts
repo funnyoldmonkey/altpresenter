@@ -193,6 +193,19 @@ const es = {
     endMessage: "¡Bienvenidos!",
     songThemeName: "Clásico",
   },
+  images: {
+    keyMissing: "Add your Pixabay API key first.",
+    keyInvalid: "Pixabay did not accept this API key. Check it on pixabay.com/api/docs.",
+    rateLimited: "Pixabay is busy right now. Wait a minute and try again.",
+    queryMissing: "Enter a keyword to search for images.",
+    searchFailed: "Could not search Pixabay (HTTP {status}).",
+    offline: "Could not reach Pixabay. Check the internet connection.",
+    nothingSelected: "Select at least one image to download.",
+    downloadFailed: "Could not download the selected images.",
+  },
+  motion: {
+    downloadFailed: "Could not download the selected motion backgrounds.",
+  },
 };
 
 export default es;

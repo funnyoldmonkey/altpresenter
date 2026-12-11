@@ -1,13 +1,11 @@
 import { useEffect, useRef, useState } from "react";
 import { cn } from "@renderer/lib/utils";
 import { sceneTextCss as textStyle } from "./scene-text";
-import { StageImage } from "./stage-image";
 import { useTimerNow } from "@renderer/lib/hooks/use-timer-now";
 import { isAnimatable, transitionStyle, LEAVE_FALLBACK_MARGIN_MS, type LayerRole } from "@renderer/lib/transition";
 import { formatTimerClock, hasReachedZero, pickValueColor } from "@shared/timer";
 import {
   cssFontFamily,
-  cssSceneBackground,
   type SceneStyle,
   type SceneTextStyle,
   type SceneVerticalAlign,
@@ -77,13 +75,13 @@ type Composition = {
  * would be a monitor telling the operator something untrue.
  */
 export function TimerScene({
-  onImageError,
   output,
 }: {
+  /** Kept for the callers' sake: a time scene draws no image of its own any more. */
   onImageError?: ((url: string) => void) | undefined;
   output: TimerOutput;
 }) {
-  const { backgroundUrl, clock, endMessage, format, style, title } = output;
+  const { clock, endMessage, format, style, title } = output;
   const now = useTimerNow(clock, format);
 
   // Everything about the end state hangs off this one boolean, which is false
@@ -107,24 +105,12 @@ export function TimerScene({
 
   const leaving = useEndTransition(ended, style.end.transition, composition);
 
-  const background = cssSceneBackground(style.background);
-  // Narrowed once, rather than re-tested inside the JSX: `background.kind`
-  // does not narrow through a boolean.
-  const imageBackground = style.background.kind === "image" ? style.background : null;
-
+  // No background of its own (owner, 2026-12-11): every time scene draws over the
+  // shared BG layer, like a song or a verse, so a countdown runs into the first
+  // song without its background cutting. `style.background` is still stored
+  // (older rows keep it), it is just not drawn.
   return (
     <>
-      {background ? <div className="absolute inset-0" style={{ background }} /> : null}
-
-      {imageBackground && backgroundUrl ? (
-        <StageImage
-          className="absolute inset-0 size-full"
-          onError={() => onImageError?.(backgroundUrl)}
-          src={backgroundUrl}
-          style={{ objectFit: imageBackground.fit }}
-        />
-      ) : null}
-
       {/* Only the TEXT is layered: the background does not change when the
           count runs out, and fading it into a copy of itself would be a
           visible dip for nothing. */}

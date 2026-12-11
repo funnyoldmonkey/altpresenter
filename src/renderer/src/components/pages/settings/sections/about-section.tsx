@@ -217,20 +217,6 @@ export function AboutSection() {
             {t("settings.logsOpen")}
           </Button>
         </FieldRow>
-        <FieldRow description={t("settings.licenseDesc")} label={t("settings.license")}>
-          <Caption className="select-text">GPL-3.0-or-later</Caption>
-          <Button
-            onClick={() =>
-              void api.system
-                .openSourceCode()
-                .catch((error: unknown) => console.warn("[about] could not open the repo", error))
-            }
-            size="sm"
-            variant="outline"
-          >
-            {t("settings.sourceCode")}
-          </Button>
-        </FieldRow>
         <FieldRow label={t("settings.trademarks")}>
           <Caption className="select-text">{NDI_TRADEMARK}</Caption>
         </FieldRow>

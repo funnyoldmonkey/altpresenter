@@ -1655,7 +1655,8 @@ export function OutputView({
    *  black with its still before it faded (2026-11-15 audit, A13). Borrowed,
    *  only that layer is see-through over it: a song without one entering
    *  paints its own background. */
-  const isTextOutput = (kind: ProjectionOutput["kind"]) => kind === "song" || kind === "bible";
+  // A time scene too (owner, 2026-12-11): it has no background of its own and draws over the BG layer.
+  const isTextOutput = (kind: ProjectionOutput["kind"]) => kind === "song" || kind === "bible" || kind === "timer";
   const borrowedVideo = !output.songVideo;
   const songVideo = output.songVideo ?? layers[0]?.output.songVideo ?? null;
   const songVideoMounted = songVideo !== null && videoMounted && !hasFailed(songVideo.url);

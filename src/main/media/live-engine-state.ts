@@ -52,12 +52,14 @@ export function liveEngineSlideVideo(output: ProjectionOutput | null, projectorO
   };
 }
 
-/** A live persistent stage video background (`SongVideo` shared by Song and Bible), when the engine
- *  plays it: silent, looping, and paused — never stopped — under BLACK/LOGO, non-text scenes, or with no projector. */
+/** A live persistent stage video background (`SongVideo` shared by Song, Bible and Timers), when the engine
+ *  plays it: silent, looping, and paused — never stopped — under BLACK/LOGO, other scenes, or with no projector. */
 export function liveEngineSongVideo(output: ProjectionOutput | null, projectorOpen: boolean): LiveEngineState | null {
   const video = output?.songVideo;
   if (!output || !video || !isEngineUrl(video.url)) return null;
-  const visible = output.kind === "song" || output.kind === "bible";
+  // A time scene draws over the BG too (owner, 2026-12-11): leaving it out here froze the video under a
+  // countdown on Windows, where the engine plays every BG video, while Chromium (the E2E default) played on.
+  const visible = output.kind === "song" || output.kind === "bible" || output.kind === "timer";
   return {
     url: video.url,
     epoch: video.epoch,

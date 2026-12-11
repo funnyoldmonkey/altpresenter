@@ -801,13 +801,31 @@ describe("a utility scene on the projector", () => {
     expect(JSON.stringify(result)).not.toContain("remaining");
   });
 
-  test("an image background travels as a capability url, never as an id the projector must resolve", () => {
+  test("its own saved background is not drawn: the top bar's BG travels under it, like a song's", () => {
     const withImage = scene({
       style: { ...DEFAULT_SCENE_STYLE, background: { kind: "image", assetId: 42, fit: "cover" } },
     });
-    useProjectionStore.getState().setBase({ kind: "utility", sceneId: 1, scene: withImage, clock });
+    const store = useProjectionStore.getState();
+    store.setActiveBackground({ kind: "image", assetId: 7 });
+    store.setBase({ kind: "utility", sceneId: 1, scene: withImage, clock });
     const result = output();
-    expect(result.kind === "timer" && result.backgroundUrl).toBe(assetUrl(42));
+    expect(result.kind === "timer" && result.backgroundUrl).toBeNull();
+    expect(result.stageBackgroundImage).toBe(assetUrl(7));
+    expect(result.songVideo).toBeUndefined();
+  });
+
+  test("a video BG keeps its epoch from one time scene to the next: the loop never restarts", () => {
+    const store = useProjectionStore.getState();
+    store.setActiveBackground({ kind: "video", assetId: 9 });
+    store.setBase({ kind: "utility", sceneId: 1, scene: scene(), clock });
+    const first = output().songVideo;
+    expect(first).toBeDefined();
+    useProjectionStore.getState().setBase({ kind: "utility", sceneId: 2, scene: scene({ id: 2 }), clock });
+    expect(output().songVideo?.epoch).toBe(first?.epoch);
+    // None is plain black: nothing travels.
+    useProjectionStore.getState().setActiveBackground({ kind: "none" });
+    expect(output().songVideo).toBeUndefined();
+    expect(output().stageBackgroundImage).toBeUndefined();
   });
 
   test("a colour background resolves to no url at all", () => {

@@ -8,6 +8,8 @@ import { SongsSection } from "./sections/songs-section";
 import { SlidesSection } from "./sections/slides-section";
 import { SystemSection } from "./sections/system-section";
 import { LyricsSection } from "./sections/lyrics-section";
+import { ImagesSection } from "./sections/images-section";
+import { MotionSection } from "./sections/motion-section";
 import { YoutubeSection } from "./sections/youtube-section";
 import { BackupsSection } from "./sections/backups-section";
 import { ScreensSection } from "./sections/screens-section";
@@ -33,6 +35,8 @@ const SECTION_PAGES: Record<SettingsSection, (active: boolean) => ReactNode> = {
   songs: () => <SongsSection />,
   system: () => <SystemSection />,
   lyrics: () => <LyricsSection />,
+  images: () => <ImagesSection />,
+  motion: () => <MotionSection />,
   youtube: () => <YoutubeSection />,
   backups: () => <BackupsSection />,
   about: () => <AboutSection />,
@@ -78,6 +82,8 @@ export function SettingsModal() {
     { icon: "song", label: t("settings.sections.songs"), value: "songs" },
     { icon: "settings", label: t("settings.sections.system"), value: "system" },
     { icon: "search", label: t("settings.sections.lyrics"), value: "lyrics" },
+    { icon: "image", label: t("settings.sections.images"), value: "images" },
+    { icon: "loop", label: t("settings.sections.motion"), value: "motion" },
     { icon: "youtube", label: t("settings.sections.youtube"), value: "youtube" },
     { icon: "backup", label: t("settings.sections.backups"), value: "backups" },
     { icon: "info", label: t("settings.sections.about"), value: "about" },

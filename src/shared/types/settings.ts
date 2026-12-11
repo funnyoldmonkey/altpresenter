@@ -244,6 +244,8 @@ export type SettingsMap = {
   "backgrounds.migrated": boolean;
   /** The currently active persistent background rendered behind Songs and Bible verses. */
   "backgrounds.active": ActiveBackground;
+  /** The operator's own Pixabay API key for Settings › Image Finder; kept only in this profile. */
+  "images.pixabayKey": string | null;
   /** The church's CCLI licence number, for the copyright footer. */
   "songs.ccliLicense": string | null;
   /** The Songs tab's order, linked folders and open view («library» or one of
@@ -384,6 +386,7 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   "backgrounds.folder": null,
   "backgrounds.migrated": false,
   "backgrounds.active": DEFAULT_ACTIVE_BACKGROUND,
+  "images.pixabayKey": null,
   "songs.ccliLicense": null,
   "songs.sort": "title-asc",
   "functions.scenesSort": "own",
@@ -556,6 +559,7 @@ export const SETTINGS_VALIDATORS: Record<keyof SettingsMap, (value: unknown) => 
   "backgrounds.folder": isNullOr(isString),
   "backgrounds.migrated": isBoolean,
   "backgrounds.active": isActiveBackground,
+  "images.pixabayKey": (v) => v === null || (typeof v === "string" && v.length <= 200),
   "songs.ccliLicense": (v) => v === null || (typeof v === "string" && v.length <= 100),
   "songs.sort": isOneOf(SONG_SORT_ORDERS),
   "functions.scenesSort": isOneOf(NAMED_SORT_ORDERS),

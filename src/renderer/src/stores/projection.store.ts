@@ -911,17 +911,22 @@ function selectSlideVideo(state: ProjectionStoreState): SlideVideo {
   };
 }
 
-/** Persistent stage video background, shared by Songs & Bible and kept under BLACK/LOGO. */
+/** The kinds that draw over the persistent BG layer: songs, verses and (owner, 2026-12-11) time scenes. */
+function drawsOverBackground(base: ProjectionStoreState["base"]): boolean {
+  return base?.kind === "song" || base?.kind === "bible" || base?.kind === "utility";
+}
+
+/** Persistent stage video background, shared by Songs, Bible and Timers and kept under BLACK/LOGO. */
 function selectSongVideo(state: ProjectionStoreState): SongVideo | null {
   const { base } = state;
-  if (base?.kind !== "song" && base?.kind !== "bible") return null;
+  if (!drawsOverBackground(base)) return null;
   return state.stageBackgroundVideo;
 }
 
-/** Persistent stage image background, shared by Songs & Bible. */
+/** Persistent stage image background, shared by Songs, Bible and Timers. */
 function selectStageBackgroundImage(state: ProjectionStoreState): string | null {
   const { base } = state;
-  if (base?.kind !== "song" && base?.kind !== "bible") return null;
+  if (!drawsOverBackground(base)) return null;
   return state.stageBackgroundImage;
 }
 

@@ -11,6 +11,8 @@ export type SettingsSection =
   | "songs"
   | "system"
   | "lyrics"
+  | "images"
+  | "motion"
   | "youtube"
   | "backups"
   | "about";

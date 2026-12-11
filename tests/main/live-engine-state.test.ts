@@ -140,6 +140,25 @@ test("a persistent stage video background: plays for both song and bible, paused
   expect(liveEngineSongVideo({ ...liveSong, songVideo: { ...songVideo, url: assetUrl(9) } }, true)).toBeNull();
 });
 
+test("a time scene draws over the BG too: the engine keeps playing its video under a countdown", () => {
+  const songVideo = { url: engineAssetUrl(9), epoch: 2, fit: "cover" as const, posterUrl: "worship://asset/9/thumb?v=" };
+  const base = { videoUnderlay: null, slideVideo: null, songVideo, plates: [], transition: INSTANT_TRANSITION };
+  const timer = {
+    kind: "timer",
+    clock: { mode: "clock" },
+    format: {} as never,
+    style: {} as never,
+    backgroundUrl: null,
+    title: null,
+    message: null,
+    endMessage: null,
+  } as const;
+  const liveTimer = { ...timer, ...base } as unknown as ProjectionOutput;
+  // Fails if Windows' engine freezes the BG video the moment a countdown goes live (it played only for song/bible).
+  expect(liveEngineSongVideo(liveTimer, true)).toEqual({ url: engineAssetUrl(9), epoch: 2, startAtSeconds: 0, paused: false, volume: 0, loop: true });
+  expect(liveEngineSongVideo(liveTimer, false)?.paused).toBe(true);
+});
+
 test("BLACK pauses the running engine in place, and GO LIVE again is a new engine", () => {
   const sent: string[] = [];
   const engine = {

@@ -32,6 +32,7 @@ import {
 import { useDebouncedCallback } from "@renderer/lib/hooks/use-debounced-callback";
 import { filterAssetsByName, folderName, sortAssets } from "@renderer/lib/media-view";
 import { AssetTile } from "./asset-tile";
+import { AudioList } from "./audio-list";
 import { FolderRefreshButton, LibraryFilterBar } from "@renderer/components/shared/library-filter-bar";
 import { PanelProgressRow } from "./panel-progress-row";
 import { PrewarmConfirmModal } from "./prewarm-confirm-modal";
@@ -408,6 +409,18 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
             description={t("resources.searchNoResultsHint", { query })}
             icon="search"
             title={t("resources.searchNoResults")}
+          />
+        ) : kind === "audio" ? (
+          <AudioList
+            assets={assets}
+            label={t("library.audios")}
+            onDragStart={(e, asset) => setMediaAssetDrag(e, { assetId: asset.id, kind })}
+            onGoLive={(asset) => {
+              previewAsset(asset.id, kind);
+              void goLive();
+            }}
+            onPreview={(asset) => previewAsset(asset.id, kind)}
+            selectedId={selectedId}
           />
         ) : (
           <VirtualGrid

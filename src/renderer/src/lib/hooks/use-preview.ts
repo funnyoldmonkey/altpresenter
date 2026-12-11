@@ -392,6 +392,9 @@ function usePreviewOutputWithoutPlates(content: PreviewContent | null): Projecti
         slideVideo: null,
         plates: [],
         transition: INSTANT_TRANSITION,
+        // Over the BG it will be shown on, like a song's or a verse's preview.
+        ...(previewStageBgImage !== null ? { stageBackgroundImage: previewStageBgImage } : {}),
+        ...(previewStageVideo ? { songVideo: previewStageVideo } : {}),
       };
   }
 }

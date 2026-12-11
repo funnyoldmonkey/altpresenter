@@ -21,7 +21,7 @@ async function fetchLrclibSearch(params: URLSearchParams) {
   const baseUrl = (process.env["WORSHIP_LYRICS_API_URL"] ?? "https://lrclib.net").replace(/\/+$/, "");
   const res = await fetch(`${baseUrl}/api/search?${params.toString()}`, {
     headers: {
-      "User-Agent": "AltPresenter/1.0.8 (https://github.com/funnyoldmonkey/altpresenter)",
+      "User-Agent": "AltPresenter/1.0.9 (https://github.com/funnyoldmonkey/altpresenter)",
       Accept: "application/json",
     },
     signal: AbortSignal.timeout(LRCLIB_TIMEOUT_MS),

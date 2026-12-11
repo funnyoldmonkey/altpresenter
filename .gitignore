@@ -28,3 +28,6 @@ native/.build/
 
 # Local custom Bible files kept out of git.
 bible_json/
+
+# Pixabay API keys (local only, never committed)
+pixabay_magic.txt

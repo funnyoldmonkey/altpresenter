@@ -1,7 +1,9 @@
+import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import os from "node:os";
 import path from "node:path";
 import type { UpdateStatus } from "../../src/shared/types/updates";
 import { expect, test } from "./support/app";
@@ -17,12 +19,13 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.8")).toBeVisible();
+  await expect(dialog.getByText("v1.0.9")).toBeVisible();
   await expect(dialog.getByText("Built for the sole use of Revival Christian Ministry.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
   await expect(dialog.getByText("What AltPresenter does")).toBeVisible();
-  await expect(dialog.getByText("GPL-3.0-or-later")).toBeVisible();
+  await expect(dialog.getByText("GPL-3.0-or-later")).toHaveCount(0);
+  await expect(dialog.getByRole("button", { name: "Source code" })).toHaveCount(0);
   await expect(dialog.getByText(/Himnova/i)).toHaveCount(0);
 });
 
@@ -172,7 +175,7 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-    await expect(splash.getByText("v1.0.8")).toBeVisible();
+    await expect(splash.getByText("v1.0.9")).toBeVisible();
     await expect(splash.getByText("Live Projection")).toBeVisible();
     await expect(splash.getByText("Built for the sole use of Revival Christian Ministry.")).toBeVisible();
     await expect(splash.getByText("Built by Jall Fiel.")).toBeVisible();
@@ -629,5 +632,477 @@ test.describe("Lyrics Finder automatic search", () => {
     await expect(editorDialog.getByPlaceholder("Song title")).toHaveValue("Way Maker");
     await expect(editorDialog.getByRole("textbox", { name: "Lyrics" })).toContainText("[Chorus]");
     await expect(editorDialog.getByRole("textbox", { name: "Authors" })).toHaveValue("Sinach");
+  });
+});
+
+test.describe("Image Finder (Pixabay)", () => {
+  test.use({ appLocale: "en" });
+
+  const TEST_KEY = "test-key-1234";
+  let imagesDir = "";
+  const searches: URLSearchParams[] = [];
+  let bigJpeg: Buffer = Buffer.alloc(0);
+  let smallJpeg: Buffer = Buffer.alloc(0);
+
+  /** A real JPEG of `width`×`height`, drawn by the system's ffmpeg (the suite's global setup needs it too). */
+  function jpeg(width: number, height: number): Buffer {
+    imagesDir = imagesDir || fs.mkdtempSync(path.join(os.tmpdir(), "altpresenter-pixabay-"));
+    const out = path.join(imagesDir, `src-${width}x${height}.jpg`);
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", `color=c=0x2f557f:s=${width}x${height}`, "-frames:v", "1", out]);
+    return fs.readFileSync(out);
+  }
+
+  /** Width of a baseline/progressive JPEG, read from its SOF marker. */
+  function jpegWidth(buf: Buffer): number {
+    let i = 2;
+    while (i < buf.length) {
+      const marker = buf[i + 1]!;
+      const len = buf.readUInt16BE(i + 2);
+      if (marker === 0xc0 || marker === 0xc2) return buf.readUInt16BE(i + 7);
+      i += 2 + len;
+    }
+    return 0;
+  }
+
+  let base = "";
+  const hit = (id: number, tags: string, big: boolean) => ({
+    id,
+    tags,
+    user: "pixauthor",
+    imageWidth: big ? 2400 : 1280,
+    imageHeight: big ? 1350 : 720,
+    largeImageURL: `${base}/img/${id}.jpg`,
+    webformatURL: `${base}/thumb/${id}.jpg`,
+    previewURL: `${base}/thumb/${id}.jpg`,
+  });
+
+  const server = http.createServer((req, res) => {
+    const parsed = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (parsed.pathname === "/api/") {
+      searches.push(parsed.searchParams);
+      if (parsed.searchParams.get("key") !== TEST_KEY) {
+        res.writeHead(400, { "content-type": "text/plain" });
+        res.end("[ERROR 400] Invalid or missing API key");
+        return;
+      }
+      const q = (parsed.searchParams.get("q") ?? "").toLowerCase();
+      res.writeHead(200, { "content-type": "application/json" });
+      if (q.includes("nothing")) {
+        res.end(JSON.stringify({ total: 0, totalHits: 0, hits: [] }));
+        return;
+      }
+      res.end(
+        JSON.stringify({
+          total: 3,
+          totalHits: 3,
+          hits: [
+            hit(101, "sunset, mountains, sky", true),
+            hit(102, "wooden cross, light", false),
+            hit(103, "ocean, waves", false),
+          ],
+        }),
+      );
+      return;
+    }
+    if (parsed.pathname.startsWith("/img/")) {
+      res.writeHead(200, { "content-type": "image/jpeg" });
+      res.end(parsed.pathname === "/img/101.jpg" ? bigJpeg : smallJpeg);
+      return;
+    }
+    if (parsed.pathname.startsWith("/thumb/")) {
+      res.writeHead(200, { "content-type": "image/jpeg" });
+      res.end(smallJpeg);
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  test.beforeAll(async () => {
+    bigJpeg = jpeg(2400, 1350);
+    smallJpeg = jpeg(1280, 720);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    process.env["WORSHIP_IMAGE_API_URL"] = base;
+  });
+
+  test.afterAll(async () => {
+    delete process.env["WORSHIP_IMAGE_API_URL"];
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(imagesDir, { recursive: true, force: true });
+  });
+
+  test("saves a Pixabay key, finds photos, downloads to Images or Backgrounds (never both), and skips repeats", async ({
+    app,
+  }) => {
+    const { control } = app;
+    const imageFolder = path.join(app.profile, "my-images");
+    const bgFolder = path.join(app.profile, "my-backgrounds");
+    fs.mkdirSync(imageFolder, { recursive: true });
+    fs.mkdirSync(bgFolder, { recursive: true });
+    await app.invoke("settings:set", {
+      "files.defaultFolders": { video: null, image: imageFolder, audio: null, ppt: null },
+      "backgrounds.folder": bgFolder,
+    });
+
+    await control.getByRole("button", { name: "Settings" }).click();
+    const settings = control.getByRole("dialog", { name: "Settings" });
+    const tabs = settings.getByRole("tab");
+    const names = await tabs.allTextContents();
+    const lyricsAt = names.findIndex((n) => n.includes("Lyrics Finder"));
+    expect(names[lyricsAt + 1]).toContain("Image Finder");
+    await settings.getByRole("tab", { name: "Image Finder" }).click();
+
+    // No key yet: searching is off and the panel says why.
+    await expect(settings.getByTestId("image-finder-key-required")).toBeVisible();
+    await expect(settings.getByTestId("image-finder-search-btn")).toBeDisabled();
+
+    await settings.getByTestId("image-finder-key-input").fill(`  ${TEST_KEY}\n`);
+    await settings.getByTestId("image-finder-key-save-btn").click();
+    await expect(control.getByRole("status").filter({ hasText: "Pixabay API key saved" })).toBeVisible();
+    await expect(settings.getByTestId("image-finder-key-required")).toHaveCount(0);
+    await expect.poll(async () => (await app.invoke<Record<string, unknown>>("settings:get"))["images.pixabayKey"]).toBe(TEST_KEY);
+
+    await settings.getByTestId("image-finder-query-input").fill("nothing here");
+    await settings.getByTestId("image-finder-search-btn").click();
+    await expect(settings.getByTestId("image-finder-no-results")).toContainText("No matching images found");
+
+    await settings.getByTestId("image-finder-query-input").fill("sunset");
+    await settings.getByTestId("image-finder-search-btn").click();
+    const items = settings.getByTestId("image-finder-item");
+    await expect(items).toHaveCount(3);
+    await expect(items.nth(0)).toContainText("Sunset Mountains Sky");
+    await expect(items.nth(0)).toContainText("by pixauthor");
+    const sent = searches[searches.length - 1]!;
+    expect(sent.get("orientation")).toBe("horizontal");
+    expect(sent.get("safesearch")).toBe("true");
+    expect(sent.get("image_type")).toBe("photo");
+
+    // Images: two selected, the 2400 px one scaled down to 1920.
+    await items.nth(0).click();
+    await items.nth(1).click();
+    await settings.getByTestId("image-finder-download-btn").click();
+    await expect(control.getByRole("status").filter({ hasText: "Saved 2 images to Images folder" })).toBeVisible();
+    const savedImages = fs.readdirSync(imageFolder).sort();
+    expect(savedImages).toEqual(["Sunset Mountains Sky - pixabay-101.jpg", "Wooden cross Light - pixabay-102.jpg"]);
+    expect(jpegWidth(fs.readFileSync(path.join(imageFolder, savedImages[0]!)))).toBe(1920);
+    expect(jpegWidth(fs.readFileSync(path.join(imageFolder, savedImages[1]!)))).toBe(1280);
+    expect(fs.readdirSync(bgFolder)).toEqual([]);
+
+    // The same two again: nothing new, said so.
+    await settings.getByTestId("image-finder-download-btn").click();
+    await expect(control.getByRole("status").filter({ hasText: "2 images were already in that folder" })).toBeVisible();
+    expect(fs.readdirSync(imageFolder)).toHaveLength(2);
+
+    // Backgrounds: only there, not in Images.
+    await settings.getByRole("group", { name: "Save to" }).getByRole("button", { name: "Backgrounds" }).click();
+    await settings.getByRole("button", { name: "Clear selection" }).click();
+    await items.nth(2).click();
+    await settings.getByTestId("image-finder-download-btn").click();
+    await expect(control.getByRole("status").filter({ hasText: "Saved 1 image to Backgrounds folder" })).toBeVisible();
+    expect(fs.readdirSync(bgFolder)).toEqual(["Ocean Waves - pixabay-103.jpg"]);
+    expect(fs.readdirSync(imageFolder)).toHaveLength(2);
+
+    // Removing the key turns searching off again.
+    await settings.getByTestId("image-finder-key-clear-btn").click();
+    await expect(settings.getByTestId("image-finder-key-required")).toBeVisible();
+    await expect(settings.getByTestId("image-finder-search-btn")).toBeDisabled();
+  });
+});
+
+test.describe("Motion BG Finder (Pixabay videos)", () => {
+  test.use({ appLocale: "en" });
+
+  const TEST_KEY = "test-key-5678";
+  let workDir = "";
+  let clip: Buffer = Buffer.alloc(0);
+  const searches: URLSearchParams[] = [];
+  let base = "";
+
+  const rendition = (id: number, name: string, width: number, height: number) => ({
+    url: `${base}/video/${id}-${name}.mp4`,
+    width,
+    height,
+    size: 1_000_000,
+    thumbnail: `${base}/thumb/${id}-${name}.jpg`,
+  });
+  const hit = (id: number, tags: string, fourK: boolean) => ({
+    id,
+    type: "animation",
+    duration: 23,
+    tags,
+    user: "motionmaker",
+    videos: fourK
+      ? {
+          large: rendition(id, "large", 3840, 2160),
+          medium: rendition(id, "medium", 2560, 1440),
+          small: rendition(id, "small", 1920, 1080),
+          tiny: rendition(id, "tiny", 1280, 720),
+        }
+      : {
+          large: rendition(id, "large", 1920, 1080),
+          medium: rendition(id, "medium", 1280, 720),
+          small: rendition(id, "small", 960, 540),
+          tiny: rendition(id, "tiny", 640, 360),
+        },
+  });
+  const served: string[] = [];
+
+  const server = http.createServer((req, res) => {
+    const parsed = new URL(req.url ?? "/", "http://127.0.0.1");
+    if (parsed.pathname === "/api/videos/") {
+      searches.push(parsed.searchParams);
+      if (parsed.searchParams.get("key") !== TEST_KEY) {
+        res.writeHead(400);
+        res.end("[ERROR 400] Invalid or missing API key");
+        return;
+      }
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          total: 3,
+          totalHits: 3,
+          hits: [hit(201, "worship, lights, abstract", true), hit(202, "particles, gold", false), hit(203, "broken, clip", false)],
+        }),
+      );
+      return;
+    }
+    if (parsed.pathname.startsWith("/video/")) {
+      served.push(parsed.pathname);
+      if (parsed.pathname.startsWith("/video/203-")) {
+        res.writeHead(404);
+        res.end();
+        return;
+      }
+      res.writeHead(200, { "content-type": "video/mp4", "content-length": String(clip.length) });
+      // Half now, half a moment later: long enough for the progress bar to show.
+      const half = Math.floor(clip.length / 2);
+      res.write(clip.subarray(0, half));
+      setTimeout(() => res.end(clip.subarray(half)), 1200);
+      return;
+    }
+    if (parsed.pathname.startsWith("/thumb/")) {
+      res.writeHead(200, { "content-type": "image/jpeg" });
+      res.end(fs.readFileSync(path.join(workDir, "thumb.jpg")));
+      return;
+    }
+    res.writeHead(404);
+    res.end();
+  });
+
+  test.beforeAll(async () => {
+    workDir = fs.mkdtempSync(path.join(os.tmpdir(), "altpresenter-motion-"));
+    const clipPath = path.join(workDir, "clip.mp4");
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=640x360:d=2:r=25", "-c:v", "libx264", "-pix_fmt", "yuv420p", clipPath]);
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x2f557f:s=320x180", "-frames:v", "1", path.join(workDir, "thumb.jpg")]);
+    clip = fs.readFileSync(clipPath);
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    process.env["WORSHIP_IMAGE_API_URL"] = base;
+  });
+
+  test.afterAll(async () => {
+    delete process.env["WORSHIP_IMAGE_API_URL"];
+    await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(workDir, { recursive: true, force: true });
+  });
+
+  test("finds motion graphics only, downloads ~1080p clips into Backgrounds with progress, skips repeats, and lists them in BG", async ({
+    app,
+  }) => {
+    const { control } = app;
+    const bgFolder = path.join(app.profile, "my-backgrounds");
+    fs.mkdirSync(bgFolder, { recursive: true });
+    await app.invoke("settings:set", { "backgrounds.folder": bgFolder });
+
+    await control.getByRole("button", { name: "Settings" }).click();
+    const settings = control.getByRole("dialog", { name: "Settings" });
+    const names = await settings.getByRole("tab").allTextContents();
+    const imagesAt = names.findIndex((n) => n.includes("Image Finder"));
+    expect(names[imagesAt + 1]).toContain("Motion BG Finder");
+
+    // No key: Motion BG Finder says so and leads to Image Finder, where the key lives.
+    await settings.getByRole("tab", { name: "Motion BG Finder" }).click();
+    await expect(settings.getByTestId("motion-finder-key-required")).toBeVisible();
+    await expect(settings.getByTestId("motion-finder-search-btn")).toBeDisabled();
+    await settings.getByRole("button", { name: "Open Image Finder" }).click();
+    await expect(settings.getByRole("tab", { name: "Image Finder" })).toHaveAttribute("aria-selected", "true");
+    await settings.getByTestId("image-finder-key-input").fill(TEST_KEY);
+    await settings.getByTestId("image-finder-key-save-btn").click();
+    await expect(control.getByRole("status").filter({ hasText: "Pixabay API key saved" })).toBeVisible();
+
+    await settings.getByRole("tab", { name: "Motion BG Finder" }).click();
+    // «Save to» is Backgrounds and nothing else.
+    const saveTo = settings.getByRole("group", { name: "Save to" }).getByRole("button");
+    await expect(saveTo).toHaveCount(1);
+    await expect(saveTo).toHaveText("Backgrounds");
+    await expect(saveTo).toHaveAttribute("aria-pressed", "true");
+
+    await settings.getByTestId("motion-finder-query-input").fill("worship lights");
+    await settings.getByTestId("motion-finder-search-btn").click();
+    const items = settings.getByTestId("motion-finder-item");
+    await expect(items).toHaveCount(3);
+    expect(searches[searches.length - 1]!.get("video_type")).toBe("animation");
+    // A 4K upload offers its 1920 version, never 3840.
+    await expect(items.nth(0)).toContainText("Worship Lights Abstract");
+    await expect(items.nth(0)).toContainText("1920×1080");
+    await expect(items.nth(0)).toContainText("0:23");
+    await expect(items.nth(1)).toContainText("1920×1080");
+
+    // Hovering a tile plays its smallest version through worship://, silently, and only that one.
+    const preview = settings.getByTestId("motion-finder-preview");
+    await expect(preview).toHaveCount(0);
+    await items.nth(0).hover();
+    await expect(preview).toHaveCount(1);
+    expect(await preview.getAttribute("src")).toMatch(/^worship:\/\/motion-preview\/[0-9a-f-]{36}$/);
+    await expect.poll(() => preview.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 15_000 }).toBeGreaterThan(0.2);
+    expect(await preview.evaluate((v: HTMLVideoElement) => v.muted && v.loop)).toBe(true);
+    expect(served).toContain("/video/201-tiny.mp4");
+    await settings.getByTestId("motion-finder-query-input").hover();
+    await expect(preview).toHaveCount(0);
+
+    await items.nth(0).click();
+    await items.nth(1).click();
+    await settings.getByTestId("motion-finder-download-btn").click();
+    await expect(settings.getByTestId("motion-finder-progress")).toContainText(/Downloading [12] of 2…/);
+    await expect(control.getByRole("status").filter({ hasText: "Saved 2 motion backgrounds to Backgrounds folder" })).toBeVisible();
+    expect(served).toContain("/video/201-small.mp4");
+    expect(served).not.toContain("/video/201-large.mp4");
+    expect(fs.readdirSync(bgFolder).sort()).toEqual([
+      "Particles Gold - pixabay-202.mp4",
+      "Worship Lights Abstract - pixabay-201.mp4",
+    ]);
+    expect(fs.readFileSync(path.join(bgFolder, "Particles Gold - pixabay-202.mp4")).equals(clip)).toBe(true);
+
+    // The same two again: nothing new.
+    await settings.getByTestId("motion-finder-download-btn").click();
+    await expect(control.getByRole("status").filter({ hasText: "2 videos were already in Backgrounds" })).toBeVisible();
+
+    // A clip that cannot be downloaded leaves nothing behind, not even its temporary file.
+    await settings.getByRole("button", { name: "Clear selection" }).click();
+    await items.nth(2).click();
+    await settings.getByTestId("motion-finder-download-btn").click();
+    await expect(control.getByRole("status").filter({ hasText: "Could not download the selected motion backgrounds." })).toBeVisible();
+    expect(fs.readdirSync(bgFolder)).toHaveLength(2);
+
+    // The BG popup's list has them as videos.
+    const listed = await app.invoke<{ name: string; kind: string }[]>("backgrounds:list");
+    expect(listed.filter((b) => b.kind === "video").map((b) => b.name).sort()).toEqual([
+      "Particles Gold - pixabay-202",
+      "Worship Lights Abstract - pixabay-201",
+    ]);
+  });
+});
+
+test.describe("Media › Audio as a list", () => {
+  test.use({ appLocale: "en" });
+
+  test("shows whole file names in rows, with the on-air rail and the grid's keyboard walk", async ({ app }) => {
+    const { control } = app;
+    // Far wider than a tile's 112 px, and still within the Media column.
+    const longName = "Way Maker - Leeland (Key of E, Backing Track)";
+    const longPath = path.join(app.profile, `${longName}.mp3`);
+    const [song] = await app.addMedia("audio", "song.mp3", "intro.mp3");
+    fs.copyFileSync(song!.path, longPath);
+    await app.invoke("library:add", { kind: "audio", paths: [longPath] });
+
+    await app.openResources("Medios", "Audios");
+    const rows = control.getByTestId("audio-row");
+    await expect(rows).toHaveCount(3);
+    // Rows, not tiles: nothing in the Audio tab is a thumbnail tile.
+    const audioPanel = control.getByRole("tabpanel", { name: "Audio" });
+    await expect(audioPanel.getByRole("list", { name: "Audio" })).toBeVisible();
+
+    // The long name is shown whole, not cut at a tile's width.
+    const longRow = rows.filter({ hasText: longName });
+    await expect(longRow).toHaveCount(1);
+    const label = longRow.locator("span.truncate").first();
+    expect(await label.evaluate((el) => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+    expect(await label.evaluate((el) => el.clientWidth)).toBeGreaterThan(250);
+
+    const songRow = rows.filter({ hasText: /^song$/ });
+
+    // Click previews (selects), double-click sends it live: the on-air rail.
+    await songRow.click();
+    await expect(songRow).toHaveAttribute("aria-current", "true");
+    await expect(songRow).not.toHaveAttribute("data-on-air", "true");
+    await songRow.dblclick();
+    await expect(songRow).toHaveAttribute("data-on-air", "true");
+    await expect(rows.filter({ hasText: longName })).not.toHaveAttribute("data-on-air", "true");
+
+    // Reached by keyboard (not the mouse), ↓ and End walk the rows like the grid's tiles.
+    await rows.first().focus();
+    await control.keyboard.press("ArrowDown");
+    await expect(rows.nth(1)).toBeFocused();
+    await control.keyboard.press("End");
+    await expect(rows.nth(2)).toBeFocused();
+  });
+});
+
+test.describe("Timers on the shared BG layer", () => {
+  test.use({ appLocale: "en" });
+
+  test("a countdown draws over BG with no background of its own, and a video BG keeps playing from one timer to the next", async ({
+    app,
+  }) => {
+    const { control } = app;
+    const bgFolder = path.join(app.profile, "timer-backgrounds");
+    fs.mkdirSync(bgFolder, { recursive: true });
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "color=c=0x2f557f:s=1280x720", "-frames:v", "1", path.join(bgFolder, "Navy Still.jpg")]);
+    execFileSync("ffmpeg", ["-v", "error", "-y", "-f", "lavfi", "-i", "testsrc=s=640x360:d=6:r=25", "-c:v", "libx264", "-pix_fmt", "yuv420p", path.join(bgFolder, "Moving Loop.mp4")]);
+    await app.invoke("settings:set", { "backgrounds.folder": bgFolder });
+
+    // The Timer editor has no Background section any more, and its preview is the BG.
+    await app.openResources("Funciones", "Utilidades");
+    await control.getByRole("button", { name: "Edit scenes", exact: true }).click();
+    const editor = control.getByRole("dialog", { name: "Timer scenes" });
+    await expect(editor).toBeVisible();
+    await editor.getByRole("listitem").filter({ hasText: "10-minute countdown" }).first().click();
+    await expect(editor.getByText("Typography", { exact: true }).first()).toBeVisible();
+    await expect(editor.getByText("Background", { exact: true })).toHaveCount(0);
+    await control.keyboard.press("Escape");
+    await expect(editor).toBeHidden();
+
+    // BG: the still image.
+    const bgBtn = control.getByTestId("bg-picker-button");
+    const popover = control.getByTestId("bg-picker-popover");
+    await bgBtn.click();
+    await popover.locator('[data-bg-kind="image"]').first().click();
+    await control.keyboard.press("Escape");
+
+    const timers = control.getByRole("list", { name: "Timer scenes" }).getByRole("listitem");
+    await timers.filter({ hasText: "10-minute countdown" }).click();
+    await app.goLive();
+    const projector = await app.projector();
+    await expect(projector.getByText(/\b(10:00|9:5\d|09:5\d)\b/).first()).toBeVisible();
+    const still = projector.locator("[data-stage-background-image] img");
+    await expect(still).toBeVisible();
+    expect(await still.getAttribute("src")).toMatch(/^worship:\/\/asset\/\d+$/);
+
+    // BG: the looping video, under the countdown that is live.
+    await bgBtn.click();
+    await popover.locator('[data-bg-kind="video"]').first().click();
+    await control.keyboard.press("Escape");
+    const video = projector.locator("[data-song-video] video");
+    await expect(video).toHaveCount(1);
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime), { timeout: 20_000 }).toBeGreaterThan(0.3);
+    await expect(projector.locator("[data-stage-background-image]")).toHaveCount(0);
+    // Marks this very <video>: a restarted background would be a new element.
+    await video.evaluate((v) => v.setAttribute("data-e2e-mark", "first"));
+
+    // Another timer goes live: same <video>, still playing — the loop never cut.
+    await timers.filter({ hasText: "Clock" }).first().click();
+    await app.goLive();
+    await expect(projector.locator('[data-song-video] video[data-e2e-mark="first"]')).toHaveCount(1);
+    const before = await video.evaluate((v: HTMLVideoElement) => v.currentTime);
+    await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.currentTime)).not.toBe(before);
+    expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(false);
+
+    // BG None: the timer is on plain black.
+    await bgBtn.click();
+    await popover.getByTestId("bg-tile-none").click();
+    await control.keyboard.press("Escape");
+    await expect(projector.locator("[data-song-video]")).toHaveCount(0);
+    await expect(projector.locator("[data-stage-background-image]")).toHaveCount(0);
   });
 });
