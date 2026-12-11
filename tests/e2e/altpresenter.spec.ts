@@ -19,7 +19,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.11")).toBeVisible();
+  await expect(dialog.getByText("v1.0.12")).toBeVisible();
   await expect(dialog.getByText("Built for the sole use of Revival Christian Ministry.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -159,6 +159,11 @@ test.describe("Req 5: Stop Live button and no auto-project on startup", () => {
     await expect(logoBtn).not.toHaveAttribute("aria-pressed", "true");
     await expect(blackBtn).not.toHaveAttribute("aria-pressed", "true");
     await expect(liveBtn).not.toHaveAttribute("aria-pressed", "true");
+    // The LIVE header warns that nothing reaches the room, without its old «Open projector» button (v1.0.12):
+    // LOGO, BLACK and GO LIVE already open the projector.
+    const liveHeader = control.locator("section").filter({ has: control.getByRole("heading", { name: "Live" }) });
+    await expect(liveHeader.getByText("Projector off")).toBeVisible();
+    await expect(control.getByRole("button", { name: "Open projector" })).toHaveCount(0);
 
     await logoBtn.click();
     await app.projector();
@@ -175,7 +180,7 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-    await expect(splash.getByText("v1.0.11")).toBeVisible();
+    await expect(splash.getByText("v1.0.12")).toBeVisible();
     await expect(splash.getByText("Live Projection")).toBeVisible();
     await expect(splash.getByText("Built for the sole use of Revival Christian Ministry.")).toBeVisible();
     await expect(splash.getByText("Built by Jall Fiel.")).toBeVisible();

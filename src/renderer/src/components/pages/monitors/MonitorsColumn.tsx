@@ -1,7 +1,7 @@
 import { useT } from "@renderer/lib/i18n/i18n-provider";
 import { PanelBody, PanelHeader } from "@renderer/components/shared/panel";
 import { DamagedSlideBadge } from "@renderer/components/shared/damaged-slide";
-import { Badge, Button } from "@renderer/components/ui";
+import { Badge } from "@renderer/components/ui";
 import { useDisplayStore } from "@renderer/stores/display.store";
 import { selectOutputMemo, useProjectionStore } from "@renderer/stores/projection.store";
 import { useLiveHeading, useLiveStatus } from "@renderer/lib/hooks/use-live";
@@ -39,7 +39,6 @@ export function MonitorsColumn() {
   const base = useProjectionStore((s) => s.base);
   const heading = useLiveHeading();
   const status = useLiveStatus();
-  const canOpen = useDisplayStore((s) => s.displayId !== null);
   // The slide the LIVE monitor draws — none under BLACK/LOGO, like the stage.
   const liveModelUrl = useProjectionStore((s) => {
     const output = selectOutputMemo(s);
@@ -54,25 +53,11 @@ export function MonitorsColumn() {
         actions={
           <>
             <DamagedSlideBadge url={liveModelUrl} />
-            {/* No projector is the one fault to fix before a service: a warning
-                with its fix beside it, not grey text (2026-11-05 review). An
-                unplugged screen is the same warning without the fix: main puts
-                the window back by itself. */}
-            {showing ? null : (
-              <>
-                <Badge variant="danger">{status}</Badge>
-                {presentationOpen ? null : (
-                  <Button
-                    disabled={!canOpen}
-                    onClick={() => void useDisplayStore.getState().open()}
-                    size="xs"
-                    variant="outline"
-                  >
-                    {t("header.openDisplay")}
-                  </Button>
-                )}
-              </>
-            )}
+            {/* No projector is the one fault to fix before a service: a warning,
+                not grey text (2026-11-05 review). Its old «Open projector» button
+                is gone (AltPresenter v1.0.12): GO LIVE, BLACK and LOGO all open the
+                projector, and Settings ▸ Screens still has Open/Close. */}
+            {showing ? null : <Badge variant="danger">{status}</Badge>}
           </>
         }
         meta={[heading, showing ? status : null]}
