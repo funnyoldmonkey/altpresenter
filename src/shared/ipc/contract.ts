@@ -8,6 +8,8 @@ import type {
   YoutubeToolsState,
 } from "../types/youtube";
 import type { LyricsAutoSearchResponse, LyricsBrowserStatus, LyricsOpenSearchRequest } from "../types/lyrics";
+import type { ImageDestination, ImageDownloadRequest, ImageDownloadResult, ImageSearchResponse } from "../types/images";
+import type { MotionDownloadProgress, MotionDownloadRequest, MotionDownloadResult, MotionSearchResponse } from "../types/motion";
 import type { DisplayInfo, ProjectorFit } from "../types/display";
 import type {
   DecoderSupport,
@@ -516,6 +518,14 @@ export type IpcContract = {
   "lyrics:scanPage": { req: void; res: LyricsBrowserStatus };
   "lyrics:closeBrowser": { req: void; res: void };
   "lyrics:status": { req: void; res: LyricsBrowserStatus };
+
+  "images:search": { req: { query: string }; res: ImageSearchResponse };
+  "images:download": { req: ImageDownloadRequest; res: ImageDownloadResult };
+  "images:openFolder": { req: { destination: ImageDestination }; res: void };
+  "images:openKeyPage": { req: void; res: void };
+
+  "motion:search": { req: { query: string }; res: MotionSearchResponse };
+  "motion:download": { req: MotionDownloadRequest; res: MotionDownloadResult };
 };
 
 export type IpcChannel = keyof IpcContract;
@@ -610,6 +620,8 @@ export type IpcEvents = {
   "youtube-tools-status": YoutubeToolsState;
   "youtube-download-status": YoutubeDownloadState;
   "lyrics-browser-status": LyricsBrowserStatus;
+  /** Motion BG Finder download progress, at most 4/s. */
+  "motion-download-progress": MotionDownloadProgress;
 };
 
 export type IpcEventName = keyof IpcEvents;

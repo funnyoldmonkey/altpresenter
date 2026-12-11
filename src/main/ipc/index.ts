@@ -22,6 +22,8 @@ import { audioRouteHandlers } from "./handlers/audio-route";
 import { backgroundsHandlers } from "./handlers/backgrounds";
 import { youtubeHandlers } from "./handlers/youtube";
 import { lyricsHandlers } from "./handlers/lyrics";
+import { imagesHandlers } from "./handlers/images";
+import { motionHandlers } from "./handlers/motion";
 
 /**
  * Assembling the object literal AS `Handlers` is what makes a missing or
@@ -53,6 +55,8 @@ export function registerAllIpcHandlers(): void {
     ...backgroundsHandlers,
     ...youtubeHandlers,
     ...lyricsHandlers,
+    ...imagesHandlers,
+    ...motionHandlers,
   };
   registerHandlers(handlers);
 }

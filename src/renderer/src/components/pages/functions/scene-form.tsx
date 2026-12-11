@@ -11,7 +11,6 @@ import {
   type SelectOption,
 } from "@renderer/components/ui";
 import {
-  BackgroundFields,
   FontFamilyFields,
   TextStyleFields,
   VerticalAlignField,
@@ -27,7 +26,6 @@ import {
   TIMER_TOOLS,
   type TimerTool,
 } from "@shared/types/timer";
-import type { MediaAsset } from "@shared/types/media";
 import type { TransitionStyle } from "@shared/types/transition";
 import { TOOL_LABEL } from "./tool-display";
 import type { SceneDraft } from "./scene-draft";
@@ -35,11 +33,6 @@ import type { SceneDraft } from "./scene-draft";
 type SceneFormProps = {
   /** Its «when it ends» section took focus: the canvas shows the end. */
   onEndFocus?: () => void;
-  /** The image assets a background can point at, plus the button that adds
-   *  more — owned by the modal, which is where the loading state lives. */
-  imageAssets: readonly MediaAsset[];
-  onAddImages: () => void;
-  addingImages: boolean;
   onChange: (next: SceneDraft) => void;
   value: SceneDraft;
 };
@@ -54,7 +47,7 @@ const DEFAULT_TRIGGERS: NonNullable<SceneStyle["triggers"]> = { warningAtMs: 60_
  * 2026-11-05: the look right after the content it dresses).
  *
  * The rows that edit the parts of `SceneStyle` the Bible verse style ALSO has
- * — the background, the typeface, the vertical alignment, a text role's four
+ * — the typeface, the vertical alignment, a text role's four
  * knobs — now come from `components/shared/style-fields.tsx`. What is left
  * here is what is genuinely a time scene's: its tool, its clock, and its end
  * state.
@@ -65,7 +58,7 @@ const DEFAULT_TRIGGERS: NonNullable<SceneStyle["triggers"]> = { warningAtMs: 60_
  * half-typed `"1"` on the way to `"10:00"` must not be committed as one
  * minute and must not fight the operator's cursor.
  */
-export function SceneForm({ addingImages, imageAssets, onAddImages, onChange, onEndFocus, value }: SceneFormProps) {
+export function SceneForm({ onChange, onEndFocus, value }: SceneFormProps) {
   const t = useT();
 
   const patch = (next: Partial<SceneDraft>) => onChange({ ...value, ...next });
@@ -172,16 +165,6 @@ export function SceneForm({ addingImages, imageAssets, onAddImages, onChange, on
             value={value.message ?? ""}
           />
         </FieldRow>
-      </InspectorSection>
-
-      <InspectorSection id="background" title={t("style.groups.background")}>
-        <BackgroundFields
-          addingImages={addingImages}
-          imageAssets={imageAssets}
-          onAddImages={onAddImages}
-          onChange={(background) => patchStyle({ background })}
-          value={value.style.background}
-        />
       </InspectorSection>
 
       <InspectorSection id="typography" title={t("style.groups.typography")}>

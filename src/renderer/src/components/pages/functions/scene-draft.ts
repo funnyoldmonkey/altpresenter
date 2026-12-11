@@ -42,8 +42,8 @@ export function toDraft(scene: UtilityScene): SceneDraft {
  * The very same predicate the handler runs, rather than a second, looser set
  * of rules in the UI: a Save button that is enabled for something main will
  * reject is a button that lies. The form's own fields already refuse to commit
- * an unparseable duration, so in practice this catches the two things a field
- * cannot: an empty name, and an image background with no image chosen yet.
+ * an unparseable duration, so in practice this catches what a field cannot: an
+ * empty name. (A scene has no background field any more — it draws over BG.)
  */
 export function isDraftSavable(draft: SceneDraft): boolean {
   return isUtilitySceneUpsert(draft);

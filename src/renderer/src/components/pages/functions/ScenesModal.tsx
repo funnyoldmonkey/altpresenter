@@ -12,7 +12,6 @@ import {
   Segmented,
   type MenuOption,
 } from "@renderer/components/ui";
-import { useEditorLibrary } from "@renderer/lib/hooks/use-editor-library";
 import { toast } from "@renderer/lib/toast";
 import { hideDragGhost, UTILITY_SCENE_MIME } from "@renderer/lib/dnd";
 import { copyName } from "@renderer/lib/named-list";
@@ -67,7 +66,6 @@ export function ScenesModal({ onOpenChange, open }: { onOpenChange: (open: boole
   const [pending, setPending] = useState<Pending | null>(null);
   const [saving, setSaving] = useState(false);
   const [dragOverId, setDragOverId] = useState<number | null>(null);
-  const images = useEditorLibrary(open, "image", "scenes");
   /** Whether the stage is drawing the scene as it rests or as it ends. A view
    *  of the editor, not part of the draft: it must never reach a row, and it
    *  survives switching scenes on purpose — an operator dressing the end state
@@ -174,25 +172,6 @@ export function ScenesModal({ onOpenChange, open }: { onOpenChange: (open: boole
     setEditing(next ? { sceneId: next.id, draft: toDraft(next), baseline: toDraft(next) } : null);
   }
 
-  async function handleAddImages() {
-    const requestedFor = editing?.sceneId;
-    const first = await images.add();
-    // Onto the form as it is NOW, not as it was before the file dialog and the
-    // import: anything typed meanwhile used to be reverted.
-    if (first) {
-      setEditing((current) =>
-        current && current.sceneId === requestedFor
-          ? {
-              ...current,
-              draft: {
-                ...current.draft,
-                style: { ...current.draft.style, background: { kind: "image", assetId: first.id, fit: "cover" } },
-              },
-            }
-          : current,
-      );
-    }
-  }
 
   function handleDrop(e: DragEvent<HTMLLIElement>, targetId: number) {
     e.preventDefault();
@@ -220,9 +199,6 @@ export function ScenesModal({ onOpenChange, open }: { onOpenChange: (open: boole
             <Inspector id="scenes" key={editing.sceneId ?? "new"} label={t("scenes.title")}>
               <SceneForm
                 onEndFocus={() => setPreviewAtEnd(true)}
-                addingImages={images.adding}
-                imageAssets={images.assets}
-                onAddImages={() => void handleAddImages()}
                 onChange={(draft) => setEditing({ ...editing, draft })}
                 value={editing.draft}
               />

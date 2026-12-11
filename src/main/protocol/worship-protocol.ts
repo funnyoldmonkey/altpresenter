@@ -11,6 +11,7 @@ import { ensureThumbnail } from "../media/thumbnail-service";
 import { byteLru } from "./byte-lru";
 import { serveFile } from "./serve-file";
 import { renameWithRetry } from "../fs-retry";
+import { serveMotionPreview } from "../services/motion-preview";
 
 /** What `worship://wasm/` serves: the decoders `pdfjs.getDocument` fetches from its `wasmUrl`. */
 const PDFJS_WASM = new Set(["openjpeg.wasm", "jbig2.wasm", "qcms_bg.wasm"]);
@@ -105,6 +106,11 @@ export function registerWorshipProtocolHandler(mediaRepo: MediaRepo): void {
         }
         case "logo": {
           return serveFile(request, getSettingsRepo().get("logo.path"));
+        }
+        case "motion-preview": {
+          // worship://motion-preview/<token> — a Motion BG Finder result's small
+          // rendition, streamed from Pixabay (`services/motion-preview.ts`).
+          return serveMotionPreview(request, segments[0]);
         }
         case "deck": {
           // worship://deck/<deckId>/part/<part> and …/font/<part>: a picture

@@ -41,7 +41,7 @@ Pre-built installers are published automatically via GitHub Releases from [`funn
 
 ### Live Projection, Independent Backgrounds (`BG`) & Control
 - **Two-Step Service Flow:** Queue and inspect items in **Preview** before sending them **LIVE** to the congregation screen.
-- **Persistent Independent Backgrounds (`BG`):** Select any still image (`IMG`) or looping video (`VIDEO`) background—or **None (Black)**—from the top-bar **`BG`** popup. Backgrounds sit on a dedicated stage layer shared seamlessly across **Songs** and **Bible** verses so switching between Scripture and worship never restarts a background loop or cuts the picture.
+- **Persistent Independent Backgrounds (`BG`):** Select any still image (`IMG`) or looping video (`VIDEO`) background—or **None (Black)**—from the top-bar **`BG`** popup. Backgrounds sit on a dedicated stage layer shared seamlessly across **Songs**, **Bible** verses and **Timers** (countdown, countdown to time, clock, stopwatch), so going from a pre-service countdown into worship or Scripture never restarts a background loop or cuts the picture.
 - **Dedicated Backgrounds Folder:** Configured during the welcome wizard (or **Settings › System › File folders** with standard **Choose folder…** and **Reset** controls), automatically stocked with starter backgrounds and updated live whenever new images or looping videos are dropped into the folder (plus instant **Refresh** and **Open folder** buttons inside **`BG`**).
 - **Clean Launch Behavior:** Displays a branded startup splash screen and starts without taking over the projector display until an operator explicitly triggers **LIVE**, **LOGO**, or **BLACK**.
 - **`STOP` Control:** Immediately closes the live projection window at any moment, returning the second screen to its own desktop or external content.
@@ -59,12 +59,15 @@ Pre-built installers are published automatically via GitHub Releases from [`funn
 ### Presentations, Media & Worship Songs
 - **Native Slide Engine:** Renders `.ppt`, `.pptx`, `.pps`, `.ppsx`, `.odp`, and `.pdf` natively with slide timings and embedded audio — no external office suite required.
 - **Standalone Media Engine (`libmpv`) & Built-In YouTube Downloader:** Plays AVI, WMV, ProRes, AC3, MP4, MP3, and more smoothly in a separate process without transcoding or modifying source files. Includes a dedicated **Settings › YouTube Downloader** panel powered by managed `yt-dlp` and `ffmpeg` (auto-checking tool updates inside Settings) with thumbnail previews, MP4 video resolutions (up to 8K/4K/1080p/720p), MP3 audio bitrates (320/256/192/128 kbps), fast multi-fragment downloads saved directly to your Videos or Audio folders, live percentage/speed readout, background continuation, and a global completion toast.
-- **Unified Song Style, Automatic Lyrics Finder & Compact Lyric Lists:** Auto-structures verses and choruses, scales typography uniformly across every slide of a song, includes **Settings › Lyrics Finder** directly above **YouTube Downloader** (searches automatically in the background by **Song title** or **Part of lyrics**, lists up to 10 matches with title/artist for click-to-preview auto-sectioned lyrics and 1-click **New Song** pre-fill, plus an **Open Ultimate Guitar** browser fallback and chord-sheet paste cleaner), displays songs as compact EasyWorship-style text rows in **Preview** and **Live** (`V1`, `C`, etc. shown once per contiguous section with color-coded section bars, no slide-number clutter, and 16:9 visual cards retained inside the Song Editor), lets you customize typography, margins, outline, slide fade, translation styling, and CCLI footers in one **Song Style** editor (under the Songs palette icon), adds an eye toggle (`T`) to hide/show lyrics over the active background, displays live keyboard shortcut badges (`V1 [1]`, `C [C]`, `B [P]`, `PC [R]`, `I [I]`, `E [F]`), supports CCLI CSV reporting, and imports from **EasyWorship**, **OpenLP**, **OpenLyrics**, **SongSelect (`.txt`)**, and **ChordPro**.
+- **Audio as a Full-Width List:** **Media › Audio** shows audio files as compact full-width rows (like the **Songs** tab) so whole file names are readable, with the red on-air rail on the track playing live, a **Missing** badge for moved files, the full path on hover, and the same click-to-preview, double-click-to-play, drag-to-schedule, search, sort, linked folders and keyboard (`Tab` then `↑` / `↓`) as before. Videos, Images and Presentations stay as thumbnail grids.
+- **Built-In Image Finder (Pixabay):** **Settings › Image Finder** (directly below **Lyrics Finder**) searches free Pixabay photos with your own free Pixabay API key (saved locally on that computer only), shows up to **10 landscape, safe-search matches** per search, and lets you select one or more and download them straight into your **Images** folder (**Media › Images**) or your **Backgrounds** folder (top-bar **`BG`** popup) — you choose which. Images are saved at projector-friendly sizes (up to 1920 px wide), and images you already downloaded are skipped instead of duplicated.
+- **Built-In Motion BG Finder (Pixabay):** **Settings › Motion BG Finder** (directly below **Image Finder**) uses the same Pixabay key to search free **motion graphics** (no filmed footage), up to **10 landscape clips** per search, and downloads one or more straight into your **Backgrounds** folder at about **1080p** (H.264 MP4) with live progress, ready to loop from the top-bar **`BG`** popup.
+- **Unified Song Style, Automatic Lyrics Finder & Compact Lyric Lists:** Auto-structures verses and choruses, scales typography uniformly across every slide of a song, includes **Settings › Lyrics Finder** directly above **Image Finder** (searches automatically in the background by **Song title** or **Part of lyrics**, lists up to 10 matches with title/artist for click-to-preview auto-sectioned lyrics and 1-click **New Song** pre-fill, plus an **Open Ultimate Guitar** browser fallback and chord-sheet paste cleaner), displays songs as compact EasyWorship-style text rows in **Preview** and **Live** (`V1`, `C`, etc. shown once per contiguous section with color-coded section bars, no slide-number clutter, and 16:9 visual cards retained inside the Song Editor), lets you customize typography, margins, outline, slide fade, translation styling, and CCLI footers in one **Song Style** editor (under the Songs palette icon), adds an eye toggle (`T`) to hide/show lyrics over the active background, displays live keyboard shortcut badges (`V1 [1]`, `C [C]`, `B [P]`, `PC [R]`, `I [I]`, `E [F]`), supports CCLI CSV reporting, and imports from **EasyWorship**, **OpenLP**, **OpenLyrics**, **SongSelect (`.txt`)**, and **ChordPro**.
 
 ### Stage Display, Broadcast NDI® & Reliability
 - **Musician Stage Screen:** Dedicated third-screen layout displaying current/next lyrics with chords, clock, countdowns, and stage alerts.
 - **NDI® Network Output:** Streams projection video and app audio over local gigabit Ethernet or Wi-Fi to OBS, vMix, or studio switchers (requires the free [NDI runtime](https://ndi.video/)).
-- **Timers, Overlays & Backups:** Countdown, clock, stopwatch, lower-third speaker plates, daily verified database backups, portable USB backup restore, and automatic file relinking.
+- **Timers, Overlays & Backups:** Countdown, countdown to time, clock and stopwatch drawn over the shared **`BG`** layer, lower-third speaker plates, daily verified database backups, portable USB backup restore, and automatic file relinking.
 - **English-First Interface & Themes:** Clean English interface with light and dark themes.
 
 ---
@@ -102,6 +105,28 @@ While a song is **LIVE**, press a key to jump directly to a section (or hold `Sh
 ---
 
 ## Changelog
+
+### `v1.0.9`
+
+**Image Finder & Motion BG Finder (Pixabay), Audio List View, Timers on `BG` & Cleaner About Page**
+
+- **Settings › Image Finder (Below Lyrics Finder):**
+  - Paste your free **Pixabay API key** once (from [pixabay.com/api/docs](https://pixabay.com/api/docs/), with a **Get a key** shortcut in the panel). It is saved locally on this computer only, never inside the app or its repository, and can be removed at any time with **Remove key**.
+  - Search by keywords (e.g. *sunset mountains*, *worship lights*, *wooden cross*) to see up to **10 landscape, safe-search photos** with thumbnails, size and photographer, then click to select one or more (or **Select all**) and press **Download**.
+  - Choose where the images go — **Images** or **Backgrounds** (one or the other, never both). They appear right away in **Media › Images** or the next time you open the top-bar **`BG`** popup, and **Open folder** jumps straight to them.
+  - Saves projector-friendly sizes (up to 1920 px wide; a standard Pixabay key provides 1280 px), skips images already downloaded instead of duplicating them, reports any image that could not be downloaded, and caches repeated searches for 24 hours as Pixabay asks.
+- **Settings › Motion BG Finder (Below Image Finder):**
+  - Uses the same Pixabay API key saved in **Image Finder** (with an **Open Image Finder** shortcut when no key is saved yet).
+  - Searches **motion graphics only** (animated backgrounds, no filmed footage), showing up to **10 landscape, safe-search clips** with thumbnails, duration, resolution and file size. **Hover over a clip to preview it moving** (silent, looping, streamed in a small size without saving anything), then click to select one or more (or **Select all**) and press **Download**.
+  - Always saves to your **Backgrounds** folder (shown under **Save to**), so the clips appear in the top-bar **`BG`** popup as looping `VIDEO` backgrounds.
+  - Downloads the version closest to **1080p** (never 4K, even when Pixabay offers it) as H.264 MP4, with a live **Downloading 2 of 4…** progress bar; unfinished downloads never appear in **`BG`**, failed ones leave nothing behind, and clips already downloaded are skipped.
+- **Media › Audio as a Full-Width List:**
+  - *Before:* Audio files showed as small thumbnail tiles with a music-note icon, cutting long file names off at the tile's width.
+  - *Now:* Compact full-width rows matching the **Songs** tab, so whole file names (artist, key, version) are readable. The track playing live shows the red on-air rail; moved files show **Missing**; resting the pointer shows the full path. Click to preview, double-click to play live, drag to the schedule, search, sort, linked folders and keyboard walking (`Tab`, then `↑` / `↓` / `Home` / `End`) all work as before. **Videos**, **Images** and **Presentations** keep their thumbnail grids.
+- **Timers on the Shared `BG` Layer:**
+  - All four timer types (**Countdown**, **Countdown to time**, **Clock**, **Stopwatch**) now draw over the top-bar **`BG`** image or looping video, exactly like Songs and Bible, so a pre-service countdown over a motion background flows into the first song or Scripture without the loop cutting or restarting. **None (Black)** shows the timer on plain black; **BLACK** / **LOGO** pause the background as before.
+  - Removed the **Background** section from the Timer editor (its preview shows your current **`BG`** instead). Older timers keep their saved settings untouched; their old background is simply no longer drawn.
+- **About:** Removed the **License / Source code** row from **Settings › About**.
 
 ### `v1.0.8`
 
@@ -274,11 +299,11 @@ npm.cmd run build
 
 Releases are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
-1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.8`).
+1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.9`).
 2. Commit and push to `main`, then push a matching tag:
    ```bash
-   git tag v1.0.8
-   git push origin v1.0.8
+   git tag v1.0.9
+   git push origin v1.0.9
    ```
 3. GitHub Actions validates that the tag matches `package.json`, builds Windows (`AltPresenter-win-x64.exe` + `latest.yml` + `.blockmap`) and macOS (`AltPresenter-mac-arm64.dmg` + `latest-mac.yml` + `.blockmap`) in parallel, and publishes the GitHub Release marked **Latest** so installed copies receive the in-app update notification.
 

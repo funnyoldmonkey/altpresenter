@@ -1,6 +1,8 @@
 import { useMemo } from "react";
 import { OutputView } from "@renderer/components/shared/output-view";
 import { timerOutputFor } from "@renderer/lib/utility-output";
+import { previewStageBackgroundFields } from "@renderer/lib/song-output";
+import { useSettingsStore } from "@renderer/stores/settings.store";
 import { editorRestingClock } from "@shared/timer";
 import { isCountdownTool } from "@shared/types/timer";
 import { INSTANT_TRANSITION } from "@shared/types/projection";
@@ -36,6 +38,8 @@ import type { SceneDraft } from "./scene-draft";
  * Only the picture: the editor's `EditorStage` frames it.
  */
 export function ScenePreview({ atEnd, draft }: { atEnd: boolean; draft: SceneDraft }) {
+  // A time scene draws over the top bar's BG (owner, 2026-12-11), so its editor shows that one, as Song Style does.
+  const activeBackground = useSettingsStore((s) => s.settings["backgrounds.active"]);
   const output = useMemo(() => {
     const scene = { ...draft, id: 0 };
     // Held rather than running: a preview that kept counting into overrun
@@ -50,8 +54,9 @@ export function ScenePreview({ atEnd, draft }: { atEnd: boolean; draft: SceneDra
       slideVideo: null,
       plates: [],
       transition: INSTANT_TRANSITION,
+      ...previewStageBackgroundFields(activeBackground),
     };
-  }, [atEnd, draft]);
+  }, [activeBackground, atEnd, draft]);
 
   return <OutputView mode="preview" output={output} />;
 }

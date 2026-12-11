@@ -25,6 +25,8 @@ import type { CloseDecision } from "@shared/types/window";
 import type { DecoderSupport } from "@shared/types/media";
 import type { YoutubeDownloadRequest, YoutubeToolId } from "@shared/types/youtube";
 import type { LyricsOpenSearchRequest } from "@shared/types/lyrics";
+import type { ImageDestination, ImageDownloadRequest } from "@shared/types/images";
+import type { MotionDownloadRequest } from "@shared/types/motion";
 
 /** Thin per-domain facade over `invoke` — pure readability sugar in the
  *  renderer, not a second definition of the contract: every method's types
@@ -251,5 +253,15 @@ export const api = {
     scanPage: () => invoke("lyrics:scanPage", undefined),
     closeBrowser: () => invoke("lyrics:closeBrowser", undefined),
     status: () => invoke("lyrics:status", undefined),
+  },
+  images: {
+    search: (query: string) => invoke("images:search", { query }),
+    download: (req: ImageDownloadRequest) => invoke("images:download", req),
+    openFolder: (destination: ImageDestination) => invoke("images:openFolder", { destination }),
+    openKeyPage: () => invoke("images:openKeyPage", undefined),
+  },
+  motion: {
+    search: (query: string) => invoke("motion:search", { query }),
+    download: (req: MotionDownloadRequest) => invoke("motion:download", req),
   },
 };
