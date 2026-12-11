@@ -59,7 +59,7 @@ Pre-built installers are published automatically via GitHub Releases from [`funn
 ### Presentations, Media & Worship Songs
 - **Native Slide Engine:** Renders `.ppt`, `.pptx`, `.pps`, `.ppsx`, `.odp`, and `.pdf` natively with slide timings and embedded audio — no external office suite required.
 - **Standalone Media Engine (`libmpv`) & Built-In YouTube Downloader:** Plays AVI, WMV, ProRes, AC3, MP4, MP3, and more smoothly in a separate process without transcoding or modifying source files. Includes a dedicated **Settings › YouTube Downloader** panel powered by managed `yt-dlp` and `ffmpeg` (auto-checking tool updates inside Settings) with thumbnail previews, MP4 video resolutions (up to 8K/4K/1080p/720p), MP3 audio bitrates (320/256/192/128 kbps), fast multi-fragment downloads saved directly to your Videos or Audio folders, live percentage/speed readout, background continuation, and a global completion toast.
-- **Unified Song Style, Lyrics Finder & Compact Lyric Lists:** Auto-structures verses and choruses, scales typography uniformly across every slide of a song, includes **Settings › Lyrics Finder** directly above **YouTube Downloader** (mutually-exclusive Title or Lyrics search opening an integrated Ultimate Guitar browser plus chord-sheet paste cleanup that strips chords, tabs, and capo notes while preserving `[Verse 1]` / `[Chorus]` sections and opens straight into a pre-filled **New Song** editor), displays songs as compact EasyWorship-style text rows in **Preview** and **Live** (`V1`, `C`, etc. shown once per contiguous section with color-coded section bars, no slide-number clutter, and 16:9 visual cards retained inside the Song Editor), lets you customize typography, margins, outline, slide fade, translation styling, and CCLI footers in one **Song Style** editor (under the Songs palette icon), adds an eye toggle (`T`) to hide/show lyrics over the active background, displays live keyboard shortcut badges (`V1 [1]`, `C [C]`, `B [P]`, `PC [R]`, `I [I]`, `E [F]`), supports CCLI CSV reporting, and imports from **EasyWorship**, **OpenLP**, **OpenLyrics**, **SongSelect (`.txt`)**, and **ChordPro**.
+- **Unified Song Style, Automatic Lyrics Finder & Compact Lyric Lists:** Auto-structures verses and choruses, scales typography uniformly across every slide of a song, includes **Settings › Lyrics Finder** directly above **YouTube Downloader** (searches automatically in the background by **Song title** or **Part of lyrics**, lists up to 10 matches with title/artist for click-to-preview auto-sectioned lyrics and 1-click **New Song** pre-fill, plus an **Open Ultimate Guitar** browser fallback and chord-sheet paste cleaner), displays songs as compact EasyWorship-style text rows in **Preview** and **Live** (`V1`, `C`, etc. shown once per contiguous section with color-coded section bars, no slide-number clutter, and 16:9 visual cards retained inside the Song Editor), lets you customize typography, margins, outline, slide fade, translation styling, and CCLI footers in one **Song Style** editor (under the Songs palette icon), adds an eye toggle (`T`) to hide/show lyrics over the active background, displays live keyboard shortcut badges (`V1 [1]`, `C [C]`, `B [P]`, `PC [R]`, `I [I]`, `E [F]`), supports CCLI CSV reporting, and imports from **EasyWorship**, **OpenLP**, **OpenLyrics**, **SongSelect (`.txt`)**, and **ChordPro**.
 
 ### Stage Display, Broadcast NDI® & Reliability
 - **Musician Stage Screen:** Dedicated third-screen layout displaying current/next lyrics with chords, clock, countdowns, and stage alerts.
@@ -103,13 +103,20 @@ While a song is **LIVE**, press a key to jump directly to a section (or hold `Sh
 
 ## Changelog
 
+### `v1.0.8`
+
+**Automatic In-App Lyrics Finder & Release Pipeline Fix**
+
+- **Automatic Background Search in Settings › Lyrics Finder:**
+  - Searching by **Song title** or **Part of lyrics** now runs silently in the background via LRCLIB (no browser popup needed), returning up to **10 matching songs** (Title + Artist/Singer) inside Settings so you can click any entry to preview auto-sectioned lyrics (`[Verse 1]`, `[Chorus]`, `[Bridge]`) before importing into the **New Song** editor.
+  - Displays **"No matching songs found"** cleanly when empty and preserves **Open Ultimate Guitar** (browser fallback) plus the **Paste Chords or Lyrics** cleaner underneath.
+- **Release Workflow:** Fixed draft release publishing (`--draft=false --prerelease=false --latest`) when retrying a tag in `.github/workflows/release.yml`.
+
 ### `v1.0.7`
 
-**Lyrics Finder Navigation & Smart Lyric Search**
+**Lyrics Finder & Rich Startup Loading Screen**
 
-- **Settings › Lyrics Finder (Above YouTube Downloader):**
-  - Search Ultimate Guitar directly by **Song title** *or* search the web by **Part of lyrics** (`<lyrics> chords lyrics`, without restrictive `site:` or strict quotes) in an integrated AltPresenter browser window where clicking search results and song links navigates smoothly inside the window.
-  - Automatically strips guitar chords, inline `[ch]`/`[G]` chords, tabs, fingering diagrams, and capo/strumming metadata while preserving and normalizing sections (`[Verse 1]`, `[Pre-Chorus]`, `[Chorus]`, `[Bridge]`, `[Ending]`), supports scanning Ultimate Guitar chord pages as well as general lyric pages (plus direct chord-sheet paste), shows a first-verse sample preview, and opens straight into a pre-filled **New Song** editor ready for quick edits and saving.
+- **Settings › Lyrics Finder (Above YouTube Downloader):** Added initial Ultimate Guitar browser search (by **Song title** or **Part of lyrics**), chord-sheet cleaner, paste-lyrics importer, and pre-fill handoff to the **New Song** editor, plus allowed full link navigation inside the embedded Lyrics Finder browser window.
 
 ### `v1.0.6`
 
@@ -267,11 +274,11 @@ npm.cmd run build
 
 Releases are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
-1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.7`).
+1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.8`).
 2. Commit and push to `main`, then push a matching tag:
    ```bash
-   git tag v1.0.7
-   git push origin v1.0.7
+   git tag v1.0.8
+   git push origin v1.0.8
    ```
 3. GitHub Actions validates that the tag matches `package.json`, builds Windows (`AltPresenter-win-x64.exe` + `latest.yml` + `.blockmap`) and macOS (`AltPresenter-mac-arm64.dmg` + `latest-mac.yml` + `.blockmap`) in parallel, and publishes the GitHub Release marked **Latest** so installed copies receive the in-app update notification.
 

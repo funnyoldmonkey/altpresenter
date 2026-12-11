@@ -7,7 +7,7 @@ import type {
   YoutubeToolId,
   YoutubeToolsState,
 } from "../types/youtube";
-import type { LyricsBrowserStatus, LyricsOpenSearchRequest } from "../types/lyrics";
+import type { LyricsAutoSearchResponse, LyricsBrowserStatus, LyricsOpenSearchRequest } from "../types/lyrics";
 import type { DisplayInfo, ProjectorFit } from "../types/display";
 import type {
   DecoderSupport,
@@ -511,6 +511,7 @@ export type IpcContract = {
   "youtube:downloadStatus": { req: void; res: YoutubeDownloadState };
   "youtube:openFolder": { req: { kind: "video" | "audio" }; res: void };
 
+  "lyrics:search": { req: LyricsOpenSearchRequest; res: LyricsAutoSearchResponse };
   "lyrics:openSearch": { req: LyricsOpenSearchRequest; res: LyricsBrowserStatus };
   "lyrics:scanPage": { req: void; res: LyricsBrowserStatus };
   "lyrics:closeBrowser": { req: void; res: void };
