@@ -2,12 +2,14 @@ import path from "node:path";
 import fs from "node:fs";
 import { shell } from "electron";
 import { ASSET_EXTENSIONS, type AssetKind } from "@shared/constants";
+import type { MediaFolderListing, MediaSubfolder } from "@shared/types/media";
 import { IpcError } from "@shared/ipc/result";
 import type { Handlers } from "../register";
 import { getMediaRepo, getProgramsRepo, getSettingsRepo, getSongsRepo } from "../../services/repos";
 import { followMove, moveBetween, namesOf, type PathMove } from "../../services/relocate-move";
 import { removeMediaAsset } from "../../services/removal";
 import { importPaths } from "../../services/library-import";
+import { copyFilesToMediaFolder, isLinkedOrSubfolder } from "../../services/media-copy";
 import { broadcast } from "../../services/broadcast";
 import { forgetEngineAsset, notifyMediaChanged } from "../../media/engine-assets";
 import { showOpenDialogFor } from "../open-dialog";
@@ -28,7 +30,9 @@ export const libraryHandlers: Pick<
   | "library:relocateFolder"
   | "library:setLinkedAudio"
   | "library:listFolder"
+  | "library:listFolderEntries"
   | "library:openFolder"
+  | "library:copyToFolder"
 > = {
   // A pure read: the "is this file still there?" sweep no longer runs inline
   // on every list — see `services/library-sweeper.ts`. `missingSince` can lag
@@ -131,9 +135,8 @@ export const libraryHandlers: Pick<
   },
 
   "library:openFolder": async ({ kind, path: folderPath }) => {
-    // Only a folder the operator linked in this tab: `shell.openPath` would just as well run a program it was given.
-    const linked = getSettingsRepo().get("library.linkedFolders")[kind] ?? [];
-    if (!linked.includes(folderPath)) {
+    // Only a folder the operator linked in this tab (or a subfolder of it): `shell.openPath` would otherwise run arbitrary paths.
+    if (!isLinkedOrSubfolder(kind, folderPath)) {
       throw new IpcError({ code: "INVALID_ARGUMENT", message: "Not a linked folder." });
     }
     const isFolder = await fs.promises
@@ -145,33 +148,50 @@ export const libraryHandlers: Pick<
     if (error) throw new IpcError({ code: "UNKNOWN", message: error });
   },
 
-  "library:listFolder": async ({ kind, path: folderPath }) => {
-    let entries: fs.Dirent[];
-    try {
-      // Asynchronous on purpose: a linked folder is routinely a USB stick or
-      // an SMB share, where a directory listing can take seconds. Done
-      // synchronously it froze the main process — which means it froze the
-      // PROJECTION — for as long as the drive took to answer.
-      entries = await fs.promises.readdir(folderPath, { withFileTypes: true });
-    } catch {
-      // Not `[]`: an unplugged USB stick, or one that came back as F: instead
-      // of E:, looked exactly like an empty folder, with nothing to say the
-      // folder itself was gone.
-      throw new IpcError({ code: "FOLDER_MISSING", message: mt("library.folderMissing") });
+  "library:copyToFolder": ({ kind, folderPath, sourcePaths }) => copyFilesToMediaFolder(kind, folderPath, sourcePaths),
+
+  "library:listFolder": async ({ kind, path: folderPath }) => (await scanFolderEntries(kind, folderPath)).assets,
+
+  "library:listFolderEntries": async ({ kind, path: folderPath }) => {
+    if (!isLinkedOrSubfolder(kind, folderPath)) {
+      throw new IpcError({ code: "INVALID_ARGUMENT", message: "Not a linked folder." });
     }
-    const extensions = new Set<string>(ASSET_EXTENSIONS[kind]);
-    const matched = entries
-      .filter((entry) => entry.isFile() && extensions.has(path.extname(entry.name).slice(1).toLowerCase()))
-      .map((entry) => path.join(folderPath, entry.name));
-    // Read-only from the caller's point of view: it returns the fresh list
-    // directly, so it must never broadcast `library-changed` — see the
-    // block comment on `importPaths` for why that would loop.
-    const listed = await importPaths(matched, kind, { inLibrary: false, emitChanged: false });
-    // Only after a listing that worked: an unplugged drive threw above and marks nothing.
-    await getMediaRepo().markAbsentFromFolder(kind, folderPath, matched);
-    return listed;
+    return scanFolderEntries(kind, folderPath);
   },
 };
+
+async function scanFolderEntries(kind: AssetKind, folderPath: string): Promise<MediaFolderListing> {
+  let entries: fs.Dirent[];
+  try {
+    // Asynchronous on purpose: a linked folder is routinely a USB stick or
+    // an SMB share, where a directory listing can take seconds. Done
+    // synchronously it froze the main process — which means it froze the
+    // PROJECTION — for as long as the drive took to answer.
+    entries = await fs.promises.readdir(folderPath, { withFileTypes: true });
+  } catch {
+    // Not `[]`: an unplugged USB stick, or one that came back as F: instead
+    // of E:, looked exactly like an empty folder, with nothing to say the
+    // folder itself was gone.
+    throw new IpcError({ code: "FOLDER_MISSING", message: mt("library.folderMissing") });
+  }
+
+  const folders: MediaSubfolder[] = entries
+    .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
+    .map((entry) => ({ name: entry.name, path: path.join(folderPath, entry.name) }))
+    .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base", numeric: true }));
+
+  const extensions = new Set<string>(ASSET_EXTENSIONS[kind]);
+  const matched = entries
+    .filter((entry) => entry.isFile() && extensions.has(path.extname(entry.name).slice(1).toLowerCase()))
+    .map((entry) => path.join(folderPath, entry.name));
+  // Read-only from the caller's point of view: it returns the fresh list
+  // directly, so it must never broadcast `library-changed` — see the
+  // block comment on `importPaths` for why that would loop.
+  const listed = await importPaths(matched, kind, { inLibrary: false, emitChanged: false });
+  // Only after a listing that worked: an unplugged drive threw above and marks nothing.
+  await getMediaRepo().markAbsentFromFolder(kind, folderPath, matched);
+  return { assets: listed, folders };
+}
 
 /** `move`'s consequences (none for `null`), and the news of every library kind
  *  that changed, `alsoChanged` included: the grids, the preview and the

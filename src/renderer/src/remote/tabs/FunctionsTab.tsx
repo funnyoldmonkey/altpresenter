@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "@renderer/lib/i18n/i18n-provider";
 import { Button, Icon, type IconName } from "@renderer/components/ui";
 import type { RemotePlateRow, RemoteTimerRow } from "@shared/types/remote";
@@ -8,14 +8,40 @@ import { PickRow, TabSection, type RemoteContext } from "../RemoteApp";
 const TOOL_ICON: Record<string, IconName> = { countdown: "hourglass", "countdown-to-time": "alarm", clock: "clock", stopwatch: "timer" };
 
 /** Timers and overlays, like the PC's Functions tab: picked here, sent with GO LIVE. */
-export function FunctionsTab({ context }: { context: RemoteContext }) {
+export function FunctionsTab({ active = true, context }: { active?: boolean; context: RemoteContext }) {
   const t = useT();
   const [timers, setTimers] = useState<RemoteTimerRow[] | null>(null);
   const [plates, setPlates] = useState<RemotePlateRow[] | null>(null);
-  useEffect(() => {
-    void rpc<RemoteTimerRow[]>({ op: "timers" }).then(setTimers).catch(() => setTimers([]));
-    void rpc<RemotePlateRow[]>({ op: "plates" }).then(setPlates).catch(() => setPlates([]));
+  const reqIdRef = useRef(0);
+
+  const loadFunctions = useCallback((initial: boolean) => {
+    const reqId = ++reqIdRef.current;
+    void rpc<RemoteTimerRow[]>({ op: "timers" })
+      .then((list) => {
+        if (reqIdRef.current === reqId) setTimers(list);
+      })
+      .catch(() => {
+        if (reqIdRef.current === reqId && initial) setTimers([]);
+      });
+    void rpc<RemotePlateRow[]>({ op: "plates" })
+      .then((list) => {
+        if (reqIdRef.current === reqId) setPlates(list);
+      })
+      .catch(() => {
+        if (reqIdRef.current === reqId && initial) setPlates([]);
+      });
   }, []);
+
+  useEffect(() => {
+    loadFunctions(true);
+  }, [loadFunctions]);
+
+  const wasActiveRef = useRef(active);
+  useEffect(() => {
+    const wasActive = wasActiveRef.current;
+    wasActiveRef.current = active;
+    if (active && !wasActive) loadFunctions(false);
+  }, [active, loadFunctions]);
   const live = context.state.live;
   const liveTimer = live.kind === "timer" ? live.sceneId : null;
   const ready = context.ready?.target;

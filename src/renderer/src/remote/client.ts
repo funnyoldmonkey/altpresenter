@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { AssetKind } from "@shared/constants";
 import type { RemoteRequest, RemoteState } from "@shared/types/remote";
 
 /**
@@ -75,6 +76,58 @@ export function thumbUrl(assetId: number): string {
 
 export function slideUrl(worshipUrl: string): string {
   return `/api/slide?k=${key ?? ""}&u=${encodeURIComponent(worshipUrl)}`;
+}
+
+export function downloadMediaUrl(assetId: number): string {
+  return `/api/media/download/${assetId}?k=${key ?? ""}`;
+}
+
+export function uploadMediaFile(
+  kind: AssetKind,
+  folder: string | null,
+  file: File,
+  onProgress?: (percent: number) => void,
+): Promise<{ fileName: string; supported: boolean }> {
+  return new Promise((resolve, reject) => {
+    if (!key) {
+      reject(new UnpairedError("Not paired"));
+      return;
+    }
+    const params = new URLSearchParams({
+      kind,
+      name: file.name || `upload-${Date.now()}`,
+      ...(folder !== null ? { folder } : {}),
+    });
+    const xhr = new XMLHttpRequest();
+    xhr.open("POST", `/api/media/upload?${params.toString()}`);
+    xhr.setRequestHeader("X-Remote-Key", key);
+    xhr.upload.onprogress = (event) => {
+      if (event.lengthComputable && event.total > 0) {
+        onProgress?.(Math.min(100, Math.round((event.loaded / event.total) * 100)));
+      }
+    };
+    xhr.onload = () => {
+      if (xhr.status === 401) {
+        reject(new UnpairedError("Not paired"));
+        return;
+      }
+      try {
+        const body = JSON.parse(xhr.responseText) as
+          | { ok: true; data: { fileName: string; supported: boolean } }
+          | { ok: false; error: string };
+        if (xhr.status >= 200 && xhr.status < 300 && body.ok) {
+          resolve(body.data);
+        } else {
+          reject(new Error(!body.ok ? body.error : `HTTP ${xhr.status}`));
+        }
+      } catch {
+        reject(new Error(`HTTP ${xhr.status}`));
+      }
+    };
+    xhr.onerror = () => reject(new Error("Upload failed. Check your connection."));
+    xhr.onabort = () => reject(new Error("Upload canceled."));
+    xhr.send(file);
+  });
 }
 
 export type Connection = "connecting" | "online" | "offline" | "unpaired";

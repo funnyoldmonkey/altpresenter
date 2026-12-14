@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useT } from "@renderer/lib/i18n/i18n-provider";
 import { Input } from "@renderer/components/ui";
 import { normalizeForSearch } from "@renderer/lib/utils";
@@ -6,21 +6,31 @@ import type { RemoteSongRow } from "@shared/types/remote";
 import { rpc } from "../client";
 import { PickRow, TabSection, type RemoteContext } from "../RemoteApp";
 
-export function SongsTab({ context }: { context: RemoteContext }) {
+export function SongsTab({ active = true, context }: { active?: boolean; context: RemoteContext }) {
   const t = useT();
   const [songs, setSongs] = useState<RemoteSongRow[] | null>(null);
   const [query, setQuery] = useState("");
-  useEffect(() => {
-    let alive = true;
+  const reqIdRef = useRef(0);
+
+  const loadSongs = useCallback(() => {
+    const reqId = ++reqIdRef.current;
     void rpc<RemoteSongRow[]>({ op: "songs" })
       .then((list) => {
-        if (alive) setSongs(list);
+        if (reqIdRef.current === reqId) setSongs(list);
       })
       .catch(() => undefined);
-    return () => {
-      alive = false;
-    };
   }, []);
+
+  useEffect(() => {
+    loadSongs();
+  }, [loadSongs]);
+
+  const wasActiveRef = useRef(active);
+  useEffect(() => {
+    const wasActive = wasActiveRef.current;
+    wasActiveRef.current = active;
+    if (active && !wasActive) loadSongs();
+  }, [active, loadSongs]);
   const shown = useMemo(() => {
     const needle = normalizeForSearch(query.trim());
     if (!songs || !needle) return songs ?? [];

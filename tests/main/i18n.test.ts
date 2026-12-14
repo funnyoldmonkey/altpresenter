@@ -88,4 +88,10 @@ describe("dictionaries", () => {
       expect(found.map(([key, value]) => `${key}: ${value}`)).toEqual([]);
     },
   );
+
+  test("interpolates resources.dropCopied singular and plural without leaking raw plural syntax", () => {
+    const dropCopied = (en as { resources: { dropCopied: string } }).resources.dropCopied;
+    expect(interpolate(dropCopied, { count: 1, folder: "Videos" }, "en")).toBe("Copied 1 file to Videos");
+    expect(interpolate(dropCopied, { count: 3, folder: "Videos" }, "en")).toBe("Copied 3 files to Videos");
+  });
 });

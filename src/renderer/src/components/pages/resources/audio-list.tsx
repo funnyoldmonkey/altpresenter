@@ -3,11 +3,13 @@ import { useT } from "@renderer/lib/i18n/i18n-provider";
 import { Badge, Icon, ListRow } from "@renderer/components/ui";
 import { isPointerFocused } from "@renderer/lib/focus-modality";
 import { useAudioStore } from "@renderer/stores/audio.store";
-import type { MediaAsset } from "@shared/types/media";
+import type { MediaAsset, MediaSubfolder } from "@shared/types/media";
 
 type AudioListProps = {
   assets: readonly MediaAsset[];
+  folders?: readonly MediaSubfolder[] | undefined;
   label: string;
+  onOpenFolder?: ((folderPath: string) => void) | undefined;
   onPreview: (asset: MediaAsset) => void;
   onGoLive: (asset: MediaAsset) => void;
   onDragStart: (event: DragEvent<HTMLLIElement>, asset: MediaAsset) => void;
@@ -22,7 +24,16 @@ type AudioListProps = {
  * reached with Tab, ↑/↓/Home/End walk the rows; on a row the mouse clicked the
  * arrows stay the operator's shortcuts (↑/↓ move PREVIEW, ←/→ move LIVE).
  */
-export function AudioList({ assets, label, onDragStart, onGoLive, onPreview, selectedId }: AudioListProps) {
+export function AudioList({
+  assets,
+  folders = [],
+  label,
+  onDragStart,
+  onGoLive,
+  onOpenFolder,
+  onPreview,
+  selectedId,
+}: AudioListProps) {
   const t = useT();
   // A string, so the list re-renders when the set of live files changes — not on every volume or position tick.
   const liveKey = useAudioStore((s) =>
@@ -34,30 +45,41 @@ export function AudioList({ assets, label, onDragStart, onGoLive, onPreview, sel
   const liveIds = new Set(liveKey ? liveKey.split(",").map(Number) : []);
   const [focusedIndex, setFocusedIndex] = useState(0);
   const listRef = useRef<HTMLUListElement>(null);
-  const rover = Math.min(focusedIndex, Math.max(0, assets.length - 1));
+  const totalCount = folders.length + assets.length;
+  const rover = Math.min(focusedIndex, Math.max(0, totalCount - 1));
 
   function focusRow(index: number): void {
-    const next = Math.max(0, Math.min(assets.length - 1, index));
+    const next = Math.max(0, Math.min(totalCount - 1, index));
     setFocusedIndex(next);
     listRef.current?.querySelector<HTMLElement>(`[data-audio-index="${next}"]`)?.focus();
   }
 
   function handleKeyDown(event: KeyboardEvent<HTMLUListElement>): void {
-    if (assets.length === 0 || isPointerFocused(event.target)) return;
+    if (totalCount === 0 || isPointerFocused(event.target)) return;
     const index = Number((event.target as HTMLElement).dataset["audioIndex"]);
     if (!Number.isInteger(index)) return;
-    const asset = assets[index];
+    if (event.key === "Enter" || event.key === " ") {
+      if (index < folders.length) {
+        const folder = folders[index];
+        if (folder && onOpenFolder) {
+          event.preventDefault();
+          onOpenFolder(folder.path);
+        }
+        return;
+      }
+      const asset = assets[index - folders.length];
+      if (asset) {
+        event.preventDefault();
+        onPreview(asset);
+      }
+      return;
+    }
     const moves: Record<string, number | undefined> = {
       ArrowDown: index + 1,
       ArrowUp: index - 1,
       Home: 0,
-      End: assets.length - 1,
+      End: totalCount - 1,
     };
-    if ((event.key === "Enter" || event.key === " ") && asset) {
-      event.preventDefault();
-      onPreview(asset);
-      return;
-    }
     const next = moves[event.key];
     if (next === undefined) return;
     event.preventDefault();
@@ -69,7 +91,23 @@ export function AudioList({ assets, label, onDragStart, onGoLive, onPreview, sel
        Same delegation as `VirtualGrid`: the tab stop is the focused row, and the
        list catches the keys only because they bubble from it. */
     <ul aria-label={label} className="flex flex-col gap-0.5" onKeyDown={handleKeyDown} ref={listRef}>
-      {assets.map((asset, index) => {
+      {folders.map((folder, index) => (
+        <ListRow
+          className="focus-ring-inset [contain-intrinsic-size:auto_2rem] [content-visibility:auto]"
+          data-audio-index={index}
+          data-testid="media-folder-row"
+          key={folder.path}
+          leading={<Icon className="text-accent-ink" name="folder" />}
+          onClick={() => onOpenFolder?.(folder.path)}
+          onFocus={() => setFocusedIndex(index)}
+          tabIndex={index === rover ? 0 : -1}
+          trailing={<Icon className="size-4 text-muted-foreground" name="chevronRight" />}
+        >
+          {folder.name}
+        </ListRow>
+      ))}
+      {assets.map((asset, assetIndex) => {
+        const index = folders.length + assetIndex;
         const missing = asset.missingSince !== null;
         return (
           <ListRow

@@ -41,9 +41,15 @@ export function RemoteApp() {
   const t = useT();
   const { connection, state, frameVersion } = useRemote();
   const [tab, setTab] = useState<TabId>("live");
+  const [visited, setVisited] = useState<readonly TabId[]>(["live"]);
   const [ready, setReady] = useState<Ready | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showPicture, setShowPicture] = useState(readPicturePref);
+
+  function selectTab(next: TabId) {
+    setTab(next);
+    setVisited((current) => (current.includes(next) ? current : [...current, next]));
+  }
 
   const act = useCallback(async (request: Parameters<typeof rpc>[0]) => {
     try {
@@ -96,7 +102,7 @@ export function RemoteApp() {
             )}
             data-testid={`remote-tab-${id}`}
             key={id}
-            onClick={() => setTab(id)}
+            onClick={() => selectTab(id)}
             role="tab"
             type="button"
           >
@@ -106,9 +112,9 @@ export function RemoteApp() {
         ))}
       </div>
 
-      <main className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <main className="min-h-0 flex-1 overflow-hidden">
         {context ? (
-          <TabBody context={context} tab={tab} />
+          <TabBody context={context} tab={tab} visited={visited} />
         ) : (
           <p className="p-6 text-center text-sm text-muted-foreground">{t("remote.connecting")}</p>
         )}
@@ -128,21 +134,36 @@ export function RemoteApp() {
   );
 }
 
-function TabBody({ context, tab }: { context: RemoteContext; tab: TabId }) {
-  switch (tab) {
-    case "live":
-      return <LiveTab context={context} />;
-    case "schedule":
-      return <ScheduleTab context={context} />;
-    case "bible":
-      return <BibleTab context={context} />;
-    case "songs":
-      return <SongsTab context={context} />;
-    case "media":
-      return <MediaTab context={context} />;
-    case "functions":
-      return <FunctionsTab context={context} />;
-  }
+function TabBody({ context, tab, visited }: { context: RemoteContext; tab: TabId; visited: readonly TabId[] }) {
+  return (
+    <>
+      {TABS.filter(({ id }) => visited.includes(id)).map(({ id }) => {
+        const active = id === tab;
+        return (
+          <div
+            className={active ? "h-full overflow-y-auto overscroll-contain" : "hidden"}
+            hidden={!active}
+            key={id}
+            role="tabpanel"
+          >
+            {id === "live" ? (
+              <LiveTab context={context} />
+            ) : id === "schedule" ? (
+              <ScheduleTab context={context} />
+            ) : id === "bible" ? (
+              <BibleTab context={context} />
+            ) : id === "songs" ? (
+              <SongsTab active={active} context={context} />
+            ) : id === "media" ? (
+              <MediaTab active={active} context={context} />
+            ) : (
+              <FunctionsTab active={active} context={context} />
+            )}
+          </div>
+        );
+      })}
+    </>
+  );
 }
 
 function ConnectionBadge({ connection }: { connection: Connection }) {
@@ -423,12 +444,16 @@ export function TabSection({
 }
 
 /** One tappable row of a list: big enough for a thumb, the picked one marked, the live one with the on-air rail. */
+const LONG_PRESS_MS = 550;
+const LONG_PRESS_MOVE_PX = 10;
+
 export function PickRow({
   autoScroll = false,
   children,
   detail,
   leading,
   live = false,
+  onLongPress,
   onPick,
   picked = false,
   testId,
@@ -439,24 +464,68 @@ export function PickRow({
   detail?: string | null | undefined;
   leading?: ReactNode;
   live?: boolean;
+  onLongPress?: (() => void) | undefined;
   onPick: () => void;
   picked?: boolean;
   testId?: string;
 }) {
   const ref = useRef<HTMLButtonElement>(null);
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const startPoint = useRef<{ x: number; y: number } | null>(null);
+  const firedLongPress = useRef(false);
+
+  const clearHold = () => {
+    if (holdTimer.current) clearTimeout(holdTimer.current);
+    holdTimer.current = null;
+    startPoint.current = null;
+  };
+
+  useEffect(() => clearHold, []);
   useEffect(() => {
     if (autoScroll) ref.current?.scrollIntoView({ block: "center", behavior: "smooth" });
   }, [autoScroll]);
+
   return (
     <button
       aria-pressed={picked}
       className={cn(
-        "focus-ring-inset relative flex min-h-12 w-full items-center gap-3 rounded-md px-3 py-2 text-left transition-colors",
+        "focus-ring-inset relative flex min-h-12 w-full items-center gap-3 rounded-md px-3 py-2 text-left select-none transition-colors",
         picked ? "bg-active ring-1 ring-accent ring-inset" : "active:bg-muted",
       )}
       data-live={live || undefined}
       data-testid={testId}
-      onClick={onPick}
+      onClick={() => {
+        if (firedLongPress.current) {
+          firedLongPress.current = false;
+          return;
+        }
+        onPick();
+      }}
+      onContextMenu={(e) => {
+        if (onLongPress) e.preventDefault();
+      }}
+      onPointerCancel={clearHold}
+      onPointerDown={(e) => {
+        if (!onLongPress) return;
+        firedLongPress.current = false;
+        startPoint.current = { x: e.clientX, y: e.clientY };
+        clearHold();
+        startPoint.current = { x: e.clientX, y: e.clientY };
+        holdTimer.current = setTimeout(() => {
+          holdTimer.current = null;
+          startPoint.current = null;
+          firedLongPress.current = true;
+          onLongPress();
+        }, LONG_PRESS_MS);
+      }}
+      onPointerLeave={clearHold}
+      onPointerMove={(e) => {
+        if (!holdTimer.current || !startPoint.current) return;
+        const dx = Math.abs(e.clientX - startPoint.current.x);
+        const dy = Math.abs(e.clientY - startPoint.current.y);
+        if (dx > LONG_PRESS_MOVE_PX || dy > LONG_PRESS_MOVE_PX) clearHold();
+      }}
+      onPointerUp={clearHold}
       ref={ref}
       type="button"
     >

@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import { ASSET_KINDS, type AssetKind } from "@shared/constants";
-import type { ImportProgress, MediaAsset } from "@shared/types/media";
+import type { ImportProgress, MediaAsset, MediaSubfolder } from "@shared/types/media";
 import { api } from "@renderer/lib/api";
 import { IpcError } from "@shared/ipc/result";
 import { t } from "@renderer/lib/i18n/i18n-provider";
@@ -35,6 +35,7 @@ type LibraryStoreState = {
   byKind: Record<AssetKind, MediaAsset[]>;
   activeView: Record<AssetKind, MediaSourceView>;
   folderAssets: Record<string, MediaAsset[]>;
+  folderSubfolders: Record<string, MediaSubfolder[]>;
   /** Keyed by `kind` (library list) or `folderAssetsKey(...)` (linked folder). */
   viewStatus: Record<string, ViewStatus>;
   selectedId: number | null;
@@ -92,6 +93,7 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => ({
   byKind: { video: [], image: [], audio: [], ppt: [] },
   activeView: { video: "recent", image: "recent", audio: "recent", ppt: "recent" },
   folderAssets: {},
+  folderSubfolders: {},
   viewStatus: {},
   selectedId: null,
   pendingRemovalIds: [],
@@ -154,10 +156,11 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => ({
       viewStatus: { ...state.viewStatus, [key]: { error: null, loading: true } },
     }));
     try {
-      const assets = await api.library.listFolder(kind, folderPath);
+      const { assets, folders } = await api.library.listFolderEntries(kind, folderPath);
       if (!isCurrent(key, seq)) return;
       set((state) => ({
         folderAssets: { ...state.folderAssets, [key]: assets },
+        folderSubfolders: { ...state.folderSubfolders, [key]: folders },
         viewStatus: { ...state.viewStatus, [key]: { error: null, loading: false } },
       }));
     } catch (error) {
@@ -171,22 +174,48 @@ export const useLibraryStore = create<LibraryStoreState>((set, get) => ({
       // a program — and the grid, which says why only when it has nothing to
       // show, never said it.
       set((state) => {
-        const { [key]: _stale, ...folderAssets } = state.folderAssets;
-        return { folderAssets, viewStatus: { ...state.viewStatus, [key]: { error: message, loading: false } } };
+        const { [key]: _staleAssets, ...folderAssets } = state.folderAssets;
+        const { [key]: _staleFolders, ...folderSubfolders } = state.folderSubfolders;
+        return {
+          folderAssets,
+          folderSubfolders,
+          viewStatus: { ...state.viewStatus, [key]: { error: message, loading: false } },
+        };
       });
     }
   },
 
   forgetFolder: (kind, folderPath) => {
-    const key = folderAssetsKey(kind, folderPath);
-    requestSeq.delete(key);
+    const rootKey = folderAssetsKey(kind, folderPath);
+    const isThisOrChildKey = (entryKey: string) =>
+      entryKey === rootKey || entryKey.startsWith(`${rootKey}\\`) || entryKey.startsWith(`${rootKey}/`);
+    for (const seqKey of [...requestSeq.keys()]) {
+      if (isThisOrChildKey(seqKey)) requestSeq.delete(seqKey);
+    }
     set((state) => {
-      if (!(key in state.folderAssets) && !(key in state.viewStatus)) return state;
       const folderAssets = { ...state.folderAssets };
+      const folderSubfolders = { ...state.folderSubfolders };
       const viewStatus = { ...state.viewStatus };
-      delete folderAssets[key];
-      delete viewStatus[key];
-      return { folderAssets, viewStatus };
+      let changed = false;
+      for (const k of Object.keys(folderAssets)) {
+        if (isThisOrChildKey(k)) {
+          delete folderAssets[k];
+          changed = true;
+        }
+      }
+      for (const k of Object.keys(folderSubfolders)) {
+        if (isThisOrChildKey(k)) {
+          delete folderSubfolders[k];
+          changed = true;
+        }
+      }
+      for (const k of Object.keys(viewStatus)) {
+        if (isThisOrChildKey(k)) {
+          delete viewStatus[k];
+          changed = true;
+        }
+      }
+      return changed ? { folderAssets, folderSubfolders, viewStatus } : state;
     });
   },
 

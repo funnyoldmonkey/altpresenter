@@ -58,6 +58,7 @@ type ThumbTileProps = {
    *  tabbing through hundreds of tiles. Left undefined outside such a grid,
    *  where the default (a naturally focusable button) is what you want. */
   tabIndex?: number | undefined;
+  testId?: string | undefined;
   /** Text-only tile (a scripture verse, a plain-text slide). */
   text?: string;
   title?: string;
@@ -87,6 +88,7 @@ export function ThumbTile({
   selected = false,
   src,
   tabIndex,
+  testId,
   text,
   title,
 }: ThumbTileProps) {
@@ -113,6 +115,7 @@ export function ThumbTile({
     <button
       aria-busy={busy || undefined}
       aria-current={selected || undefined}
+      data-testid={testId}
       className={cn(
         // `h-full` + `w-full` make the tile fill whatever box its container
         // gives it — a fixed cell in `VirtualGrid`, or the stretched cell of a

@@ -21,11 +21,14 @@ import { useSongStore } from "@renderer/stores/song.store";
 import { useUtilityStore } from "@renderer/stores/utility.store";
 import { formatOrder } from "@shared/song-text";
 import { mediaTargetKey } from "@shared/types/projection";
+import type { DeckStatusSummary } from "@shared/types/deck";
 import type { ProgramItemDTO } from "@shared/types/program";
 import type {
   RemoteDeckSlide,
   RemoteLive,
   RemoteMedia,
+  RemoteMediaFolder,
+  RemoteMediaListing,
   RemoteMediaRow,
   RemotePlateRow,
   RemoteRequest,
@@ -306,16 +309,55 @@ async function run(request: RemoteRequest): Promise<unknown> {
     case "media.folders":
       return useSettingsStore.getState().settings["library.linkedFolders"][request.kind];
     case "media.list": {
-      const assets = request.folder === null ? await api.library.list(request.kind) : await api.library.listFolder(request.kind, request.folder);
+      let folders: RemoteMediaFolder[] = [];
+      let assets;
+      if (request.folder === null) {
+        assets = await api.library.list(request.kind);
+      } else {
+        const listed = await api.library.listFolderEntries(request.kind, request.folder);
+        folders = listed.folders;
+        assets = listed.assets;
+      }
       for (const asset of assets) assetNames.set(asset.id, asset.name);
-      return assets
-        .map((asset): RemoteMediaRow => ({ id: asset.id, name: asset.name, missing: asset.missingSince !== null, hasThumb: request.kind !== "audio" }))
+      let deckStatuses: Record<number, DeckStatusSummary> = {};
+      if (request.kind === "ppt" && assets.length > 0) {
+        deckStatuses = await api.deck.statuses(assets.map((asset) => asset.id)).catch(() => ({}));
+        const toWarm = assets
+          .filter((asset) => {
+            if (asset.missingSince !== null) return false;
+            const status = deckStatuses[asset.id];
+            return !status || (status.modelUrl === null && status.thumbUrl === null && status.status !== "failed");
+          })
+          .slice(0, 24)
+          .map((asset) => asset.id);
+        if (toWarm.length > 0) void api.deck.prewarm(toWarm).catch(() => undefined);
+      }
+      const rows = assets
+        .map(
+          (asset): RemoteMediaRow => {
+            const deck = request.kind === "ppt" ? deckStatuses[asset.id] : undefined;
+            return {
+              id: asset.id,
+              name: asset.name,
+              missing: asset.missingSince !== null,
+              hasThumb: request.kind === "video" || request.kind === "image",
+              thumbSlide: deck?.thumbUrl ?? null,
+              modelSlide: deck?.modelUrl ?? null,
+              sizeBytes: asset.sizeBytes,
+            };
+          },
+        )
         .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base", numeric: true }));
+      return { folders, rows } satisfies RemoteMediaListing;
     }
     case "deck.slides": {
       const deck = useProjectionStore.getState().liveDeck;
       if (!deck || deck.assetId !== request.assetId) return [];
-      return deck.slides.map((slide, i): RemoteDeckSlide => ({ index: i + 1, image: slide.modelUrl ? null : slide.thumbUrl }));
+      return deck.slides.map((slide, i): RemoteDeckSlide => ({
+        index: i + 1,
+        image: slide.modelUrl ? null : slide.thumbUrl,
+        model: slide.modelUrl,
+      }));
     }
     case "timers":
       return useUtilityStore.getState().scenes.map((s): RemoteTimerRow => ({ id: s.id, name: s.name, tool: s.tool }));
