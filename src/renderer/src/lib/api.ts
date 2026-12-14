@@ -28,6 +28,7 @@ import type { LyricsOpenSearchRequest } from "@shared/types/lyrics";
 import type { ImageDestination, ImageDownloadRequest } from "@shared/types/images";
 import type { MotionDownloadRequest } from "@shared/types/motion";
 import type { RemoteResponse, RemoteState } from "@shared/types/remote";
+import type { DeckEditorSaveRequest } from "@shared/types/deck-editor";
 
 /** Thin per-domain facade over `invoke` — pure readability sugar in the
  *  renderer, not a second definition of the contract: every method's types
@@ -239,6 +240,7 @@ export const api = {
     download: () => invoke("updates:download", undefined),
     install: (when: "now" | "onQuit") => invoke("updates:install", { when }),
     openReleaseNotes: () => invoke("updates:openReleaseNotes", undefined),
+    getChangelogs: () => invoke("updates:getChangelogs", undefined),
   },
   backgrounds: {
     defaultFolder: () => invoke("backgrounds:defaultFolder", undefined),
@@ -280,5 +282,12 @@ export const api = {
   motion: {
     search: (query: string) => invoke("motion:search", { query }),
     download: (req: MotionDownloadRequest) => invoke("motion:download", req),
+  },
+  deckEditor: {
+    load: (assetId: number) => invoke("deckEditor:load", { assetId }),
+    save: (req: DeckEditorSaveRequest) => invoke("deckEditor:save", req),
+    convertPpt: (assetId: number, folderPath: string | null) =>
+      invoke("deckEditor:convertPpt", { assetId, folderPath }),
+    pickImage: () => invoke("deckEditor:pickImage", undefined),
   },
 };

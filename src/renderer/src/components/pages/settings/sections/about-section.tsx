@@ -20,9 +20,30 @@ import { onIpc } from "@renderer/lib/ipc";
 import { toast } from "@renderer/lib/toast";
 import { useSettingsStore } from "@renderer/stores/settings.store";
 import { type CloseGuardReasons, useUiStore } from "@renderer/stores/ui.store";
+import { cn } from "@renderer/lib/utils";
+import { compareSemver, parseInlineMarkdown } from "@shared/changelog";
 import type { Locale } from "@shared/types/settings";
-import { canCheck, type UpdateStatus } from "@shared/types/updates";
+import { canCheck, type ChangelogsResponse, type UpdateStatus } from "@shared/types/updates";
 import { commitPendingRemovals } from "@renderer/lib/actions/remove-asset";
+
+function InlineMarkdown({ text }: { text: string }) {
+  return (
+    <>
+      {parseInlineMarkdown(text).map((seg, i) => {
+        if (seg.kind === "bold") return <strong key={i} className="font-semibold text-foreground">{seg.value}</strong>;
+        if (seg.kind === "italic") return <em key={i}>{seg.value}</em>;
+        if (seg.kind === "code") {
+          return (
+            <code key={i} className="rounded bg-surface-1 px-1 py-0.5 font-mono text-[11px] text-foreground">
+              {seg.value}
+            </code>
+          );
+        }
+        return <span key={i}>{seg.value}</span>;
+      })}
+    </>
+  );
+}
 
 /** Main's update status, kept current. Subscribed before asking, and the
  *  answer never overwrites an event that arrived first. */
@@ -93,6 +114,10 @@ export function AboutSection() {
   const highlightBannerRef = useRef<HTMLDivElement>(null);
   /** «Restart and update» with something at risk: the close's own question. */
   const [risks, setRisks] = useState<CloseGuardReasons | null>(null);
+  const [changelogsOpen, setChangelogsOpen] = useState(false);
+  const [changelogs, setChangelogs] = useState<ChangelogsResponse | null>(null);
+  const [loadingChangelogs, setLoadingChangelogs] = useState(false);
+  const changelogReqRef = useRef(0);
   const offered = offeredVersion(status);
 
   useEffect(() => {
@@ -100,6 +125,23 @@ export function AboutSection() {
       highlightBannerRef.current?.scrollIntoView?.({ block: "nearest" });
     }
   }, [offered, updateRedirectHighlight]);
+
+  useEffect(() => {
+    if (!changelogsOpen) return;
+    const reqId = ++changelogReqRef.current;
+    setLoadingChangelogs(true);
+    void api.updates
+      .getChangelogs()
+      .then((res) => {
+        if (changelogReqRef.current === reqId) setChangelogs(res);
+      })
+      .catch((error: unknown) => {
+        console.warn("[updates] changelogs failed", error);
+      })
+      .finally(() => {
+        if (changelogReqRef.current === reqId) setLoadingChangelogs(false);
+      });
+  }, [changelogsOpen, offered]);
   const failed = () => toast.danger(t("settings.updatesErrors.unknown"));
   const installLabel =
     status?.kind === "downloaded" && status.opensInstaller
@@ -211,6 +253,15 @@ export function AboutSection() {
               )
             }
           >
+            <Button
+              data-testid="updates-changelogs-btn"
+              onClick={() => setChangelogsOpen((prev) => !prev)}
+              size="sm"
+              toggled={changelogsOpen}
+              variant="outline"
+            >
+              Changelogs
+            </Button>
             {status?.kind === "available" ? (
               <Button onClick={() => void api.updates.download().catch(failed)} size="sm" variant="primary">
                 {t("settings.updatesDownload")}
@@ -238,6 +289,85 @@ export function AboutSection() {
             )}
           </FieldRow>
         </div>
+        {changelogsOpen ? (
+          <div
+            className="flex flex-col gap-3 border-t border-border bg-surface-1/50 p-4"
+            data-testid="about-changelogs-panel"
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <p className="text-sm font-semibold text-foreground">Changelogs</p>
+                <Caption>
+                  {changelogs?.source === "bundled" ? "Offline copy" : "v1.0.0 to latest"}
+                </Caption>
+              </div>
+              <Button
+                aria-label="Close changelogs"
+                data-testid="about-changelogs-close"
+                onClick={() => setChangelogsOpen(false)}
+                size="xs"
+                variant="ghost"
+              >
+                <Icon className="size-3.5" name="close" />
+                Close
+              </Button>
+            </div>
+            {loadingChangelogs && !changelogs ? (
+              <p className="py-4 text-xs text-muted-foreground">Loading changelogs…</p>
+            ) : !changelogs || changelogs.entries.length === 0 ? (
+              <p className="py-4 text-xs text-muted-foreground">No changelog entries available.</p>
+            ) : (
+              <div className="flex max-h-96 flex-col gap-2.5 overflow-y-auto pr-1">
+                {changelogs.entries.map((entry) => {
+                  const cmp = compareSemver(entry.version, __APP_VERSION__);
+                  const changelogStatus = cmp > 0 ? "new" : cmp === 0 ? "current" : "past";
+                  return (
+                    <section
+                      className={cn(
+                        "rounded-md border p-3",
+                        changelogStatus === "new"
+                          ? "border-accent/60 bg-accent/12 ring-1 ring-accent/25"
+                          : changelogStatus === "current"
+                            ? "border-border-light bg-surface-2"
+                            : "border-border/70 bg-surface-1",
+                      )}
+                      data-changelog-status={changelogStatus}
+                      data-changelog-version={entry.version}
+                      key={entry.version}
+                    >
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="text-xs font-semibold text-foreground">v{entry.version}</span>
+                        {changelogStatus === "new" ? <Badge variant="blue">New</Badge> : null}
+                        {changelogStatus === "current" ? <Badge variant="neutral">Current</Badge> : null}
+                        {entry.headline ? (
+                          <span className="text-xs font-medium text-foreground">— {entry.headline}</span>
+                        ) : null}
+                      </div>
+                      {entry.items.length > 0 ? (
+                        <ul className="mt-2 flex flex-col gap-1.5 pl-4 text-xs text-muted-foreground list-disc">
+                          {entry.items.map((item, idx) => (
+                            <li key={idx}>
+                              <InlineMarkdown text={item.text} />
+                              {item.subItems.length > 0 ? (
+                                <ul className="mt-1 flex flex-col gap-1 pl-4 list-[circle]">
+                                  {item.subItems.map((sub, subIdx) => (
+                                    <li key={subIdx}>
+                                      <InlineMarkdown text={sub} />
+                                    </li>
+                                  ))}
+                                </ul>
+                              ) : null}
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
+                    </section>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        ) : null}
         {status && status.kind !== "unsupported" ? (
           <FieldRow description={t("settings.updatesAutoCheckDesc")} label={t("settings.updatesAutoCheck")}>
             <Switch

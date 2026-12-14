@@ -30,6 +30,7 @@ type DeckStoreState = {
    *  kick off work by accident. */
   peek: (assetId: number) => Promise<DeckDTO | null>;
   ensure: (assetId: number, force?: boolean) => Promise<DeckDTO | null>;
+  setReadyDeck: (deck: DeckDTO) => void;
   applyProgress: (progress: DeckProgress) => void;
   /** Bumps `readyEpoch` on its own, for the case where main's answer to
    *  `deck:statuses` changed without any deck converting — the startup
@@ -103,6 +104,12 @@ export const useDeckStore = create<DeckStoreState>((set, get) => ({
     if (deck) set((s) => ({ byAssetId: { ...s.byAssetId, [assetId]: entryFor(deck) } }));
     return deck;
   },
+
+  setReadyDeck: (deck) =>
+    set((s) => ({
+      readyEpoch: s.readyEpoch + 1,
+      byAssetId: { ...s.byAssetId, [deck.assetId]: entryFor(deck) },
+    })),
 
   ensure: async (assetId, force = false) => {
     const existing = pending.get(assetId);

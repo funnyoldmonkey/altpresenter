@@ -2,7 +2,10 @@ import { useBibleStore } from "@renderer/stores/bible.store";
 import { useDeckStore } from "@renderer/stores/deck.store";
 import { useLibraryStore } from "@renderer/stores/library.store";
 import { previewVerseBounds, usePreviewStore, type PreviewTarget } from "@renderer/stores/preview.store";
-import { rowIndexOf, useProgramStore } from "@renderer/stores/program.store";
+import { buildCumulativeMs, useProjectionStore } from "@renderer/stores/projection.store";
+import { rowIndexOf, survivingAssetId, useProgramStore } from "@renderer/stores/program.store";
+import type { DeckDTO } from "@shared/types/deck";
+import type { MediaAsset } from "@shared/types/media";
 import type { AssetKind } from "@shared/constants";
 import type { ProgramItemDTO } from "@shared/types/program";
 import { findSong, resolveSong, themeForSong, useSongStore } from "@renderer/stores/song.store";
@@ -217,4 +220,47 @@ export function clearPreview(): void {
   useLibraryStore.getState().select(null);
   useBibleStore.getState().setCurrentVerseIndex(null);
   usePreviewStore.getState().clear();
+}
+
+/**
+ * Updates deck cache, live projection, and preview cursor immediately after creating, converting, or saving a `.pptx`.
+ */
+export function applySavedDeckToApp(
+  asset: MediaAsset,
+  deck: DeckDTO,
+  opts?: { previewIt?: boolean },
+): void {
+  useDeckStore.getState().setReadyDeck(deck);
+
+  useProjectionStore.getState().refreshLiveDeck({
+    assetId: deck.assetId,
+    deckId: deck.deckId,
+    slides: deck.slides,
+    soundtrack: deck.soundtrack,
+    sounds: deck.sounds,
+    videos: deck.videos,
+    cumulativeMs: buildCumulativeMs(deck.slides),
+    autoAdvance: deck.autoAdvance,
+  });
+
+  if (opts?.previewIt) {
+    previewAsset(asset.id, "ppt");
+    return;
+  }
+
+  const previewState = usePreviewStore.getState();
+  const target = previewState.target;
+  const previewedAssetId =
+    target?.kind === "asset" && target.assetKind === "ppt"
+      ? survivingAssetId(target.assetId)
+      : target?.kind === "scheduleItem"
+        ? (() => {
+            const item = previewedScheduleItem();
+            return item?.kind === "ppt" ? survivingAssetId(item.mediaAssetId) : null;
+          })()
+        : null;
+
+  if (previewedAssetId === asset.id) {
+    previewState.setSlideIndex(Math.min(previewState.slideIndex, Math.max(1, deck.slides.length)));
+  }
 }

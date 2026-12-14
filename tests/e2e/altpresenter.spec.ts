@@ -19,7 +19,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.18")).toBeVisible();
+  await expect(dialog.getByText("v1.0.19")).toBeVisible();
   await expect(dialog.getByText("Free and open-source, for every church.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -45,9 +45,36 @@ test.describe("Update checker", () => {
     "releaseDate: '2026-12-10T00:00:00.000Z'",
   ].join("\n");
 
+  const CHANGELOG_MD = [
+    "## Changelog",
+    "",
+    "### `v9.9.9`",
+    "",
+    "**Future Release Preview**",
+    "",
+    "- **Even Faster Updates:** Upcoming improvement ready to download.",
+    "",
+    "### `v1.0.19`",
+    "",
+    "**In-App Changelogs Viewer**",
+    "",
+    "- **Settings › About › Changelogs:** Shows full history right inside About.",
+    "",
+    "### `v1.0.0`",
+    "",
+    "**Initial AltPresenter Release**",
+    "",
+    "- **Full Rebranding:** Built by **Jall Fiel**.",
+  ].join("\n");
+
   let hits = 0;
   const server = http.createServer((req, res) => {
     const pathname = new URL(req.url ?? "/", "http://127.0.0.1").pathname;
+    if (pathname === "/README.md") {
+      res.writeHead(200, { "content-type": "text/plain; charset=utf-8" });
+      res.end(CHANGELOG_MD);
+      return;
+    }
     if (pathname.endsWith(".yml")) {
       hits += 1;
       res.writeHead(200, { "content-type": "text/yaml" });
@@ -60,11 +87,14 @@ test.describe("Update checker", () => {
 
   test.beforeAll(async () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    process.env["WORSHIP_UPDATE_FEED_URL"] = `http://127.0.0.1:${(server.address() as AddressInfo).port}/`;
+    const port = (server.address() as AddressInfo).port;
+    process.env["WORSHIP_UPDATE_FEED_URL"] = `http://127.0.0.1:${port}/`;
+    process.env["WORSHIP_CHANGELOG_URL"] = `http://127.0.0.1:${port}/README.md`;
   });
 
   test.afterAll(async () => {
     delete process.env["WORSHIP_UPDATE_FEED_URL"];
+    delete process.env["WORSHIP_CHANGELOG_URL"];
     await new Promise((resolve) => server.close(resolve));
   });
 
@@ -73,6 +103,27 @@ test.describe("Update checker", () => {
     await control.getByRole("button", { name: "Settings" }).click();
     const dialog = control.getByRole("dialog", { name: "Settings" });
     await dialog.getByRole("tab", { name: "About" }).click();
+
+    // Changelogs button works even before updating and highlights newer releases (`v9.9.9`) down to `v1.0.0`.
+    await expect(dialog.getByTestId("updates-changelogs-btn")).toBeVisible();
+    await dialog.getByTestId("updates-changelogs-btn").click();
+    const changelogPanel = dialog.getByTestId("about-changelogs-panel");
+    await expect(changelogPanel).toBeVisible();
+    await expect(changelogPanel.locator('[data-changelog-version="9.9.9"]')).toHaveAttribute(
+      "data-changelog-status",
+      "new",
+    );
+    await expect(changelogPanel.locator('[data-changelog-version="9.9.9"]')).toContainText("New");
+    await expect(changelogPanel.locator('[data-changelog-version="1.0.19"]')).toHaveAttribute(
+      "data-changelog-status",
+      "current",
+    );
+    await expect(changelogPanel.locator('[data-changelog-version="1.0.0"]')).toHaveAttribute(
+      "data-changelog-status",
+      "past",
+    );
+    await dialog.getByTestId("about-changelogs-close").click();
+    await expect(changelogPanel).toHaveCount(0);
 
     await expect(dialog.getByRole("switch", { name: "Check when the app opens" })).toBeChecked();
     await dialog.getByRole("button", { name: "Check for updates" }).click();
@@ -190,7 +241,7 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-    await expect(splash.getByText("v1.0.18")).toBeVisible();
+    await expect(splash.getByText("v1.0.19")).toBeVisible();
     await expect(splash.getByText("Live Projection")).toHaveCount(0);
     await expect(splash.getByText("Stage & NDI®")).toHaveCount(0);
     await expect(splash.getByText("Free and open-source, for every church.")).toBeVisible();
@@ -2226,5 +2277,95 @@ test.describe("Multi-select Trash deletion across Desktop and Phone Remote", () 
     await expect(phone.getByTestId("remote-media-row").filter({ hasText: "SearchTarget" })).toHaveCount(0);
     expect(fs.existsSync(path.join(searchTrash, "SearchTarget.png"))).toBe(false);
     expect(fs.existsSync(path.join(remoteRoot, "KeepMe.png"))).toBe(true);
+  });
+
+  test("In-App Presentation Editor: format gating (.pdf hidden, .ppt convert prompt), create new .pptx, edit/duplicate/reorder/save, and Save as copy", async ({
+    app,
+  }) => {
+    const { control } = app;
+    const deckFolder = path.join(app.profile, "Presentations Folder");
+    fs.mkdirSync(deckFolder, { recursive: true });
+
+    // Minimal valid 1-page PDF and dummy legacy .ppt for format gating checks
+    const minimalPdf = Buffer.from(
+      "%PDF-1.4\n1 0 obj<< /Type /Catalog /Pages 2 0 R >>endobj\n2 0 obj<< /Type /Pages /Kids [3 0 R] /Count 1 >>endobj\n3 0 obj<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>endobj\nxref\n0 4\n0000000000 65535 f \n0000000009 00000 n \n0000000058 00000 n \n0000000115 00000 n \ntrailer<< /Size 4 /Root 1 0 R >>\nstartxref\n190\n%%EOF\n",
+    );
+    fs.writeFileSync(path.join(deckFolder, "NotesPDF.pdf"), minimalPdf);
+    fs.writeFileSync(path.join(deckFolder, "LegacyDeck.ppt"), Buffer.from("dummy-ppt"));
+
+    await app.openResources("Medios", "Presentaciones");
+    const pptPanel = control.getByRole("tabpanel", { name: "Presentations" });
+    await app.answerOpenDialog(deckFolder);
+    await pptPanel.getByRole("button", { name: "Link folder" }).click();
+
+    await expect(pptPanel.getByRole("button", { name: "NotesPDF" })).toBeVisible();
+    await expect(pptPanel.getByRole("button", { name: "LegacyDeck" })).toBeVisible();
+
+    // Selecting .pdf keeps Edit button completely hidden
+    await pptPanel.getByRole("button", { name: "NotesPDF" }).click();
+    await expect(pptPanel.getByTestId("ppt-edit-btn")).toHaveCount(0);
+
+    // Selecting .ppt reveals Edit button and prompts to convert to .pptx
+    await pptPanel.getByRole("button", { name: "LegacyDeck" }).click();
+    await expect(pptPanel.getByTestId("ppt-edit-btn")).toBeVisible();
+    await pptPanel.getByTestId("ppt-edit-btn").click();
+    const convertDialog = control.getByRole("dialog", { name: "Convert to .pptx to edit?" });
+    await expect(convertDialog).toBeVisible();
+    await convertDialog.getByRole("button", { name: "Cancel" }).click();
+    await expect(convertDialog).toBeHidden();
+
+    // New presentation -> create, edit Slide 1, duplicate, edit Slide 2, reorder, add text box, and Save
+    await pptPanel.getByTestId("ppt-new-btn").click();
+    const editor = control.getByTestId("ppt-editor-modal");
+    await expect(editor).toBeVisible();
+
+    await editor.getByTestId("ppt-editor-title").fill("Sunday Sermon");
+    await editor.getByTestId("ppt-editor-text-input").fill("Welcome Church");
+    await editor.getByTestId("ppt-editor-dup-slide").click();
+
+    const thumbs = editor.getByTestId("ppt-editor-slide-thumb");
+    await expect(thumbs).toHaveCount(2);
+
+    // Select Slide 2 text box, edit its text, and move Slide 2 up to Slide 1
+    await editor.getByTestId("ppt-canvas-el-text").first().click();
+    await editor.getByTestId("ppt-editor-text-input").fill("Romans 8:28");
+    await thumbs.nth(1).getByTestId("ppt-editor-slide-up").click();
+
+    // Add an extra text box to new Slide 1 and Save
+    await editor.getByTestId("ppt-editor-add-text").click();
+    await editor.getByTestId("ppt-editor-save").click();
+
+    const sermonPath = path.join(deckFolder, "Sunday Sermon.pptx");
+    await expect.poll(() => fs.existsSync(sermonPath)).toBe(true);
+    await expect(editor.getByTestId("ppt-editor-title")).toHaveValue("Sunday Sermon");
+    await expect(editor.getByTestId("ppt-editor-save-copy")).toBeVisible();
+
+    // Re-open existing .pptx -> Save as copy creates a separate "(copy).pptx"
+    await editor.getByTestId("ppt-canvas-el-text").first().click();
+    await editor.getByTestId("ppt-editor-text-input").fill("Copy Only Text");
+    await editor.getByTestId("ppt-editor-save-copy").click();
+
+    const copyPath = path.join(deckFolder, "Sunday Sermon (copy).pptx");
+    await expect.poll(() => fs.existsSync(copyPath)).toBe(true);
+    await editor.getByTestId("ppt-editor-close").click();
+    await expect(editor).toBeHidden();
+
+    // Verify new files appear in Presentations panel with rendered slide 1 thumbnails immediately (even without going live)
+    const sermonTile = pptPanel.getByRole("button", { name: "Sunday Sermon", exact: true });
+    const copyTile = pptPanel.getByRole("button", { name: "Sunday Sermon (copy)", exact: true });
+    await expect(sermonTile).toBeVisible();
+    await expect(copyTile).toBeVisible();
+    // Wait past the 500ms status debounce window to confirm no stale refetch wipes out the thumbnails
+    await control.waitForTimeout(800);
+    await expect(sermonTile.locator("[data-slide-model]")).toBeVisible();
+    await expect(copyTile.locator("[data-slide-model]")).toBeVisible();
+    await expect(sermonTile).not.toHaveAttribute("aria-busy", "true");
+    await expect(copyTile).not.toHaveAttribute("aria-busy", "true");
+
+    await sermonTile.click();
+    await expect(pptPanel.getByTestId("ppt-edit-btn")).toBeVisible();
+    await expect(app.previewColumn()).toContainText("1/2");
+    await expect(app.previewColumn()).toContainText("Romans 8:28");
+    await expect(app.previewColumn()).toContainText("Welcome Church");
   });
 });

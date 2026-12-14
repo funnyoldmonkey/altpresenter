@@ -25,6 +25,7 @@ import { lyricsHandlers } from "./handlers/lyrics";
 import { imagesHandlers } from "./handlers/images";
 import { motionHandlers } from "./handlers/motion";
 import { remoteHandlers } from "./handlers/remote";
+import { deckEditorHandlers } from "./handlers/deck-editor";
 
 /**
  * Assembling the object literal AS `Handlers` is what makes a missing or
@@ -59,6 +60,7 @@ export function registerAllIpcHandlers(): void {
     ...imagesHandlers,
     ...motionHandlers,
     ...remoteHandlers,
+    ...deckEditorHandlers,
   };
   registerHandlers(handlers);
 }

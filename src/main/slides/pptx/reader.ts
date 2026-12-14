@@ -42,6 +42,8 @@ export type PptxResources = {
   tableStyles: TableStyleTable;
   /** Called once per slide: the deck worker's sign that it is still reading (`pptx-worker.ts`). */
   onSlide?: () => void;
+  /** When true, tag top-level slide shapes & pictures with their XML `cNvPr/@id`. */
+  tagSlideIds?: boolean | undefined;
 };
 
 /** Reads every slide of a `.pptx` into what `SlideView` paints. */
@@ -80,7 +82,7 @@ export function readPptxDeck(file: string, resources: PptxResources): PptxDeck {
     // differently, the model drew a slide the timings left out, and every later timing and video moved one slide.
     const show = attr(pkg.xml(rel.target), "show");
     const unsupported = new Map<string, number>();
-    const model = readSlide(pkg, rel.target, { width, height, defaultTextStyle, presets, themes, unsupported, number, tableStyles, builtinTableStyles: resources.tableStyles, fonts });
+    const model = readSlide(pkg, rel.target, { width, height, defaultTextStyle, presets, themes, unsupported, number, tableStyles, builtinTableStyles: resources.tableStyles, fonts, tagSlideIds: resources.tagSlideIds });
     slides.push({
       number,
       hidden: show === "0" || show === "false",
@@ -145,6 +147,7 @@ type DeckScope = {
   tableStyles: TableStyleTable;
   builtinTableStyles: TableStyleTable;
   fonts: EmbeddedFontRef[];
+  tagSlideIds?: boolean | undefined;
 };
 
 /** One of the three parts a slide is drawn from. `damaged`: it is in the
@@ -305,12 +308,24 @@ function readTree(tree: XmlElement | null, levelIndex: number, scope: SlideScope
       case "p:sp":
       case "p:cxnSp": {
         const shape = readShape(el, levelIndex, scope, groupFill, scale);
-        if (shape) out.push(shape);
+        if (shape) {
+          if (levelIndex === 0 && scope.tagSlideIds && scale === UNIT && el.name === "p:sp") {
+            const shapeId = attr(child(nv, "p:cNvPr"), "id");
+            if (shapeId) shape.sourceId = shapeId;
+          }
+          out.push(shape);
+        }
         break;
       }
       case "p:pic": {
         const pic = readPicture(el, levelIndex, scope, styleCtx(scope, part, groupFill), scale);
-        if (pic) out.push(pic);
+        if (pic) {
+          if (levelIndex === 0 && scope.tagSlideIds && scale === UNIT) {
+            const picId = attr(child(nv, "p:cNvPr"), "id");
+            if (picId) pic.sourceId = picId;
+          }
+          out.push(pic);
+        }
         break;
       }
       case "p:grpSp": {

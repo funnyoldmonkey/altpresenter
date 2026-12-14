@@ -31,6 +31,9 @@ function stripDevCsp(): Plugin {
 
 export default defineConfig({
   main: {
+    define: {
+      __BUNDLED_CHANGELOG_MD__: JSON.stringify(readFileSync(resolve("README.md"), "utf8")),
+    },
     resolve: {
       alias: {
         "@shared": resolve("src/shared"),

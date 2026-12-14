@@ -19,7 +19,8 @@ import { useDeckStore } from "@renderer/stores/deck.store";
 import { api } from "@renderer/lib/api";
 import { setMediaAssetDrag, sortPathsByKind } from "@renderer/lib/dnd";
 import { toast } from "@renderer/lib/toast";
-import { previewAsset } from "@renderer/lib/actions/preview";
+import { applySavedDeckToApp, previewAsset } from "@renderer/lib/actions/preview";
+import { PresentationEditorModal } from "@renderer/components/pages/slides/PresentationEditorModal";
 import { goLive } from "@renderer/lib/actions/playback";
 import { purgeDeletedMediaAssets } from "@renderer/lib/actions/remove-asset";
 import { relocateFolder } from "@renderer/lib/actions/relocate-asset";
@@ -254,6 +255,24 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
   const [selectMode, setSelectMode] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
   const [confirmBatchDeleteOpen, setConfirmBatchDeleteOpen] = useState(false);
+  const [editorState, setEditorState] = useState<{ open: boolean; assetId: number | null }>({
+    open: false,
+    assetId: null,
+  });
+  const [convertPptAsset, setConvertPptAsset] = useState<MediaAsset | null>(null);
+
+  const selectedAsset = useMemo(
+    () => (selectedId !== null ? (viewAssets.find((a) => a.id === selectedId) ?? null) : null),
+    [selectedId, viewAssets],
+  );
+  const selectedExt = selectedAsset
+    ? selectedAsset.path.slice(selectedAsset.path.lastIndexOf(".")).toLowerCase()
+    : "";
+  const canEditSelectedDeck =
+    kind === "ppt" &&
+    selectedAsset !== null &&
+    selectedAsset.missingSince === null &&
+    (selectedExt === ".pptx" || selectedExt === ".ppt");
 
   useEffect(() => {
     setSelectMode(false);
@@ -413,21 +432,47 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
    *  painting folder A's thumbnails and pending-count over folder B's grid.
    *  Only the newest request is allowed to publish. */
   const statusesSeqRef = useRef(0);
-  const fetchDeckStatuses = useCallback((forAssets: readonly MediaAsset[]) => {
-    const seq = (statusesSeqRef.current += 1);
-    void api.deck
-      .statuses(forAssets.map((a) => a.id))
-      .then((statuses) => {
-        if (seq === statusesSeqRef.current) setDeckStatuses(statuses);
-      })
-      .catch(() => {
-        // A failed status read is not worth a toast: every tile falls back to
-        // its icon, and the next finished deck retries. Left as `null` so the
-        // tiles show "no deck yet" rather than an eternal skeleton.
-        if (seq === statusesSeqRef.current) setDeckStatuses({});
-      });
+  const refetchTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const latestViewAssetsRef = useRef(viewAssets);
+  latestViewAssetsRef.current = viewAssets;
+
+  const clearRefetchTimer = useCallback(() => {
+    if (refetchTimerRef.current !== null) {
+      clearTimeout(refetchTimerRef.current);
+      refetchTimerRef.current = null;
+    }
   }, []);
-  const refetchDeckStatuses = useDebouncedCallback(fetchDeckStatuses, STATUS_REFETCH_DEBOUNCE_MS);
+
+  useEffect(() => () => clearRefetchTimer(), [clearRefetchTimer]);
+
+  const fetchDeckStatuses = useCallback(
+    (forAssets: readonly MediaAsset[]) => {
+      clearRefetchTimer();
+      const seq = (statusesSeqRef.current += 1);
+      void api.deck
+        .statuses(forAssets.map((a) => a.id))
+        .then((statuses) => {
+          if (seq === statusesSeqRef.current) setDeckStatuses(statuses);
+        })
+        .catch(() => {
+          // A failed status read is not worth a toast: every tile falls back to
+          // its icon, and the next finished deck retries. Left as `null` so the
+          // tiles show "no deck yet" rather than an eternal skeleton.
+          if (seq === statusesSeqRef.current) setDeckStatuses({});
+        });
+    },
+    [clearRefetchTimer],
+  );
+
+  const scheduleRefetchDeckStatuses = useCallback(() => {
+    clearRefetchTimer();
+    refetchTimerRef.current = setTimeout(() => {
+      refetchTimerRef.current = null;
+      const latest = latestViewAssetsRef.current;
+      if (latest.length > 0) fetchDeckStatuses(latest);
+    }, STATUS_REFETCH_DEBOUNCE_MS);
+  }, [clearRefetchTimer, fetchDeckStatuses]);
+
   /** Identifies the list these statuses were fetched for, so opening a view is
    *  told apart from decks finishing inside the view it already showed. */
   const fetchedForRef = useRef("");
@@ -444,26 +489,25 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
 
   useEffect(() => {
     if (kind !== "ppt" || viewAssets.length === 0) {
+      clearRefetchTimer();
       setDeckStatuses(null);
       fetchedForRef.current = "";
       return;
     }
-    const listKey = `${kind}|${viewAssets.length}|${viewAssets[0]?.id}|${viewAssets.at(-1)?.id}`;
+    const listKey = `${kind}|${viewAssets.map((a) => a.id).join(",")}`;
     if (listKey === fetchedForRef.current) {
       // Same list, something finished converting: the thumbnails that appear
       // are a bonus, not something anyone is waiting on, and during a batch
       // this fires once per deck.
-      refetchDeckStatuses(viewAssets);
+      scheduleRefetchDeckStatuses();
       return;
     }
-    // A view the operator just opened: asking immediately is the difference
-    // between thumbnails that are there and thumbnails that pop in half a
-    // second later. Until the answer arrives the tiles show a skeleton.
+    // A view the operator just opened (or gained/lost items): asking immediately
+    // cancels any pending stale refetch and fetches statuses for the current list.
     fetchedForRef.current = listKey;
     setDeckStatuses(null);
     fetchDeckStatuses(viewAssets);
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- `refetchDeckStatuses` is stable per render by design (see useDebouncedCallback)
-  }, [kind, viewAssets, prewarmBatch?.status, readyEpoch, fetchDeckStatuses]);
+  }, [kind, viewAssets, prewarmBatch?.status, readyEpoch, fetchDeckStatuses, scheduleRefetchDeckStatuses, clearRefetchTimer]);
 
   // Empty while the statuses are unknown: offering "Prepare folder" for a
   // count we haven't confirmed would show a button that may have nothing to do.
@@ -817,6 +861,48 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
         onOpenChange={setConfirmBatchDeleteOpen}
         open={confirmBatchDeleteOpen}
       />
+      {kind === "ppt" ? (
+        <>
+          <ConfirmModal
+            confirmLabel="Convert & edit"
+            description={
+              convertPptAsset
+                ? `Legacy .ppt files cannot be edited directly. Create an editable .pptx copy of "${convertPptAsset.name}" (your original .ppt file stays untouched)?`
+                : undefined
+            }
+            onConfirm={async () => {
+              if (!convertPptAsset) return;
+              const targetFolder = isFolderView ? currentFolder : null;
+              const res = await api.deckEditor.convertPpt(convertPptAsset.id, targetFolder);
+              applySavedDeckToApp(res.asset, res.deck, { previewIt: true });
+              if (targetFolder) void refreshFolder("ppt", targetFolder);
+              else void refresh("ppt");
+              if (activeSearchKey) setSearchRefreshTick((n) => n + 1);
+              setConvertPptAsset(null);
+              setEditorState({ open: true, assetId: res.asset.id });
+            }}
+            onOpenChange={(open) => {
+              if (!open) setConvertPptAsset(null);
+            }}
+            open={convertPptAsset !== null}
+            title="Convert to .pptx to edit?"
+          />
+          <PresentationEditorModal
+            assetId={editorState.assetId}
+            folderPath={isFolderView ? currentFolder : null}
+            onOpenChange={(open) => {
+              if (!open) setEditorState({ open: false, assetId: null });
+            }}
+            onSaved={({ asset, deck, isNewOrCopy }) => {
+              applySavedDeckToApp(asset, deck, { previewIt: isNewOrCopy });
+              if (isFolderView && currentFolder) void refreshFolder("ppt", currentFolder);
+              else void refresh("ppt");
+              if (activeSearchKey) setSearchRefreshTick((n) => n + 1);
+            }}
+            open={editorState.open}
+          />
+        </>
+      ) : null}
       <PanelFooter>
         {selectMode ? (
           <SelectDeleteFooter
@@ -865,6 +951,44 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
                 <Icon name="remove" />
               </IconButton>
             </Tooltip>
+            {kind === "ppt" ? (
+              <Tooltip content="New presentation">
+                <IconButton
+                  aria-label="New presentation"
+                  data-testid="ppt-new-btn"
+                  onClick={() => setEditorState({ open: true, assetId: null })}
+                  size="sm"
+                  variant="ghost"
+                >
+                  <Icon name="filePlus" />
+                </IconButton>
+              </Tooltip>
+            ) : null}
+            {canEditSelectedDeck && selectedAsset ? (
+              <Tooltip
+                content={
+                  selectedExt === ".ppt"
+                    ? "Convert to .pptx and edit"
+                    : "Edit presentation"
+                }
+              >
+                <IconButton
+                  aria-label="Edit presentation"
+                  data-testid="ppt-edit-btn"
+                  onClick={() => {
+                    if (selectedExt === ".ppt") {
+                      setConvertPptAsset(selectedAsset);
+                    } else {
+                      setEditorState({ open: true, assetId: selectedAsset.id });
+                    }
+                  }}
+                  size="sm"
+                  variant="ghost"
+                >
+                  <Icon name="pencil" />
+                </IconButton>
+              </Tooltip>
+            ) : null}
             {kind === "ppt" && pendingDeckCount > 0 && (!prewarmBatch || prewarmBatch.status !== "running") ? (
               <Tooltip content={t("prewarm.actionHint")}>
                 <IconButton

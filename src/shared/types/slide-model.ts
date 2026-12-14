@@ -114,6 +114,8 @@ export type GeometryPath = {
 
 export type ShapeElement = {
   kind: "shape";
+  /** Slide-level XML shape ID (`p:cNvPr/@id`), set only when loaded for editing. */
+  sourceId?: string;
   frame: Frame;
   /** Empty for a shape that draws nothing of its own (a text box with no fill
    *  and no line still has its rectangle here, painted with neither). */
@@ -128,6 +130,8 @@ export type ShapeElement = {
 
 export type PictureElement = {
   kind: "picture";
+  /** Slide-level XML picture ID (`p:cNvPr/@id`), set only when loaded for editing. */
+  sourceId?: string;
   frame: Frame;
   image: ImageRef;
   /** Painted under the picture (its transparent parts show it). */

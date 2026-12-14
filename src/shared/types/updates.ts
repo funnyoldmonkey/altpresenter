@@ -32,3 +32,19 @@ export type UpdateStatus =
 export function canCheck(status: UpdateStatus): boolean {
   return !["unsupported", "checking", "downloading", "downloaded"].includes(status.kind);
 }
+
+export type ChangelogItem = {
+  text: string;
+  subItems: string[];
+};
+
+export type ChangelogEntry = {
+  version: string;
+  headline: string | null;
+  items: ChangelogItem[];
+};
+
+export type ChangelogsResponse = {
+  entries: ChangelogEntry[];
+  source: "remote" | "bundled";
+};

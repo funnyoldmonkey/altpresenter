@@ -280,6 +280,7 @@ export type ProjectionStoreState = {
   setBibleTextHidden: (hidden: boolean) => void;
 
   setLiveDeck: (deck: LiveDeck | null) => void;
+  refreshLiveDeck: (deck: LiveDeck) => void;
   setSlideIndex: (index: number) => void;
   setAutoplay: (state: AutoplayState) => void;
   setAutoplayMode: (mode: AutoplayMode) => void;
@@ -623,6 +624,22 @@ export const useProjectionStore = create<ProjectionStoreState>()(
           slideEntryMs: 0,
           ...slideVideo,
           mediaErrors: errorsAfter(state, slideVideo),
+        };
+      }),
+
+    refreshLiveDeck: (liveDeck) =>
+      set((state) => {
+        const isLiveAsset =
+          state.base?.kind === "deck" &&
+          (state.base.assetId === liveDeck.assetId || state.liveDeck?.assetId === liveDeck.assetId);
+        if (!isLiveAsset || state.base?.kind !== "deck") return state;
+        const slideIndex = clamp(state.base.slideIndex, 1, Math.max(1, liveDeck.slides.length));
+        return {
+          liveDeck,
+          base: { ...state.base, assetId: liveDeck.assetId, slideIndex },
+          slideEntry: null,
+          slideEntryMs: 0,
+          slideVideoEpoch: state.slideVideoEpoch + 1,
         };
       }),
 

@@ -1,5 +1,6 @@
 import type { Handlers } from "../register";
 import { IpcError } from "@shared/ipc/result";
+import { getChangelogs } from "../../updates/changelogs";
 import {
   checkForUpdates,
   downloadUpdate,
@@ -10,7 +11,12 @@ import {
 
 export const updatesHandlers: Pick<
   Handlers,
-  "updates:getStatus" | "updates:check" | "updates:download" | "updates:install" | "updates:openReleaseNotes"
+  | "updates:getStatus"
+  | "updates:check"
+  | "updates:download"
+  | "updates:install"
+  | "updates:openReleaseNotes"
+  | "updates:getChangelogs"
 > = {
   "updates:getStatus": () => getUpdateStatus(),
   "updates:check": () => checkForUpdates(true),
@@ -22,4 +28,5 @@ export const updatesHandlers: Pick<
     installUpdate(req.when);
   },
   "updates:openReleaseNotes": () => openReleaseNotes(),
+  "updates:getChangelogs": () => getChangelogs(),
 };

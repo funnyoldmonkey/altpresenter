@@ -54,6 +54,12 @@ import type {
   PrewarmProgress,
 } from "../types/deck";
 import type {
+  DeckEditorPickedImage,
+  DeckEditorSaveRequest,
+  DeckEditorSaveResponse,
+  EditableDeck,
+} from "../types/deck-editor";
+import type {
   ProgramDTO,
   ProgramDraft,
   ProgramDuplicateInput,
@@ -77,7 +83,7 @@ import type {
   SongUsage,
 } from "../types/song";
 import type { CloseDecision } from "../types/window";
-import type { UpdateStatus } from "../types/updates";
+import type { ChangelogsResponse, UpdateStatus } from "../types/updates";
 import type { NdiOutputStatus } from "../types/ndi";
 import type { BackupEntry, LaunchRestore } from "../types/backups";
 import type { AudioBus, AudioRoute, EngineOutputNames } from "../types/audio";
@@ -524,6 +530,8 @@ export type IpcContract = {
   /** Opens the available version's release page in the system browser. The
    *  URL is main's. */
   "updates:openReleaseNotes": { req: void; res: void };
+  /** Fetches parsed release changelogs from README.md (remote with bundled fallback). */
+  "updates:getChangelogs": { req: void; res: ChangelogsResponse };
 
   /** The NDI® output's state, for Settings ▸ Projection; then `ndi-status` on every change. */
   "ndi:getStatus": { req: void; res: NdiOutputStatus };
@@ -566,6 +574,11 @@ export type IpcContract = {
   "remote:newKey": { req: void; res: RemoteStatus };
   "remote:respond": { req: { id: number; response: RemoteResponse }; res: void };
   "remote:publish": { req: RemoteState; res: void };
+
+  "deckEditor:load": { req: { assetId: number }; res: EditableDeck };
+  "deckEditor:save": { req: DeckEditorSaveRequest; res: DeckEditorSaveResponse };
+  "deckEditor:convertPpt": { req: { assetId: number; folderPath: string | null }; res: DeckEditorSaveResponse };
+  "deckEditor:pickImage": { req: void; res: DeckEditorPickedImage | null };
 };
 
 export type IpcChannel = keyof IpcContract;

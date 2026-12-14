@@ -71,15 +71,17 @@ export function AssetTile({
   // re-render that picks up the next candidate.
   const [, markFailed] = useReducer((count: number) => count + 1, 0);
 
+  const liveSlide0 = kind === "ppt" && deckEntry?.status === "ready" ? (deckEntry.deck?.slides[0] ?? null) : null;
+
   const thumbUrl = resolveThumbUrl({
     asset,
-    deckThumbUrl: deckStatus?.thumbUrl ?? null,
+    deckThumbUrl: deckStatus?.thumbUrl ?? (liveSlide0 && !liveSlide0.modelUrl ? liveSlide0.thumbUrl : null),
     failed: failedThumbUrls,
     kind,
   });
 
   // A deck drawn from its model has no thumbnail image: its first slide is drawn.
-  const modelUrl = missing ? null : (deckStatus?.modelUrl ?? null);
+  const modelUrl = missing ? null : (deckStatus?.modelUrl ?? liveSlide0?.modelUrl ?? null);
 
   const converting = !missing && deckEntry?.status === "converting";
   const progress = converting
@@ -89,21 +91,14 @@ export function AssetTile({
     : undefined;
 
   // Only ever true for a deck, and only while something is genuinely going to
-  // appear: the status round-trip is still out, a conversion is running, or it
-  // just finished and the grid's (debounced) status refetch hasn't handed this
-  // tile its thumbnail yet — without that last case the tile drops back to its
-  // icon for half a second between converting and ready, which reads as a
-  // failure. A deck that is known NOT to be converted shows its icon: a
-  // library of 600 of them must not look like 600 things forever loading.
+  // appear: the status round-trip is still out (with no ready DTO yet), a conversion
+  // is running, or it just finished with no URL resolved yet.
   const loading =
     kind === "ppt" &&
     !missing &&
-    // `deckStatus?.thumbUrl`, not the resolved `thumbUrl`: a thumbnail whose
-    // URL failed to load (an evicted slide cache) must fall back to the icon,
-    // not sit under a skeleton forever.
-    (deckStatus === undefined ||
+    ((deckStatus === undefined && liveSlide0 === null) ||
       converting ||
-      (deckEntry?.status === "ready" && (deckStatus?.thumbUrl ?? deckStatus?.modelUrl ?? null) === null));
+      (deckEntry?.status === "ready" && (deckStatus?.thumbUrl ?? deckStatus?.modelUrl ?? liveSlide0?.thumbUrl ?? liveSlide0?.modelUrl ?? null) === null));
 
   return (
     <ThumbTile
