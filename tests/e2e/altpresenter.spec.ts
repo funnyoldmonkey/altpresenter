@@ -19,7 +19,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.14")).toBeVisible();
+  await expect(dialog.getByText("v1.0.15")).toBeVisible();
   await expect(dialog.getByText("Free and open-source, for every church.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -180,7 +180,7 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-    await expect(splash.getByText("v1.0.14")).toBeVisible();
+    await expect(splash.getByText("v1.0.15")).toBeVisible();
     await expect(splash.getByText("Live Projection")).toBeVisible();
     await expect(splash.getByText("Free and open-source, for every church.")).toBeVisible();
     await expect(splash.getByText("Built by Jall Fiel.")).toBeVisible();
@@ -1460,5 +1460,316 @@ test.describe("Media › a linked folder opens on the computer", () => {
     await open.click();
     await expect(control.getByRole("status").filter({ hasText: "Couldn't open the folder" })).toBeVisible();
     expect(await opened()).toEqual([folder]);
+  });
+});
+
+test.describe("v1.0.15: Phone remote slide models, media upload/download & desktop drop copy", () => {
+  test.use({ appLocale: "en" });
+
+  test("renders PPTX slides on Phone Remote in 2 columns, uploads any file format, and downloads on long-press", async ({
+    app,
+  }) => {
+    test.setTimeout(180_000);
+    const { control } = app;
+    await app.addMedia("ppt", "hymn.pptx");
+    const uploadFolder = path.join(app.profile, "Remote Upload Images");
+    fs.mkdirSync(uploadFolder, { recursive: true });
+    await app.openResources("Medios", "Imágenes");
+    await app.answerOpenDialog(uploadFolder);
+    await control.getByRole("tabpanel", { name: "Images" }).getByRole("button", { name: "Link folder" }).click();
+
+    await app.invoke("settings:set", { "remote.port": 19997 });
+    await control.getByRole("button", { name: "Settings" }).click();
+    const settings = control.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("tab", { name: "Remote" }).click();
+    await settings.getByTestId("remote-enable").click();
+    const url = (await settings.getByTestId("remote-url").textContent())!.trim();
+    await control.keyboard.press("Escape");
+
+    const opening = app.electron.waitForEvent("window", { predicate: (page) => page.url().includes("remote.html") });
+    await app.electron.evaluate(({ BrowserWindow }, address) => {
+      void new BrowserWindow({ width: 390, height: 844 }).loadURL(address);
+    }, url);
+    const phone = await opening;
+    await phone.setViewportSize({ width: 390, height: 844 });
+    await expect(phone.getByTestId("remote-connection")).toHaveText("Connected");
+
+    // 1. Presentations list in Media -> Slides shows real first-slide model thumbnail (no broken <img> icon),
+    //    and live PPTX deck shows real SlideView models inside a 2-column grid.
+    await phone.getByTestId("remote-tab-media").click();
+    await phone.getByRole("button", { name: "Slides" }).click();
+    const hymnRow = phone.getByTestId("remote-media-row").filter({ hasText: "hymn" });
+    await expect(hymnRow).toBeVisible();
+    await expect(hymnRow.locator("[data-remote-slide-model]")).toBeVisible({ timeout: 30_000 });
+    await expect(hymnRow.locator("svg").first()).toBeVisible({ timeout: 30_000 });
+    await expect(hymnRow.locator("img")).toHaveCount(0);
+    await hymnRow.click();
+    await phone.getByTestId("remote-go-live").click();
+    await phone.getByTestId("remote-tab-live").click();
+
+    const slides = phone.getByTestId("remote-deck-slide");
+    await expect.poll(() => slides.count(), { timeout: 30_000 }).toBeGreaterThan(0);
+    const slideGridClass = await slides.first().locator("..").getAttribute("class");
+    expect(slideGridClass).toContain("grid-cols-2");
+    await expect(slides.first().locator("[data-remote-slide-model]")).toBeVisible({ timeout: 30_000 });
+    await expect(slides.first().locator("svg").first()).toBeVisible({ timeout: 30_000 });
+
+    // 2. Switching Phone Remote tabs preserves browsing state (Bible book/chapter/verses + Media kind/folder).
+    await phone.getByTestId("remote-tab-bible").click();
+    await phone.getByTestId("remote-bible-reference").fill("John 3:16-18");
+    await phone.getByTestId("remote-bible-find").click();
+    await expect(phone.getByTestId("remote-bible-verse").first()).toBeVisible();
+    await phone.getByTestId("remote-tab-songs").click();
+    await expect(phone.getByTestId("remote-song-search")).toBeVisible();
+    await phone.getByTestId("remote-tab-bible").click();
+    await expect(phone.getByTestId("remote-bible-verse").first()).toBeVisible();
+
+    // 3. Upload supported + unrecognized files (plus duplicate collision rename) from Phone Remote Media tab.
+    await phone.getByTestId("remote-tab-media").click();
+    await phone.getByRole("button", { name: "Images" }).click();
+    await phone.getByRole("combobox", { name: "Source" }).selectOption(uploadFolder);
+
+    // Media tab state persists across tab switches too.
+    await phone.getByTestId("remote-tab-live").click();
+    await phone.getByTestId("remote-tab-media").click();
+    await expect(phone.getByRole("combobox", { name: "Source" })).toHaveValue(uploadFolder);
+
+    const pngBytes = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    const file1 = path.join(app.profile, "worship-bg.png");
+    const file2 = path.join(app.profile, "sermon-notes.txt");
+    fs.writeFileSync(file1, pngBytes);
+    fs.writeFileSync(file2, "Psalm 23 notes");
+
+    await phone.getByTestId("remote-media-upload-input").setInputFiles([file1, file2]);
+    await expect(phone.getByTestId("remote-upload-status")).toContainText("Uploaded 2 files");
+    expect(fs.existsSync(path.join(uploadFolder, "worship-bg.png"))).toBe(true);
+    expect(fs.existsSync(path.join(uploadFolder, "sermon-notes.txt"))).toBe(true);
+
+    // Duplicate upload uses Option A collision rename (`worship-bg (2).png`).
+    await phone.getByTestId("remote-media-upload-input").setInputFiles([file1]);
+    await expect(phone.getByTestId("remote-upload-status")).toContainText("Uploaded 1 file");
+    expect(fs.existsSync(path.join(uploadFolder, "worship-bg (2).png"))).toBe(true);
+
+    // 3. Long-press opens download confirmation card and downloads exact bytes.
+    const uploadedRow = phone.getByTestId("remote-media-row").filter({ hasText: /^worship-bg$/ });
+    await expect(uploadedRow).toBeVisible();
+    const box = (await uploadedRow.boundingBox())!;
+    await phone.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await phone.mouse.down();
+    await phone.waitForTimeout(700);
+    await phone.mouse.up();
+
+    const confirmCard = phone.getByTestId("remote-download-confirm");
+    await expect(confirmCard).toBeVisible();
+    await expect(confirmCard).toContainText("worship-bg");
+    const href = await phone.getByTestId("remote-download-confirm-btn").getAttribute("href");
+    expect(href).toContain("/api/media/download/");
+    const res = await phone.request.get(new URL(href!, phone.url()).toString());
+    expect(res.status()).toBe(200);
+    expect(Buffer.from(await res.body()).equals(pngBytes)).toBe(true);
+  });
+
+  test("desktop Media drop zone highlights with Drop files here and copies originals without cutting", async ({
+    app,
+  }) => {
+    const { control } = app;
+    const dropTarget = path.join(app.profile, "Drop Target Folder");
+    const sourceDir = path.join(app.profile, "External Source");
+    fs.mkdirSync(dropTarget, { recursive: true });
+    fs.mkdirSync(sourceDir, { recursive: true });
+
+    const pngBytes = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    const srcImg = path.join(sourceDir, "banner.png");
+    const srcTxt = path.join(sourceDir, "readme.txt");
+    fs.writeFileSync(srcImg, pngBytes);
+    fs.writeFileSync(srcTxt, "Cue notes");
+
+    await app.openResources("Medios", "Imágenes");
+    const panel = control.getByRole("tabpanel", { name: "Images" });
+    await app.answerOpenDialog(dropTarget);
+    await panel.getByRole("button", { name: "Link folder" }).click();
+
+    // Drag-over external `Files` shows blurred drop overlay cleanly and hides on dragleave.
+    const dropWrapper = panel.locator("div.relative.flex.min-h-0.flex-1.flex-col").first();
+    await dropWrapper.evaluate((el) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(["x"], "banner.png", { type: "image/png" }));
+      el.dispatchEvent(new DragEvent("dragenter", { bubbles: true, cancelable: true, dataTransfer: dt }));
+    });
+    await expect(panel.getByTestId("media-drop-overlay")).toBeVisible();
+    await expect(panel.getByTestId("media-drop-overlay")).toContainText("Drop files here to copy");
+    await dropWrapper.evaluate((el) => {
+      const dt = new DataTransfer();
+      dt.items.add(new File(["x"], "banner.png", { type: "image/png" }));
+      el.dispatchEvent(new DragEvent("dragleave", { bubbles: true, cancelable: true, dataTransfer: dt }));
+    });
+    await expect(panel.getByTestId("media-drop-overlay")).toBeHidden();
+
+    // Dragging external files via Chromium CDP exercises the real renderer `onDrop` + `getPathForFile` path
+    // and shows the formatted pluralized success toast without leaking raw `{count, plural, ...}`.
+    const box = (await dropWrapper.boundingBox())!;
+    const cx = box.x + box.width / 2;
+    const cy = box.y + box.height / 2;
+    const cdp = await control.context().newCDPSession(control);
+    const dragData = { items: [], files: [srcImg, srcTxt], dragOperationsMask: 1 };
+    await cdp.send("Input.dispatchDragEvent", { type: "dragEnter", x: cx, y: cy, data: dragData });
+    await cdp.send("Input.dispatchDragEvent", { type: "dragOver", x: cx, y: cy, data: dragData });
+    await cdp.send("Input.dispatchDragEvent", { type: "drop", x: cx, y: cy, data: dragData });
+
+    const copiedToast = control.getByRole("status").filter({ hasText: "Copied 2 files to Drop Target Folder" });
+    await expect(copiedToast).toBeVisible();
+    await expect(control.getByRole("status").filter({ hasText: "{count, plural" })).toHaveCount(0);
+    expect(fs.existsSync(srcImg)).toBe(true);
+    expect(fs.existsSync(srcTxt)).toBe(true);
+    expect(fs.existsSync(path.join(dropTarget, "banner.png"))).toBe(true);
+    expect(fs.existsSync(path.join(dropTarget, "readme.txt"))).toBe(true);
+    await expect(panel.getByRole("button", { name: "banner" })).toBeVisible();
+
+    const res2 = await app.invoke<{ copied: string[]; destFolder: string; unsupportedCount: number }>(
+      "library:copyToFolder",
+      { kind: "image", folderPath: dropTarget, sourcePaths: [srcImg] },
+    );
+    expect(path.basename(res2.copied[0]!)).toBe("banner (2).png");
+    expect(fs.existsSync(path.join(dropTarget, "banner (2).png"))).toBe(true);
+  });
+
+  test("Media nested subfolders show folders first with Back/Parent controls on both Desktop and Phone Remote", async ({
+    app,
+  }) => {
+    const { control } = app;
+    const pngBytes = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    );
+
+    const imagesRoot = path.join(app.profile, "Images Tree");
+    const subA = path.join(imagesRoot, "Sunday");
+    const subNested = path.join(subA, "Youth");
+    const dropSource = path.join(app.profile, "Drop Source Nested");
+    fs.mkdirSync(subNested, { recursive: true });
+    fs.mkdirSync(dropSource, { recursive: true });
+    fs.writeFileSync(path.join(imagesRoot, "alpha-root.png"), pngBytes);
+    fs.writeFileSync(path.join(subA, "beta-sunday.png"), pngBytes);
+    fs.writeFileSync(path.join(subNested, "gamma-youth.png"), pngBytes);
+    const droppedImg = path.join(dropSource, "nested-drop.png");
+    fs.writeFileSync(droppedImg, pngBytes);
+
+    // 1. Desktop Images grid: subfolder appears FIRST before files; nested subfolder navigation + Back/Parent + drop.
+    await app.openResources("Medios", "Imágenes");
+    const imgPanel = control.getByRole("tabpanel", { name: "Images" });
+    await app.answerOpenDialog(imagesRoot);
+    await imgPanel.getByRole("button", { name: "Link folder" }).click();
+
+    await expect(imgPanel.getByTestId("media-subfolder-bar")).toHaveCount(0);
+    const firstImgTile = imgPanel.getByRole("listitem").first().locator("button").first();
+    await expect(firstImgTile).toHaveAttribute("data-testid", "media-folder-tile");
+    await expect(firstImgTile).toHaveText(/Sunday/);
+
+    await imgPanel.getByTestId("media-folder-tile").filter({ hasText: "Sunday" }).click();
+    await expect(imgPanel.getByTestId("media-subfolder-bar")).toBeVisible();
+    await expect(imgPanel.getByTestId("media-subfolder-bar")).toContainText("Sunday");
+    await expect(imgPanel.getByTestId("media-folder-tile").filter({ hasText: "Youth" })).toBeVisible();
+    await expect(imgPanel.getByRole("button", { name: "beta-sunday" })).toBeVisible();
+
+    await imgPanel.getByTestId("media-folder-tile").filter({ hasText: "Youth" }).click();
+    await expect(imgPanel.getByTestId("media-subfolder-bar")).toContainText("Sunday / Youth");
+    await expect(imgPanel.getByRole("button", { name: "gamma-youth" })).toBeVisible();
+
+    // Drag-and-drop inside a nested subfolder copies directly into that subfolder.
+    const dropWrapper = imgPanel.locator("div.relative.flex.min-h-0.flex-1.flex-col").first();
+    const dropBox = (await dropWrapper.boundingBox())!;
+    const cdp = await control.context().newCDPSession(control);
+    const dragData = { items: [], files: [droppedImg], dragOperationsMask: 1 };
+    const cx = dropBox.x + dropBox.width / 2;
+    const cy = dropBox.y + dropBox.height / 2;
+    await cdp.send("Input.dispatchDragEvent", { type: "dragEnter", x: cx, y: cy, data: dragData });
+    await cdp.send("Input.dispatchDragEvent", { type: "dragOver", x: cx, y: cy, data: dragData });
+    await cdp.send("Input.dispatchDragEvent", { type: "drop", x: cx, y: cy, data: dragData });
+    await expect(control.getByRole("status").filter({ hasText: "Copied 1 file to Youth" })).toBeVisible();
+    expect(fs.existsSync(path.join(subNested, "nested-drop.png"))).toBe(true);
+
+    // Back goes 1 level up (`Sunday`); clicking Youth then Parent jumps straight back to linked root.
+    await imgPanel.getByTestId("media-folder-back").click();
+    await expect(imgPanel.getByTestId("media-subfolder-bar")).toContainText(/^BackParentSunday$/);
+    await expect(imgPanel.getByRole("button", { name: "beta-sunday" })).toBeVisible();
+    await imgPanel.getByTestId("media-folder-tile").filter({ hasText: "Youth" }).click();
+    await expect(imgPanel.getByTestId("media-subfolder-bar")).toContainText("Sunday / Youth");
+    await imgPanel.getByTestId("media-folder-parent").click();
+    await expect(imgPanel.getByTestId("media-subfolder-bar")).toHaveCount(0);
+    await expect(imgPanel.getByRole("button", { name: "alpha-root" })).toBeVisible();
+
+    // 2. Desktop Audio list: subfolder row renders FIRST before audio tracks and navigates cleanly.
+    const [sampleAudio] = await app.addMedia("audio", "song.mp3");
+    const audioRoot = path.join(app.profile, "Audio Tree");
+    const audioSub = path.join(audioRoot, "Instrumental");
+    fs.mkdirSync(audioSub, { recursive: true });
+    fs.copyFileSync(sampleAudio!.path, path.join(audioRoot, "aa-root-track.mp3"));
+    fs.copyFileSync(sampleAudio!.path, path.join(audioSub, "zz-pad.mp3"));
+
+    await app.openResources("Medios", "Audios");
+    const audioPanel = control.getByRole("tabpanel", { name: "Audio" });
+    await app.answerOpenDialog(audioRoot);
+    await audioPanel.getByRole("button", { name: "Link folder" }).click();
+
+    const audioListItems = audioPanel.getByRole("list", { name: "Audio" }).locator("> li");
+    await expect(audioListItems.first()).toHaveAttribute("data-testid", "media-folder-row");
+    await expect(audioListItems.first()).toContainText("Instrumental");
+    await audioListItems.first().click();
+    await expect(audioPanel.getByTestId("media-subfolder-bar")).toContainText("Instrumental");
+    await expect(audioPanel.getByTestId("audio-row").filter({ hasText: "zz-pad" })).toBeVisible();
+    await audioPanel.getByTestId("media-folder-back").click();
+    await expect(audioPanel.getByTestId("media-subfolder-bar")).toHaveCount(0);
+    await expect(audioPanel.getByTestId("audio-row").filter({ hasText: "aa-root-track" })).toBeVisible();
+
+    // 3. Phone Remote Media: subfolder rows appear FIRST, open nested folders, upload into active subfolder, and Back/Parent work.
+    await control.getByRole("button", { name: "Settings" }).click();
+    const settings = control.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("tab", { name: "Remote" }).click();
+    await settings.getByTestId("remote-enable").click();
+    const remoteAddress = (await settings.getByTestId("remote-url").textContent())!.trim();
+    await control.keyboard.press("Escape");
+
+    const opening = app.electron.waitForEvent("window", { predicate: (page) => page.url().includes("remote.html") });
+    await app.electron.evaluate(({ BrowserWindow }, address) => {
+      void new BrowserWindow({ width: 390, height: 844 }).loadURL(address);
+    }, remoteAddress);
+    const phone = await opening;
+    await phone.setViewportSize({ width: 390, height: 844 });
+    await expect(phone.getByTestId("remote-connection")).toHaveText("Connected");
+
+    await phone.getByTestId("remote-tab-media").click();
+    await phone.getByRole("button", { name: "Images" }).click();
+    await phone.getByRole("combobox", { name: "Source" }).selectOption(imagesRoot);
+
+    await expect(phone.getByTestId("remote-media-subfolder-bar")).toHaveCount(0);
+    await expect(phone.getByTestId("remote-media-folder-row").first()).toContainText("Sunday");
+
+    // Enter Sunday -> Youth
+    await phone.getByTestId("remote-media-folder-row").filter({ hasText: "Sunday" }).click();
+    await expect(phone.getByTestId("remote-media-subfolder-bar")).toContainText("Sunday");
+    await phone.getByTestId("remote-media-folder-row").filter({ hasText: "Youth" }).click();
+    await expect(phone.getByTestId("remote-media-subfolder-bar")).toContainText("Sunday / Youth");
+    await expect(phone.getByTestId("remote-media-row").filter({ hasText: "gamma-youth" })).toBeVisible();
+
+    // Upload from Phone Remote inside the nested subfolder saves directly into `Sunday/Youth`.
+    const remoteUploadFile = path.join(app.profile, "remote-nested.png");
+    fs.writeFileSync(remoteUploadFile, pngBytes);
+    await phone.getByTestId("remote-media-upload-input").setInputFiles([remoteUploadFile]);
+    await expect(phone.getByTestId("remote-upload-status")).toContainText("Uploaded 1 file");
+    expect(fs.existsSync(path.join(subNested, "remote-nested.png"))).toBe(true);
+
+    // Back jumps 1 level up (`Sunday`); re-enter Youth and Parent jumps directly to `Images Tree`.
+    await phone.getByTestId("remote-media-back").click();
+    await expect(phone.getByTestId("remote-media-row").filter({ hasText: "beta-sunday" })).toBeVisible();
+    await phone.getByTestId("remote-media-folder-row").filter({ hasText: "Youth" }).click();
+    await phone.getByTestId("remote-media-parent").click();
+    await expect(phone.getByTestId("remote-media-subfolder-bar")).toHaveCount(0);
+    await expect(phone.getByTestId("remote-media-row").filter({ hasText: "alpha-root" })).toBeVisible();
   });
 });

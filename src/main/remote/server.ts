@@ -4,11 +4,17 @@ import http from "node:http";
 import os from "node:os";
 import path from "node:path";
 import { app, net } from "electron";
+import { ASSET_KINDS, type AssetKind } from "@shared/constants";
 import { REMOTE_DEFAULT_PORT, type RemoteRequest, type RemoteState, type RemoteStatus } from "@shared/types/remote";
 import { broadcast } from "../services/broadcast";
 import { getMediaRepo, getSettingsRepo, isDatabaseOpen } from "../services/repos";
 import { projectionState } from "../services/projection-state";
 import { ensureThumbnail } from "../media/thumbnail-service";
+import { sanitizeUploadedFileName, uniqueCopyPath } from "@shared/media-copy-utils";
+import {
+  registerCopiedMediaFile,
+  resolveTargetMediaFolder,
+} from "../services/media-copy";
 import { askControlWindow } from "./bridge";
 
 /**
@@ -41,6 +47,7 @@ const FRAME_INTERVAL_MS = 1000;
 const FRAME_WIDTH = 640;
 const KEEPALIVE_MS = 15_000;
 const MAX_BODY_BYTES = 64 * 1024;
+const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024;
 /** Every request a phone may make (`RemoteRequest`); anything else is refused here, before the control window. */
 const ALLOWED_OPS = new Set<RemoteRequest["op"]>([
   "state", "schedule", "songs", "bible.versions", "bible.books", "bible.chapter", "media.list", "media.folders",
@@ -331,8 +338,8 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
   }
 
   if (req.method === "GET" && route === "/api/slide") {
-    // A deck's own slide picture, by the `worship://` URL the control window gave the phone — and only those two
-    // kinds: never a library file, never a path.
+    // A deck's own slide image, JSON model, embedded font, or part picture, by the `worship://`
+    // URL the control window gave the phone — never an arbitrary filesystem path.
     const target = url.searchParams.get("u") ?? "";
     if (!/^worship:\/\/(deck|raster)\//.test(target)) {
       res.writeHead(404);
@@ -346,13 +353,85 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
       return;
     }
     const type = upstream.headers.get("content-type") ?? "image/jpeg";
-    if (!type.startsWith("image/")) {
+    const allowedType =
+      type.startsWith("image/") ||
+      type.startsWith("application/json") ||
+      type.startsWith("font/") ||
+      type.startsWith("application/font") ||
+      type === "application/octet-stream";
+    if (!allowedType) {
       res.writeHead(404);
       res.end();
       return;
     }
     res.writeHead(200, { "Content-Type": type, "Cache-Control": "private, max-age=600" });
     res.end(Buffer.from(await upstream.arrayBuffer()));
+    return;
+  }
+
+  const downloadMatch = /^\/api\/media\/download\/(\d+)$/.exec(route);
+  if (req.method === "GET" && downloadMatch) {
+    const repo = getMediaRepo();
+    const asset = repo.getById(repo.survivingId(Number(downloadMatch[1])));
+    const stat = asset
+      ? await fs.promises.stat(asset.path).catch(() => null)
+      : null;
+    if (!asset || !stat?.isFile()) {
+      res.writeHead(404, { "Cache-Control": "no-store" });
+      res.end();
+      return;
+    }
+    const fileName = path.basename(asset.path);
+    const asciiName = fileName.replace(/[^\x20-\x7e]+/g, "_").replace(/["\\]/g, "_");
+    res.writeHead(200, {
+      "Content-Type": "application/octet-stream",
+      "Content-Disposition": `attachment; filename="${asciiName}"; filename*=UTF-8''${encodeURIComponent(fileName)}`,
+      "Content-Length": stat.size,
+      "Cache-Control": "no-store",
+    });
+    fs.createReadStream(asset.path).pipe(res);
+    return;
+  }
+
+  if (req.method === "POST" && route === "/api/media/upload") {
+    const kindParam = url.searchParams.get("kind") ?? "";
+    if (!(ASSET_KINDS as readonly string[]).includes(kindParam)) {
+      res.writeHead(400, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: false, error: "Invalid media kind." }));
+      return;
+    }
+    const kind = kindParam as AssetKind;
+    const rawFolder = url.searchParams.get("folder");
+    const folderPath = rawFolder && rawFolder.trim() ? rawFolder.trim() : null;
+    const rawName = url.searchParams.get("name") ?? "";
+    const safeName = sanitizeUploadedFileName(rawName);
+
+    let destDir: string;
+    try {
+      destDir = await resolveTargetMediaFolder(kind, folderPath);
+    } catch (error) {
+      res.writeHead(400, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: false, error: error instanceof Error ? error.message : "Target folder unavailable." }));
+      return;
+    }
+
+    const outPath = uniqueCopyPath(destDir, safeName);
+    try {
+      await streamRequestToFile(req, outPath, MAX_UPLOAD_BYTES);
+      const { supportedCount } = await registerCopiedMediaFile(kind, folderPath, [outPath]);
+      res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+      res.end(
+        JSON.stringify({
+          ok: true,
+          data: { fileName: path.basename(outPath), supported: supportedCount > 0 },
+        }),
+      );
+    } catch (error) {
+      fs.rmSync(outPath, { force: true });
+      const status = error instanceof Error && error.message.includes("too large") ? 413 : 500;
+      res.writeHead(status, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: false, error: error instanceof Error ? error.message : "Upload failed." }));
+    }
     return;
   }
 
@@ -375,6 +454,37 @@ function readBody(req: http.IncomingMessage): Promise<string> {
     });
     req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
     req.on("error", reject);
+  });
+}
+
+function streamRequestToFile(req: http.IncomingMessage, destPath: string, maxBytes: number): Promise<number> {
+  return new Promise((resolve, reject) => {
+    let total = 0;
+    let settled = false;
+    const ws = fs.createWriteStream(destPath);
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      req.unpipe(ws);
+      ws.destroy();
+      reject(err);
+    };
+    req.on("data", (chunk: Buffer) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        req.destroy();
+        fail(new Error("File is too large."));
+      }
+    });
+    req.on("aborted", () => fail(new Error("Upload aborted.")));
+    req.on("error", (err) => fail(err));
+    ws.on("error", (err) => fail(err));
+    ws.on("finish", () => {
+      if (settled) return;
+      settled = true;
+      resolve(total);
+    });
+    req.pipe(ws);
   });
 }
 

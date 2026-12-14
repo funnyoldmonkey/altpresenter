@@ -108,6 +108,17 @@ While a song is **LIVE**, press a key to jump directly to a section (or hold `Sh
 
 ## Changelog
 
+### `v1.0.15`
+
+**Phone Remote Presentation Previews, Media Transfer & Desktop Drop-to-Copy**
+
+- **Phone Remote › Real Presentation Thumbnails:** PowerPoint (`.pptx`, `.ppt`, `.odp`) slides now render their real slide artwork, text, embedded images, and fonts on the Phone Remote using the same renderer as the PC app inside a larger 2-column grid so you can always see what slide comes next.
+- **Phone Remote › Media Upload & Long-Press Download:**
+  - Added a multi-file **Upload** button right beside Search in the **Media** tab to send one or more files from a phone straight into the open linked folder (or default folder for that tab), saving any format cleanly and auto-renaming duplicates (`(2)`).
+  - Long-pressing any media item opens a download confirmation card showing its filename and size to save a copy directly to your phone.
+- **Desktop Media › Drag-and-Drop Copy:** Dragging files from Explorer/Finder onto any Media tab blurs the view with a highlighted **Drop files here to copy** zone and copies (never moves) dropped files directly into the open folder, auto-renaming duplicates (`(2)`) and keeping originals untouched.
+- **Media Subfolder Browsing (Desktop & Phone Remote):** Linked Media folders (**Videos**, **Images**, **Audio**, and **Presentations**) now display subfolders first with custom folder tiles/rows and a compact **Back** / **Parent** navigation bar inside nested folders. Drag-and-drop on desktop, **Open folder**, and **Upload** on Phone Remote automatically target the currently open subfolder.
+
 ### `v1.0.14`
 
 **For Every Church**
@@ -355,11 +366,11 @@ npm.cmd run build
 
 Releases are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
-1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.14`).
+1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.15`).
 2. Commit and push to `main`, then push a matching tag:
    ```bash
-   git tag v1.0.14
-   git push origin v1.0.14
+   git tag v1.0.15
+   git push origin v1.0.15
    ```
 3. GitHub Actions validates that the tag matches `package.json`, builds Windows (`AltPresenter-win-x64.exe` + `latest.yml` + `.blockmap`) and macOS (`AltPresenter-mac-arm64.dmg` + `latest-mac.yml` + `.blockmap`) in parallel, and publishes the GitHub Release marked **Latest** so installed copies receive the in-app update notification.
 

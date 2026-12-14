@@ -18,6 +18,7 @@ import type {
   ImportProgress,
   MediaAsset,
   MediaAssetUsages,
+  MediaFolderListing,
   MergedAsset,
 } from "../types/media";
 import type {
@@ -297,11 +298,18 @@ export type IpcContract = {
    *  folder is gone or unreadable (moved, unmounted, a drive letter that
    *  changed), which the panel must not show as an empty folder. */
   "library:listFolder": { req: { kind: AssetKind; path: string }; res: MediaAsset[] };
+  /** Immediate subdirectories plus matching media assets inside `path` (which must be a linked folder or one of its subfolders). */
+  "library:listFolderEntries": { req: { kind: AssetKind; path: string }; res: MediaFolderListing };
 
   /** Opens one of this tab's linked folders in the computer's file manager (Explorer, Finder). Only a folder linked
    *  in `library.linkedFolders[kind]`: the renderer never gets to open an arbitrary path. Throws `FOLDER_MISSING`
    *  when it is gone (moved, unplugged), `INVALID_ARGUMENT` when it isn't linked. */
   "library:openFolder": { req: { kind: AssetKind; path: string }; res: void };
+  /** Copies OS-dropped files into the active linked folder (or the kind's default folder when `folderPath` is null). */
+  "library:copyToFolder": {
+    req: { kind: AssetKind; folderPath: string | null; sourcePaths: string[] };
+    res: { copied: string[]; destFolder: string; unsupportedCount: number };
+  };
 
   /** The library videos and audios the media engine plays, to seed `engine-assets.store`;
    *  `engine-asset-changed` keeps it current from then on. Any other one plays in Chromium. */

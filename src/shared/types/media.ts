@@ -20,6 +20,12 @@ export type MediaAsset = {
   updatedAt: number;
 };
 
+/** Immediate child directory of a browsed linked folder or subfolder. */
+export type MediaSubfolder = { name: string; path: string };
+
+/** Contents of one directory level inside a linked folder: child folders + media files. */
+export type MediaFolderListing = { assets: MediaAsset[]; folders: MediaSubfolder[] };
+
 /** A row a relocate folded into its twin: `from` is gone, and everything that pointed at it points at `to`
  *  (`MediaRepo.relocate`). */
 export type MergedAsset = { from: number; to: number };

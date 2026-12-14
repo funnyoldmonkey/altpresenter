@@ -5,6 +5,7 @@ import { cn } from "@renderer/lib/utils";
 import { formatTimerClock } from "@shared/timer";
 import type { RemoteDeckSlide, RemoteLive, RemotePlateRow } from "@shared/types/remote";
 import { rpc, slideUrl } from "../client";
+import { RemoteModelSlide } from "../RemoteModelSlide";
 import { PickRow, TabSection, type RemoteContext } from "../RemoteApp";
 
 /** Whatever is on the projector, with its own controls: the PC's LIVE column, for a thumb. */
@@ -155,25 +156,34 @@ function LiveDeck({ context, live }: { context: RemoteContext; live: Extract<Rem
   }, [live.assetId, live.total]);
   return (
     <TabSection title={live.name} trailing={<span className="text-sm text-muted-foreground">{t("remote.slideOf", { index: live.slideIndex, total: live.total })}</span>}>
-      <div className="grid grid-cols-3 gap-2">
-        {slides.map((slide) => (
-          <button
-            className={cn(
-              "focus-ring-inset relative flex aspect-video items-center justify-center overflow-hidden rounded-md border bg-card text-sm font-medium",
-              live.slideIndex === slide.index ? "border-on-air ring-2 ring-on-air" : "border-border",
-            )}
-            data-live={live.slideIndex === slide.index || undefined}
-            data-testid="remote-deck-slide"
-            key={slide.index}
-            onClick={() => void context.act({ op: "deck.slide", index: slide.index })}
-            type="button"
-          >
-            {slide.image ? <img alt="" className="size-full object-cover" loading="lazy" src={slideUrl(slide.image)} /> : slide.index}
-            {slide.image ? (
-              <span className="absolute bottom-0.5 left-0.5 rounded-sm bg-card px-1 text-xs">{slide.index}</span>
-            ) : null}
-          </button>
-        ))}
+      <div className="grid grid-cols-2 gap-2">
+        {slides.map((slide) => {
+          const hasVisual = Boolean(slide.image || slide.model);
+          return (
+            <button
+              className={cn(
+                "focus-ring-inset relative flex aspect-video items-center justify-center overflow-hidden rounded-md border bg-card text-sm font-medium",
+                live.slideIndex === slide.index ? "border-on-air ring-2 ring-on-air" : "border-border",
+              )}
+              data-live={live.slideIndex === slide.index || undefined}
+              data-testid="remote-deck-slide"
+              key={slide.index}
+              onClick={() => void context.act({ op: "deck.slide", index: slide.index })}
+              type="button"
+            >
+              {slide.image ? (
+                <img alt="" className="size-full object-cover" loading="lazy" src={slideUrl(slide.image)} />
+              ) : slide.model ? (
+                <RemoteModelSlide url={slide.model} />
+              ) : (
+                slide.index
+              )}
+              {hasVisual ? (
+                <span className="absolute bottom-0.5 left-0.5 z-10 rounded-sm bg-card/90 px-1 text-xs">{slide.index}</span>
+              ) : null}
+            </button>
+          );
+        })}
       </div>
     </TabSection>
   );

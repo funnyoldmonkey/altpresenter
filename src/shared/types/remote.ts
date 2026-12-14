@@ -121,7 +121,17 @@ export type RemoteResponse = { ok: true; data: unknown } | { ok: false; error: s
 /** One row of the phone's lists. */
 export type RemoteScheduleRow = { index: number; itemId: number; kind: string; label: string; detail: string | null };
 export type RemoteSongRow = { id: number; title: string; number: string | null; authors: string | null };
-export type RemoteMediaRow = { id: number; name: string; missing: boolean; hasThumb: boolean };
-export type RemoteDeckSlide = { index: number; image: string | null };
+export type RemoteMediaFolder = { name: string; path: string };
+export type RemoteMediaRow = {
+  id: number;
+  name: string;
+  missing: boolean;
+  hasThumb: boolean;
+  thumbSlide: string | null;
+  modelSlide: string | null;
+  sizeBytes: number | null;
+};
+export type RemoteMediaListing = { folders: RemoteMediaFolder[]; rows: RemoteMediaRow[] };
+export type RemoteDeckSlide = { index: number; image: string | null; model: string | null };
 export type RemoteTimerRow = { id: number; name: string; tool: string };
 export type RemotePlateRow = { id: number; name: string; kind: string };

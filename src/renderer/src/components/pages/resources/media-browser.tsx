@@ -31,15 +31,18 @@ import {
   setMediaSortOrder,
 } from "@renderer/lib/actions/library-folders";
 import { useDebouncedCallback } from "@renderer/lib/hooks/use-debounced-callback";
+import { isSameDir, isSameOrSubfolder, parentFolderOf, relativeSubfolderLabel } from "@shared/folder-path";
 import { filterAssetsByName, folderName, sortAssets } from "@renderer/lib/media-view";
+import { normalizeForSearch } from "@renderer/lib/utils";
 import { AssetTile } from "./asset-tile";
 import { AudioList } from "./audio-list";
+import { FolderTile } from "./folder-tile";
 import { FolderRefreshButton, LibraryFilterBar } from "@renderer/components/shared/library-filter-bar";
 import { PanelProgressRow } from "./panel-progress-row";
 import { PrewarmConfirmModal } from "./prewarm-confirm-modal";
 import { PREWARM_VISIBLE_MAX, type AssetKind } from "@shared/constants";
 import type { DeckStatusSummary } from "@shared/types/deck";
-import { MEDIA_SORT_ORDERS, type MediaAsset, type MediaSortOrder } from "@shared/types/media";
+import { MEDIA_SORT_ORDERS, type MediaAsset, type MediaSortOrder, type MediaSubfolder } from "@shared/types/media";
 
 /** Explicit, because a message key can never be built from a runtime value —
  *  see the note on `MessageKey` in `i18n-provider.tsx`. */
@@ -75,6 +78,11 @@ const STATUS_REFETCH_DEBOUNCE_MS = 500;
  *  prewarm below) re-fire on every render instead of only when the list
  *  actually changes. */
 const EMPTY_ASSETS: MediaAsset[] = [];
+const EMPTY_SUBFOLDERS: MediaSubfolder[] = [];
+
+type MediaGridEntry =
+  | { entryKind: "folder"; folder: MediaSubfolder }
+  | { entryKind: "asset"; asset: MediaAsset };
 
 /**
  * The library for one kind of asset, as a thumbnail grid. Click previews,
@@ -95,7 +103,7 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
   const activeView = useLibraryStore((s) => s.activeView[kind]);
   const refreshFolder = useLibraryStore((s) => s.refreshFolder);
   const folders = useSettingsStore((s) => s.settings["library.linkedFolders"][kind]);
-  const folderAssets = useLibraryStore((s) => s.folderAssets[folderAssetsKey(kind, activeView)]);
+  const [subfolderNav, setSubfolderNav] = useState<{ root: string; path: string } | null>(null);
   const sortOrder = useSettingsStore((s) => s.settings["library.sort"][kind]);
   /** Session-only, and one per tab because each `MediaBrowser` stays mounted
    *  once visited (see `ResourcePanel`). Deliberately not persisted, unlike
@@ -104,7 +112,18 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
   const [query, setQuery] = useState("");
 
   const isFolderView = activeView !== "recent";
+  const currentFolder = isFolderView
+    ? subfolderNav && isSameDir(subfolderNav.root, activeView)
+      ? subfolderNav.path
+      : activeView
+    : null;
+  const isInSubfolder = isFolderView && currentFolder !== null && !isSameDir(currentFolder, activeView);
+  const currentFolderKey = currentFolder ? folderAssetsKey(kind, currentFolder) : null;
+  const folderAssets = useLibraryStore((s) => (currentFolderKey ? s.folderAssets[currentFolderKey] : undefined));
+  const folderSubfolders = useLibraryStore((s) => (currentFolderKey ? s.folderSubfolders[currentFolderKey] : undefined));
+
   const visibleAssets = isFolderView ? (folderAssets ?? EMPTY_ASSETS) : recentAssets;
+  const viewSubfolders = isFolderView ? (folderSubfolders ?? EMPTY_SUBFOLDERS) : EMPTY_SUBFOLDERS;
   // An asset the operator has just removed is gone from the grid immediately,
   // even though its delete has not been sent yet — the undo window in
   // `lib/actions/remove-asset.ts`. Filtering here rather than in the store
@@ -125,9 +144,25 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
    *  search box would be another `deck:statuses` round-trip over a folder of a
    *  thousand presentations — for a map the tiles look up by id anyway, and
    *  which filtering cannot change a single entry of. */
+  const subfolders = useMemo(() => {
+    const needle = normalizeForSearch(query.trim());
+    const filtered = needle
+      ? viewSubfolders.filter((folder) => normalizeForSearch(folder.name).includes(needle))
+      : viewSubfolders;
+    const collator = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
+    const sorted = [...filtered].sort((a, b) => collator.compare(a.name, b.name));
+    return sortOrder === "name-desc" ? sorted.reverse() : sorted;
+  }, [locale, query, sortOrder, viewSubfolders]);
   const assets = useMemo(
     () => sortAssets(filterAssetsByName(viewAssets, query), sortOrder, isFolderView ? "file" : "library", locale),
     [isFolderView, locale, query, sortOrder, viewAssets],
+  );
+  const gridEntries = useMemo<MediaGridEntry[]>(
+    () => [
+      ...subfolders.map((folder): MediaGridEntry => ({ entryKind: "folder", folder })),
+      ...assets.map((asset): MediaGridEntry => ({ entryKind: "asset", asset })),
+    ],
+    [assets, subfolders],
   );
   // A new order, filter or view starts from its first file. The grid used to
   // keep its scroll offset, so an operator scrolled to the bottom of A → Z who
@@ -137,11 +172,11 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
   const bodyRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
     bodyRef.current?.scrollTo({ top: 0 });
-  }, [activeView, query, sortOrder]);
+  }, [activeView, currentFolder, query, sortOrder]);
   // "Empty" and "not read yet" are different answers and the grid used to
   // give the same one for both — a linked folder with 600 files showed "no
   // resources" for as long as the listing took, which on a share is seconds.
-  const viewKey = isFolderView ? folderAssetsKey(kind, activeView) : kind;
+  const viewKey = isFolderView && currentFolder ? folderAssetsKey(kind, currentFolder) : kind;
   const status = useLibraryStore((s) => s.viewStatus[viewKey]);
 
   const imports = useLibraryStore((s) => s.imports);
@@ -159,6 +194,8 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
   const [confirmRemoveFolder, setConfirmRemoveFolder] = useState<string | null>(null);
   /** Index range currently mounted by the virtualized grid (`end` exclusive). */
   const [visibleRange, setVisibleRange] = useState({ start: 0, end: 0 });
+  const dragDepthRef = useRef(0);
+  const [isDragOver, setIsDragOver] = useState(false);
 
   // Skipped in folder view: `recentAssets` isn't on screen there, and this
   // effect ran on every mount regardless — one `library:list` per tab opened,
@@ -170,10 +207,34 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
 
   // Opening a folder reads it; its footer's refresh, and the window coming
   // back to the front, read it again (`FolderRefreshButton`).
-  const refreshView = useCallback(() => void refreshFolder(kind, activeView), [kind, activeView, refreshFolder]);
+  const refreshView = useCallback(() => {
+    if (currentFolder) void refreshFolder(kind, currentFolder);
+  }, [currentFolder, kind, refreshFolder]);
   useEffect(() => {
-    if (isFolderView) refreshView();
-  }, [isFolderView, refreshView]);
+    if (isFolderView && currentFolder) refreshView();
+  }, [currentFolder, isFolderView, refreshView]);
+
+  function openSubfolder(nextPath: string) {
+    if (!isFolderView) return;
+    setSubfolderNav({ root: activeView, path: nextPath });
+    setQuery("");
+  }
+
+  function goBackFolder() {
+    if (!isInSubfolder || !currentFolder) return;
+    const parent = parentFolderOf(currentFolder);
+    if (!parent || !isSameOrSubfolder(activeView, parent) || isSameDir(activeView, parent)) {
+      setSubfolderNav(null);
+    } else {
+      setSubfolderNav({ root: activeView, path: parent });
+    }
+    setQuery("");
+  }
+
+  function goParentFolder() {
+    setSubfolderNav(null);
+    setQuery("");
+  }
 
   // Identity-stable so `VirtualGrid`'s notification effect doesn't re-fire on
   // every render of this component.
@@ -196,13 +257,13 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
   // is worth reading at once.
   const visibleIdsKey = useMemo(
     () =>
-      assets
+      gridEntries
         .slice(visibleRange.start, visibleRange.end)
-        .filter((a) => a.missingSince === null)
+        .filter((entry): entry is Extract<MediaGridEntry, { entryKind: "asset" }> => entry.entryKind === "asset" && entry.asset.missingSince === null)
         .slice(0, PREWARM_VISIBLE_MAX)
-        .map((a) => a.id)
+        .map((entry) => entry.asset.id)
         .join(","),
-    [assets, visibleRange],
+    [gridEntries, visibleRange],
   );
 
   useEffect(() => {
@@ -321,10 +382,62 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
     await addSorted(await api.files.pick("all", true, kind));
   }
 
+  function hasExternalFiles(e: DragEvent<HTMLDivElement>): boolean {
+    return Array.from(e.dataTransfer.types).includes("Files");
+  }
+
+  function handleDragEnter(e: DragEvent<HTMLDivElement>) {
+    if (!hasExternalFiles(e)) return;
+    e.preventDefault();
+    dragDepthRef.current += 1;
+    setIsDragOver(true);
+  }
+
+  function handleDragOver(e: DragEvent<HTMLDivElement>) {
+    if (!hasExternalFiles(e)) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "copy";
+    if (!isDragOver) setIsDragOver(true);
+  }
+
+  function handleDragLeave(e: DragEvent<HTMLDivElement>) {
+    if (!hasExternalFiles(e)) return;
+    e.preventDefault();
+    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
+    if (dragDepthRef.current === 0) setIsDragOver(false);
+  }
+
   async function handleDrop(e: DragEvent<HTMLDivElement>) {
     e.preventDefault();
-    await addSorted(Array.from(e.dataTransfer.files, (file) => window.worship.getPathForFile(file)));
+    dragDepthRef.current = 0;
+    setIsDragOver(false);
+    if (!hasExternalFiles(e)) return;
+
+    const paths = Array.from(e.dataTransfer.files, (file) => window.worship.getPathForFile(file)).filter(Boolean);
+    if (paths.length === 0) return;
+
+    try {
+      const targetFolder = isFolderView ? currentFolder : null;
+      const result = await api.library.copyToFolder(kind, targetFolder, paths);
+      if (targetFolder) void refreshFolder(kind, targetFolder);
+      else void refresh(kind);
+      const count = result.copied.length;
+      if (count > 0) {
+        toast.success(
+          t("resources.dropCopied", {
+            count,
+            folder: targetFolder ? folderName(targetFolder) : t(`library.${kind}s`),
+          }),
+        );
+      }
+    } catch (error) {
+      toast.danger(error instanceof Error ? error.message : t("library.loadFailed"));
+    }
   }
+
+  const destinationLabel = isFolderView && currentFolder ? folderName(currentFolder) : t(`library.${kind}s`);
+  const hasAnyEntries = viewSubfolders.length > 0 || viewAssets.length > 0;
+  const hasFilteredEntries = subfolders.length > 0 || assets.length > 0;
 
   return (
     <>
@@ -337,7 +450,7 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
             <Tooltip content={t("resources.openFolderHint")}>
               <IconButton
                 aria-label={t("resources.openFolder")}
-                onClick={() => void openLinkedFolder(kind, activeView)}
+                onClick={() => void openLinkedFolder(kind, currentFolder ?? activeView)}
                 size="sm"
                 variant="ghost"
               >
@@ -361,7 +474,10 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
           </>
         }
         onQueryChange={setQuery}
-        onSelectView={(view) => selectMediaSourceView(kind, view)}
+        onSelectView={(view) => {
+          setSubfolderNav(null);
+          selectMediaSourceView(kind, view);
+        }}
         onSortChange={(order) => setMediaSortOrder(kind, order)}
         query={query}
         searchLabel={t("resources.search")}
@@ -374,25 +490,64 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
         ]}
         viewsLabel={t("resources.source")}
       />
-      <PanelBody
-        className="p-1.5"
-        onDragOver={(e) => e.preventDefault()}
+      {isInSubfolder && currentFolder ? (
+        <div
+          className="flex h-7 shrink-0 items-center gap-1 border-b border-border bg-surface/60 px-1.5"
+          data-testid="media-subfolder-bar"
+        >
+          <Tooltip content={t("resources.folderBackHint")}>
+            <Button
+              className="h-5.5 gap-1 px-1.5 text-xs"
+              data-testid="media-folder-back"
+              onClick={goBackFolder}
+              size="sm"
+              variant="ghost"
+            >
+              <Icon className="size-3.5" name="arrowLeft" />
+              {t("resources.folderBack")}
+            </Button>
+          </Tooltip>
+          <Tooltip content={t("resources.folderParentHint", { folder: folderName(activeView) })}>
+            <Button
+              className="h-5.5 gap-1 px-1.5 text-xs"
+              data-testid="media-folder-parent"
+              onClick={goParentFolder}
+              size="sm"
+              variant="ghost"
+            >
+              <Icon className="size-3.5" name="home" />
+              {t("resources.folderParent")}
+            </Button>
+          </Tooltip>
+          <span aria-hidden="true" className="mx-0.5 h-3.5 w-px shrink-0 bg-border" />
+          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={currentFolder}>
+            {relativeSubfolderLabel(activeView, currentFolder)}
+          </span>
+        </div>
+      ) : null}
+      <div
+        className="relative flex min-h-0 flex-1 flex-col"
+        onDragEnter={handleDragEnter}
+        onDragLeave={handleDragLeave}
+        onDragOver={handleDragOver}
         onDrop={(e) => void handleDrop(e)}
-        ref={bodyRef}
       >
-        {viewAssets.length === 0 && status?.error ? (
+        <PanelBody className="p-1.5" ref={bodyRef}>
+        {!hasAnyEntries && status?.error ? (
           <LoadingState
             action={
               <>
-                {isFolderView ? (
+                {isInSubfolder ? (
+                  <Button onClick={goParentFolder} size="sm" variant="outline">
+                    <Icon name="home" /> {t("resources.folderParent")}
+                  </Button>
+                ) : isFolderView ? (
                   <Button onClick={() => void relocateFolder(activeView)} size="sm" variant="outline">
                     <Icon name="folder" /> {t("library.relocateFolder")}
                   </Button>
                 ) : null}
                 <Button
-                  onClick={() =>
-                    isFolderView ? void refreshFolder(kind, activeView) : void refresh(kind)
-                  }
+                  onClick={() => (isFolderView && currentFolder ? void refreshFolder(kind, currentFolder) : void refresh(kind))}
                   size="sm"
                   variant="outline"
                 >
@@ -406,11 +561,11 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
             title={t("library.loadFailed")}
             tone="failed"
           />
-        ) : viewAssets.length === 0 && status?.loading ? (
+        ) : !hasAnyEntries && status?.loading ? (
           <LoadingState progress={null} surface="panel" title={t("library.loading")} />
-        ) : viewAssets.length === 0 ? (
+        ) : !hasAnyEntries ? (
           <EmptyState description={t("resources.emptyHint")} icon={kind} title={t("resources.empty")} />
-        ) : assets.length === 0 ? (
+        ) : !hasFilteredEntries ? (
           // A view with files in it and nothing matching what was typed — the
           // way out has to be offered here, because the operator's eyes are on
           // the grid, not on the box two rows above it.
@@ -427,12 +582,14 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
         ) : kind === "audio" ? (
           <AudioList
             assets={assets}
+            folders={subfolders}
             label={t("library.audios")}
             onDragStart={(e, asset) => setMediaAssetDrag(e, { assetId: asset.id, kind })}
             onGoLive={(asset) => {
               previewAsset(asset.id, kind);
               void goLive();
             }}
+            onOpenFolder={openSubfolder}
             onPreview={(asset) => previewAsset(asset.id, kind)}
             selectedId={selectedId}
           />
@@ -441,28 +598,50 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
             aria-label={t(`library.${kind}s`)}
             gap={TILE_GAP_PX}
             itemHeight={thumbTileHeight}
-            itemKey={(asset) => asset.id}
-            items={assets}
+            itemKey={(entry) => (entry.entryKind === "folder" ? `dir:${entry.folder.path}` : `asset:${entry.asset.id}`)}
+            items={gridEntries}
             minItemWidth={TILE_MIN_WIDTH_PX}
             onVisibleRangeChange={handleVisibleRangeChange}
-            renderItem={(asset, _index, { tabIndex }) => (
-              <AssetTile
-                asset={asset}
-                deckStatus={deckStatuses === null ? undefined : (deckStatuses[asset.id] ?? null)}
-                kind={kind}
-                onClick={() => previewAsset(asset.id, kind)}
-                onDoubleClick={() => {
-                  previewAsset(asset.id, kind);
-                  void goLive();
-                }}
-                onDragStart={(e) => setMediaAssetDrag(e, { assetId: asset.id, kind })}
-                selected={selectedId === asset.id}
-                tabIndex={tabIndex}
-              />
-            )}
+            renderItem={(entry, _index, { tabIndex }) =>
+              entry.entryKind === "folder" ? (
+                <FolderTile
+                  folder={entry.folder}
+                  onOpen={() => openSubfolder(entry.folder.path)}
+                  tabIndex={tabIndex}
+                />
+              ) : (
+                <AssetTile
+                  asset={entry.asset}
+                  deckStatus={deckStatuses === null ? undefined : (deckStatuses[entry.asset.id] ?? null)}
+                  kind={kind}
+                  onClick={() => previewAsset(entry.asset.id, kind)}
+                  onDoubleClick={() => {
+                    previewAsset(entry.asset.id, kind);
+                    void goLive();
+                  }}
+                  onDragStart={(e) => setMediaAssetDrag(e, { assetId: entry.asset.id, kind })}
+                  selected={selectedId === entry.asset.id}
+                  tabIndex={tabIndex}
+                />
+              )
+            }
           />
         )}
-      </PanelBody>
+        </PanelBody>
+        {isDragOver ? (
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-1.5 z-20 flex flex-col items-center justify-center gap-2 rounded-md border-2 border-dashed border-accent bg-surface/75 p-4 text-center backdrop-blur-sm"
+            data-testid="media-drop-overlay"
+          >
+            <Icon className="size-7 text-accent-ink" name="upload" />
+            <p className="text-sm font-medium text-foreground">{t("resources.dropTitle")}</p>
+            <p className="max-w-xs truncate text-xs text-muted-foreground">
+              {t("resources.dropFolder", { folder: destinationLabel })}
+            </p>
+          </div>
+        ) : null}
+      </div>
       <ConfirmModal
         confirmLabel={t("resources.removeFolder")}
         description={t("resources.removeFolderConfirmBody", { folder: confirmRemoveFolder ?? "" })}

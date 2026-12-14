@@ -129,7 +129,10 @@ export const api = {
     setLinkedAudio: (id: number, path: string | null) =>
       invoke("library:setLinkedAudio", { id, path }),
     listFolder: (kind: AssetKind, path: string) => invoke("library:listFolder", { kind, path }),
+    listFolderEntries: (kind: AssetKind, path: string) => invoke("library:listFolderEntries", { kind, path }),
     openFolder: (kind: AssetKind, path: string) => invoke("library:openFolder", { kind, path }),
+    copyToFolder: (kind: AssetKind, folderPath: string | null, sourcePaths: string[]) =>
+      invoke("library:copyToFolder", { kind, folderPath, sourcePaths }),
   },
   programs: {
     list: () => invoke("programs:list", undefined),

@@ -79,6 +79,7 @@ import {
   Timer,
   Trash2,
   Type,
+  Upload,
   Volume2,
   VolumeX,
   Webcam,
@@ -171,6 +172,7 @@ const icons = {
   sun: Sun,
   remove: Trash2,
   text: Type,
+  upload: Upload,
   volume: Volume2,
   volumeOff: VolumeX,
   /** The audio strips' output menus: LIVE sounds in the room, PREVIEW in the operator's ears. */
