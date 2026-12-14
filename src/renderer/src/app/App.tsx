@@ -135,7 +135,7 @@ export function App() {
     if (updateStatus?.kind !== "available" && updateStatus?.kind !== "downloaded") return;
     if (redirectedUpdateVersionRef.current === updateStatus.version) return;
     redirectedUpdateVersionRef.current = updateStatus.version;
-    useUiStore.getState().openSettings("about");
+    useUiStore.getState().openSettings("about", { highlightUpdate: true });
   }, [updateRedirectBlocked, updateStatus]);
 
   useGlobalShortcuts(useAnyModalOpen() || splashVisible || bgMigrationOpen);

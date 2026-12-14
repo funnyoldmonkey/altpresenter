@@ -32,8 +32,10 @@ export type SettingsSection =
 type UiStoreState = {
   /** The Settings section on screen; `null` while Settings is closed. */
   settingsSection: SettingsSection | null;
+  /** True when Settings › About was opened automatically because a new update was found. */
+  updateRedirectHighlight: boolean;
   /** Opens Settings on `section`, or switches to it when already open. */
-  openSettings: (section?: SettingsSection) => void;
+  openSettings: (section?: SettingsSection, options?: { highlightUpdate?: boolean }) => void;
   closeSettings: () => void;
   /** The first-run welcome (`WelcomeScreen`): opened by `App` on a new profile, or by hand from
    *  Settings ▸ About — which it then replaces, the two being full screens. */
@@ -76,14 +78,16 @@ export type CloseGuardReasons = { unsaved: boolean; editor: boolean; onAir: bool
 
 export const useUiStore = create<UiStoreState>((set) => ({
   settingsSection: null,
-  openSettings: (section = "projection") => set({ settingsSection: section }),
-  closeSettings: () => set({ settingsSection: null }),
+  updateRedirectHighlight: false,
+  openSettings: (section = "projection", options) =>
+    set({ settingsSection: section, updateRedirectHighlight: Boolean(options?.highlightUpdate) }),
+  closeSettings: () => set({ settingsSection: null, updateRedirectHighlight: false }),
   welcomeOpen: false,
   // Never both full screens at once: the welcome covers what «Novedades» would say.
-  openWelcome: () => set({ settingsSection: null, welcomeOpen: true, whatsNewOpen: false }),
+  openWelcome: () => set({ settingsSection: null, updateRedirectHighlight: false, welcomeOpen: true, whatsNewOpen: false }),
   closeWelcome: () => set({ welcomeOpen: false }),
   whatsNewOpen: false,
-  openWhatsNew: () => set({ settingsSection: null, whatsNewOpen: true }),
+  openWhatsNew: () => set({ settingsSection: null, updateRedirectHighlight: false, whatsNewOpen: true }),
   closeWhatsNew: () => set({ whatsNewOpen: false }),
   removeAssetConfirmId: null,
   setRemoveAssetConfirmId: (removeAssetConfirmId) => set({ removeAssetConfirmId }),

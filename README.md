@@ -108,6 +108,13 @@ While a song is **LIVE**, press a key to jump directly to a section (or hold `Sh
 
 ## Changelog
 
+### `v1.0.18`
+
+**Reliable Delta Updates & Clear Update Highlight in About**
+
+- **Updates › Reliable Differential Downloads (~6 MB):** Automatically prunes stale cached `current.blockmap` files in the Windows updater cache whenever a cached blockmap is orphaned, corrupt, or out of sync with the cached `installer.exe`, preventing checksum mismatches that previously forced a full ~186 MB fallback download. Also disables web-installer fallback checks cleanly.
+- **Settings › About › Highlighted Update Notice & Streamlined Row:** When a new update is found—especially when AltPresenter auto-redirects to **Settings › About**—a prominent highlighted banner and accented Updates row make it immediately obvious why the screen opened. Removed the extra **What's new** button from the Updates row.
+
 ### `v1.0.17`
 
 **Ultimate Guitar Lyrics Finder, Bible Text Search Multi-Verse & Multi-Select Trash Deletion**

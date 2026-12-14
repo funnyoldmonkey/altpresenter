@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { NDI_TRADEMARK } from "@shared/types/ndi";
 import { useI18n, type Translate } from "@renderer/lib/i18n/i18n-provider";
 import {
@@ -7,6 +7,7 @@ import {
   Caption,
   FieldGroup,
   FieldRow,
+  Icon,
   ProgressMeter,
   Switch,
   Wordmark,
@@ -18,7 +19,7 @@ import { api } from "@renderer/lib/api";
 import { onIpc } from "@renderer/lib/ipc";
 import { toast } from "@renderer/lib/toast";
 import { useSettingsStore } from "@renderer/stores/settings.store";
-import { type CloseGuardReasons } from "@renderer/stores/ui.store";
+import { type CloseGuardReasons, useUiStore } from "@renderer/stores/ui.store";
 import type { Locale } from "@shared/types/settings";
 import { canCheck, type UpdateStatus } from "@shared/types/updates";
 import { commitPendingRemovals } from "@renderer/lib/actions/remove-asset";
@@ -88,9 +89,17 @@ export function AboutSection() {
   const status = useUpdateStatus();
   const autoCheck = useSettingsStore((s) => s.settings["updates.autoCheck"]);
   const updateSettings = useSettingsStore((s) => s.update);
+  const updateRedirectHighlight = useUiStore((s) => s.updateRedirectHighlight);
+  const highlightBannerRef = useRef<HTMLDivElement>(null);
   /** «Restart and update» with something at risk: the close's own question. */
   const [risks, setRisks] = useState<CloseGuardReasons | null>(null);
   const offered = offeredVersion(status);
+
+  useEffect(() => {
+    if (offered && updateRedirectHighlight) {
+      highlightBannerRef.current?.scrollIntoView?.({ block: "nearest" });
+    }
+  }, [offered, updateRedirectHighlight]);
   const failed = () => toast.danger(t("settings.updatesErrors.unknown"));
   const installLabel =
     status?.kind === "downloaded" && status.opensInstaller
@@ -126,80 +135,109 @@ export function AboutSection() {
         </div>
       </div>
 
+      {offered ? (
+        <div
+          className="flex items-start gap-3 rounded-lg border border-accent/60 bg-accent/12 px-4 py-3 ring-1 ring-accent/30"
+          data-redirected={updateRedirectHighlight ? "true" : undefined}
+          data-testid="update-highlight-banner"
+          ref={highlightBannerRef}
+        >
+          <span className="mt-0.5 flex size-8 shrink-0 items-center justify-center rounded-md bg-accent/20 text-accent-ink">
+            <Icon className="size-4" name="download" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="flex flex-wrap items-center gap-2">
+              <p className="text-sm font-semibold text-foreground">
+                {status?.kind === "downloaded"
+                  ? "Update ready to install"
+                  : status?.kind === "downloading"
+                    ? "Downloading update"
+                    : "New update available"}
+              </p>
+              <Badge variant="blue">v{offered}</Badge>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              {status?.kind === "downloaded"
+                ? `AltPresenter v${offered} is downloaded and ready to install below.`
+                : status?.kind === "downloading"
+                  ? `Downloading AltPresenter v${offered}. Installation options will appear below once complete.`
+                  : updateRedirectHighlight
+                    ? "AltPresenter opened Settings › About because a new version is available. Click Download below to update."
+                    : `AltPresenter v${offered} is ready to download below.`}
+            </p>
+          </div>
+        </div>
+      ) : null}
+
       <FieldGroup title={t("settings.groups.about")}>
         <FieldRow description={t("settings.versionDesc")} label={t("settings.version")}>
           <Caption className="select-text">{__APP_VERSION__}</Caption>
         </FieldRow>
-        <FieldRow
-          description={
-            status?.kind === "downloading" ? (
-              <ProgressMeter
-                aria-label={t("settings.updatesProgress")}
-                className="mt-2"
-                detail={
-                  status.total > 0
-                    ? t("settings.updatesSize", {
-                        transferred: megabytes(status.transferred, locale),
-                        total: megabytes(status.total, locale),
-                      })
-                    : undefined
-                }
-                label={describe(status, t, locale)}
-                readout={new Intl.NumberFormat(locale, { style: "percent" }).format(status.percent / 100)}
-                value={status.percent / 100}
-              />
-            ) : (
-              describe(status, t, locale)
-            )
-          }
-          label={
-            offered ? (
-              <span className="flex items-center gap-2">
-                {t("settings.updates")}
-                <Badge variant="blue">{offered}</Badge>
-              </span>
-            ) : (
-              t("settings.updates")
-            )
-          }
+        <div
+          className={offered ? "border-l-2 border-l-accent bg-accent/10 transition-colors" : undefined}
+          data-highlighted={offered ? "true" : undefined}
+          data-testid="updates-highlight-row"
         >
-          {offered ? (
-            <Button
-              onClick={() =>
-                void api.updates.openReleaseNotes().catch(() => toast.danger(t("settings.updatesNotesFailed")))
-              }
-              size="sm"
-              variant="outline"
-            >
-              {t("settings.updatesNotes")}
-            </Button>
-          ) : null}
-          {status?.kind === "available" ? (
-            <Button onClick={() => void api.updates.download().catch(failed)} size="sm" variant="primary">
-              {t("settings.updatesDownload")}
-            </Button>
-          ) : status?.kind === "downloading" ? null : status?.kind === "downloaded" ? (
-            <>
-              {status.installOnQuit ? null : (
-                <Button onClick={() => void api.updates.install("onQuit").catch(failed)} size="sm" variant="outline">
-                  {t("settings.updatesInstallOnQuit")}
-                </Button>
-              )}
-              <Button onClick={installNow} size="sm" variant="primary">
-                {installLabel}
+          <FieldRow
+            description={
+              status?.kind === "downloading" ? (
+                <ProgressMeter
+                  aria-label={t("settings.updatesProgress")}
+                  className="mt-2"
+                  detail={
+                    status.total > 0
+                      ? t("settings.updatesSize", {
+                          transferred: megabytes(status.transferred, locale),
+                          total: megabytes(status.total, locale),
+                        })
+                      : undefined
+                  }
+                  label={describe(status, t, locale)}
+                  readout={new Intl.NumberFormat(locale, { style: "percent" }).format(status.percent / 100)}
+                  value={status.percent / 100}
+                />
+              ) : (
+                describe(status, t, locale)
+              )
+            }
+            label={
+              offered ? (
+                <span className="flex items-center gap-2">
+                  {t("settings.updates")}
+                  <Badge variant="blue">{offered}</Badge>
+                </span>
+              ) : (
+                t("settings.updates")
+              )
+            }
+          >
+            {status?.kind === "available" ? (
+              <Button onClick={() => void api.updates.download().catch(failed)} size="sm" variant="primary">
+                {t("settings.updatesDownload")}
               </Button>
-            </>
-          ) : (
-            <Button
-              disabled={status === null || !canCheck(status)}
-              onClick={() => void api.updates.check().catch(failed)}
-              size="sm"
-              variant="outline"
-            >
-              {t("settings.updatesCheck")}
-            </Button>
-          )}
-        </FieldRow>
+            ) : status?.kind === "downloading" ? null : status?.kind === "downloaded" ? (
+              <>
+                {status.installOnQuit ? null : (
+                  <Button onClick={() => void api.updates.install("onQuit").catch(failed)} size="sm" variant="outline">
+                    {t("settings.updatesInstallOnQuit")}
+                  </Button>
+                )}
+                <Button onClick={installNow} size="sm" variant="primary">
+                  {installLabel}
+                </Button>
+              </>
+            ) : (
+              <Button
+                disabled={status === null || !canCheck(status)}
+                onClick={() => void api.updates.check().catch(failed)}
+                size="sm"
+                variant="outline"
+              >
+                {t("settings.updatesCheck")}
+              </Button>
+            )}
+          </FieldRow>
+        </div>
         {status && status.kind !== "unsupported" ? (
           <FieldRow description={t("settings.updatesAutoCheckDesc")} label={t("settings.updatesAutoCheck")}>
             <Switch

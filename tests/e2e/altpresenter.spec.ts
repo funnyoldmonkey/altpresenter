@@ -19,7 +19,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.17")).toBeVisible();
+  await expect(dialog.getByText("v1.0.18")).toBeVisible();
   await expect(dialog.getByText("Free and open-source, for every church.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -79,8 +79,12 @@ test.describe("Update checker", () => {
 
     await expect.poll(async () => (await app.invoke<UpdateStatus>("updates:getStatus")).kind).toBe("available");
     expect(hits).toBeGreaterThan(0);
+    await expect(dialog.getByTestId("update-highlight-banner")).toContainText("New update available");
+    await expect(dialog.getByTestId("update-highlight-banner")).toContainText("v9.9.9");
+    await expect(dialog.getByTestId("updates-highlight-row")).toHaveAttribute("data-highlighted", "true");
     await expect(dialog.getByText("AltPresenter 9.9.9 is available.")).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Download" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "What's new" })).toHaveCount(0);
   });
 
   test("redirects automatically to Settings > About when an update is available (no popup modal) and stays closed after dismissing", async ({
@@ -93,9 +97,15 @@ test.describe("Update checker", () => {
     const dialog = control.getByRole("dialog", { name: "Settings" });
     await expect(dialog).toBeVisible();
     await expect(dialog.getByRole("tab", { name: "About" })).toHaveAttribute("aria-selected", "true");
+    const banner = dialog.getByTestId("update-highlight-banner");
+    await expect(banner).toBeVisible();
+    await expect(banner).toHaveAttribute("data-redirected", "true");
+    await expect(banner).toContainText("New update available");
+    await expect(banner).toContainText("v9.9.9");
+    await expect(dialog.getByTestId("updates-highlight-row")).toHaveAttribute("data-highlighted", "true");
     await expect(dialog.getByText("AltPresenter 9.9.9 is available.")).toBeVisible();
     await expect(dialog.getByRole("button", { name: "Download" })).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "What's new" })).toBeVisible();
+    await expect(dialog.getByRole("button", { name: "What's new" })).toHaveCount(0);
 
     await control.keyboard.press("Escape");
     await expect(dialog).toBeHidden();
@@ -180,7 +190,7 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-    await expect(splash.getByText("v1.0.17")).toBeVisible();
+    await expect(splash.getByText("v1.0.18")).toBeVisible();
     await expect(splash.getByText("Live Projection")).toHaveCount(0);
     await expect(splash.getByText("Stage & NDI®")).toHaveCount(0);
     await expect(splash.getByText("Free and open-source, for every church.")).toBeVisible();

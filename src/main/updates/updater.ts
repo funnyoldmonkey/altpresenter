@@ -1,3 +1,4 @@
+import path from "node:path";
 import { app, shell } from "electron";
 // Default import, never `import { autoUpdater }`: main is ESM with its
 // dependencies left outside the bundle, and electron-updater is CommonJS whose
@@ -11,9 +12,10 @@ import { getSettingsRepo } from "../services/repos";
 import { releaseForUpdate } from "../windows/close-guard";
 import { forgetLiveRow } from "../ipc/handlers/program-draft";
 import { clearDownloadedDmg, downloadDmg, openDmg } from "./mac-dmg";
+import { pruneStaleCachedBlockMap } from "./blockmap-cache";
 import { installerFile, loopbackFeedUrl, REPO_URL, shouldCheckOnLaunch, statusForError } from "./update-status";
 
-export { REPO_URL };
+export { pruneStaleCachedBlockMap, REPO_URL };
 
 /**
  * The in-app update, owned by main.
@@ -55,6 +57,13 @@ export function getUpdateStatus(): UpdateStatus {
   return status;
 }
 
+function resolveUpdaterCacheDir(candidate: AppUpdater | null): string | null {
+  const helperDir = (candidate as { downloadedUpdateHelper?: { cacheDir?: unknown } } | null)?.downloadedUpdateHelper
+    ?.cacheDir;
+  if (typeof helperDir === "string" && helperDir.length > 0) return helperDir;
+  return process.env["LOCALAPPDATA"] ? path.join(process.env["LOCALAPPDATA"], "altpresenter-updater") : null;
+}
+
 export function initUpdates(): void {
   if (process.platform === "darwin") clearDownloadedDmg();
   const candidate = electronUpdater.autoUpdater;
@@ -62,6 +71,9 @@ export function initUpdates(): void {
   // Off until the operator picks «When the app closes»: on, any quit after a
   // download would install in silence.
   candidate.autoInstallOnAppQuit = false;
+  if ("disableWebInstaller" in candidate) {
+    (candidate as { disableWebInstaller: boolean }).disableWebInstaller = true;
+  }
   // The constructor turns it on for a `-beta` version, and then the GitHub
   // provider hunts a `beta.yml` that no release carries. Off, it reads the
   // release marked Latest.
@@ -73,6 +85,11 @@ export function initUpdates(): void {
   }
   // `npm run dev`, an AppImage started without `APPIMAGE`, a snap.
   if (!candidate.isUpdaterActive()) return;
+
+  if (process.platform === "win32") {
+    const cacheDir = resolveUpdaterCacheDir(candidate);
+    if (cacheDir) pruneStaleCachedBlockMap(cacheDir, (m) => console.info(m));
+  }
 
   updater = candidate;
   status = { kind: "idle" };
@@ -113,6 +130,10 @@ export function downloadUpdate(): void {
   lastProgressAt = 0;
   setStatus({ kind: "downloading", version: info.version, percent: 0, transferred: 0, total: 0 });
   if (!OPENS_DMG) {
+    if (process.platform === "win32") {
+      const cacheDir = resolveUpdaterCacheDir(updater);
+      if (cacheDir) pruneStaleCachedBlockMap(cacheDir, (m) => console.info(m));
+    }
     updater.downloadUpdate().catch(() => undefined);
     return;
   }
