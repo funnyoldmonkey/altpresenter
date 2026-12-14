@@ -4,7 +4,7 @@ import { Badge, Icon, ListRow } from "@renderer/components/ui";
 import { SelectionCheckbox } from "@renderer/components/shared/select-delete-bar";
 import { isPointerFocused } from "@renderer/lib/focus-modality";
 import { useAudioStore } from "@renderer/stores/audio.store";
-import { parentFolderOf, relativeSubfolderLabel } from "@shared/folder-path";
+import { searchLocationLabel } from "@shared/folder-path";
 import type { MediaAsset, MediaSubfolder } from "@shared/types/media";
 
 type AudioListProps = {
@@ -106,15 +106,13 @@ export function AudioList({
       {folders.map((folder, index) => {
         const folderKey = `dir:${folder.path}`;
         const folderChecked = selectMode && (selectedKeys?.has(folderKey) ?? false);
-        const folderRel = rootFolder
-          ? relativeSubfolderLabel(rootFolder, parentFolderOf(folder.path) ?? rootFolder)
-          : "";
+        const folderLocation = rootFolder ? searchLocationLabel(rootFolder, folder.path) : "";
         return (
           <ListRow
             className="focus-ring-inset [contain-intrinsic-size:auto_2rem] [content-visibility:auto]"
             data-audio-index={index}
             data-testid="media-folder-row"
-            detail={folderRel || undefined}
+            detail={folderLocation ? `${folderLocation} · ${folder.path}` : folder.path}
             key={folder.path}
             leading={
               selectMode ? (
@@ -130,7 +128,21 @@ export function AudioList({
             onFocus={() => setFocusedIndex(index)}
             selected={folderChecked}
             tabIndex={index === rover ? 0 : -1}
-            trailing={selectMode ? undefined : <Icon className="size-4 text-muted-foreground" name="chevronRight" />}
+            trailing={
+              <span className="flex shrink-0 items-center gap-1.5">
+                {folderLocation ? (
+                  <span
+                    className="flex max-w-44 items-center gap-1 text-2xs text-subtle"
+                    data-testid="media-row-location"
+                    title={folderLocation}
+                  >
+                    <Icon className="size-3 shrink-0 opacity-75" name="folder" />
+                    <span className="truncate">{folderLocation}</span>
+                  </span>
+                ) : null}
+                {selectMode ? null : <Icon className="size-4 text-muted-foreground" name="chevronRight" />}
+              </span>
+            }
           >
             {folder.name}
           </ListRow>
@@ -141,9 +153,7 @@ export function AudioList({
         const missing = asset.missingSince !== null;
         const assetKey = `asset:${asset.id}`;
         const assetChecked = selectMode && (selectedKeys?.has(assetKey) ?? false);
-        const assetRel = rootFolder
-          ? relativeSubfolderLabel(rootFolder, parentFolderOf(asset.path) ?? rootFolder)
-          : "";
+        const assetLocation = rootFolder ? searchLocationLabel(rootFolder, asset.path) : "";
         return (
           <ListRow
             active={!selectMode && liveIds.has(asset.id)}
@@ -153,7 +163,7 @@ export function AudioList({
             data-audio-index={index}
             data-on-air={liveIds.has(asset.id) || undefined}
             data-testid="audio-row"
-            detail={assetRel ? `${assetRel} · ${asset.path}` : asset.path}
+            detail={assetLocation ? `${assetLocation} · ${asset.path}` : asset.path}
             draggable={!selectMode}
             key={asset.id}
             leading={
@@ -173,7 +183,23 @@ export function AudioList({
             selected={selectMode ? assetChecked : selectedId === asset.id}
             // Roving tab stop: one Tab enters the list, the arrows walk it.
             tabIndex={index === rover ? 0 : -1}
-            trailing={missing ? <Badge variant="danger">{t("library.missing")}</Badge> : undefined}
+            trailing={
+              assetLocation || missing ? (
+                <span className="flex shrink-0 items-center gap-1.5">
+                  {assetLocation ? (
+                    <span
+                      className="flex max-w-44 items-center gap-1 text-2xs text-subtle"
+                      data-testid="media-row-location"
+                      title={assetLocation}
+                    >
+                      <Icon className="size-3 shrink-0 opacity-75" name="folder" />
+                      <span className="truncate">{assetLocation}</span>
+                    </span>
+                  ) : null}
+                  {missing ? <Badge variant="danger">{t("library.missing")}</Badge> : null}
+                </span>
+              ) : undefined
+            }
           >
             {asset.name}
           </ListRow>

@@ -17,6 +17,9 @@
 /** The label row's height: `h-6`/`leading-6` on the tile's label span. */
 export const THUMB_TILE_LABEL_PX = 24;
 
+/** Optional secondary folder location line shown under `label` during search: `h-4`/`leading-4`. */
+export const THUMB_TILE_SUBLABEL_PX = 16;
+
 /** The tile's own `border`, top + bottom. The media area's `aspect-video`
  *  applies to its content box, so a height derived from the column width
  *  without this is off by exactly these two pixels. */
@@ -24,9 +27,17 @@ export const THUMB_TILE_BORDER_PX = 2;
 
 /**
  * Total height of a tile in a column `columnWidth` px wide: a 16:9 media area
- * over the tile's content width, plus the label row, plus the border.
+ * over the tile's content width, plus the label row, optional sublabel row, plus the border.
  */
-export function thumbTileHeight(columnWidth: number, opts?: { label?: boolean }): number {
+export function thumbTileHeight(
+  columnWidth: number,
+  opts?: { label?: boolean; sublabel?: boolean },
+): number {
   const mediaHeight = Math.round(((columnWidth - THUMB_TILE_BORDER_PX) * 9) / 16);
-  return mediaHeight + THUMB_TILE_BORDER_PX + (opts?.label === false ? 0 : THUMB_TILE_LABEL_PX);
+  return (
+    mediaHeight +
+    THUMB_TILE_BORDER_PX +
+    (opts?.label === false ? 0 : THUMB_TILE_LABEL_PX) +
+    (opts?.sublabel ? THUMB_TILE_SUBLABEL_PX : 0)
+  );
 }

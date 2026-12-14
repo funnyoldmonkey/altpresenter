@@ -28,7 +28,12 @@ export { Tabs, TabPanel, TabPanels, type TabItem, type TabsVariant } from "./tab
 export { Monitor } from "./monitor";
 export { MediaPanel } from "./media-panel";
 export { ThumbTile } from "./thumb-tile";
-export { THUMB_TILE_BORDER_PX, THUMB_TILE_LABEL_PX, thumbTileHeight } from "./thumb-tile.geometry";
+export {
+  THUMB_TILE_BORDER_PX,
+  THUMB_TILE_LABEL_PX,
+  THUMB_TILE_SUBLABEL_PX,
+  thumbTileHeight,
+} from "./thumb-tile.geometry";
 export { SlideGrid } from "./slide-grid";
 export { DECK_GRID_COLUMNS, SLIDE_GRID_GAP_PX, VERSE_TILE_MIN_WIDTH_PX } from "./slide-grid.geometry";
 export { VirtualGrid } from "./virtual-grid";

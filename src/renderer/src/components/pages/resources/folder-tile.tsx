@@ -8,12 +8,14 @@ export function FolderTile({
   folder,
   onOpen,
   selectMode = false,
+  sublabel,
   tabIndex,
 }: {
   checked?: boolean;
   folder: MediaSubfolder;
   onOpen: () => void;
   selectMode?: boolean;
+  sublabel?: string | null | undefined;
   tabIndex?: number | undefined;
 }) {
   return (
@@ -23,9 +25,10 @@ export function FolderTile({
       onClick={onOpen}
       overlay={selectMode ? <SelectionCheckbox checked={checked} className="absolute top-1.5 right-1.5 z-10 shadow-sm" /> : undefined}
       selected={selectMode && checked}
+      sublabel={sublabel}
       tabIndex={tabIndex}
       testId="media-folder-tile"
-      title={folder.path}
+      title={sublabel ? `${folder.name} — ${sublabel}\n${folder.path}` : folder.path}
     />
   );
 }

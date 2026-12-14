@@ -53,6 +53,8 @@ type ThumbTileProps = {
   progress?: number | null | undefined;
   selected?: boolean;
   src?: string | null;
+  /** Optional muted second line under `label` (e.g., folder location on search results). */
+  sublabel?: string | null | undefined;
   /** Set by `VirtualGrid`'s roving tabindex: exactly one tile in a virtualized
    *  grid is 0 and the rest are -1, so one Tab enters the grid instead of
    *  tabbing through hundreds of tiles. Left undefined outside such a grid,
@@ -87,6 +89,7 @@ export function ThumbTile({
   progress,
   selected = false,
   src,
+  sublabel,
   tabIndex,
   testId,
   text,
@@ -219,6 +222,17 @@ export function ThumbTile({
         // this height is fixed rather than left to the line box.
         <span className="h-6 shrink-0 truncate px-1.5 text-xs leading-6 text-muted-foreground group-hover:text-foreground">
           {label}
+        </span>
+      ) : null}
+      {sublabel ? (
+        // Exactly `THUMB_TILE_SUBLABEL_PX` (16px) tall when shown during recursive search.
+        <span
+          className="flex h-4 shrink-0 items-center gap-1 px-1.5 text-2xs leading-4 text-subtle"
+          data-testid="thumb-tile-sublabel"
+          title={sublabel}
+        >
+          <Icon className="size-2.5 shrink-0 opacity-75" name="folder" />
+          <span className="min-w-0 truncate">{sublabel}</span>
         </span>
       ) : null}
     </button>

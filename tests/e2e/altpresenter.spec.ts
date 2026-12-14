@@ -1894,8 +1894,10 @@ test.describe("v1.0.15: Phone remote slide models, media upload/download & deskt
     fs.mkdirSync(subNested, { recursive: true });
     fs.mkdirSync(dropSource, { recursive: true });
     fs.writeFileSync(path.join(imagesRoot, "alpha-root.png"), pngBytes);
+    fs.writeFileSync(path.join(imagesRoot, "shared-flyer.png"), pngBytes);
     fs.writeFileSync(path.join(subA, "beta-sunday.png"), pngBytes);
     fs.writeFileSync(path.join(subNested, "gamma-youth.png"), pngBytes);
+    fs.writeFileSync(path.join(subNested, "shared-flyer.png"), pngBytes);
     const droppedImg = path.join(dropSource, "nested-drop.png");
     fs.writeFileSync(droppedImg, pngBytes);
 
@@ -1942,23 +1944,36 @@ test.describe("v1.0.15: Phone remote slide models, media upload/download & deskt
     await imgPanel.getByTestId("media-folder-parent").click();
     await expect(imgPanel.getByTestId("media-subfolder-bar")).toHaveCount(0);
     await expect(imgPanel.getByRole("button", { name: "alpha-root" })).toBeVisible();
-    await expect(imgPanel.getByTestId("media-item-count")).toHaveText("1 folder · 1 item");
+    await expect(imgPanel.getByTestId("thumb-tile-sublabel")).toHaveCount(0);
+    await expect(imgPanel.getByTestId("media-item-count")).toHaveText("1 folder · 2 items");
 
-    // Recursive search on Desktop finds items buried in nested subfolders from the root folder.
+    // Recursive search on Desktop finds items buried in nested subfolders AND duplicate names across folders, showing each folder location.
     const desktopSearch = imgPanel.getByRole("textbox", { name: "Search by name…" });
     await desktopSearch.fill("gamma");
     await expect(imgPanel.getByRole("button", { name: "gamma-youth" })).toBeVisible();
+    await expect(imgPanel.getByRole("button", { name: "gamma-youth" }).getByTestId("thumb-tile-sublabel")).toHaveText(
+      "Sunday / Youth",
+    );
     await expect(imgPanel.getByTestId("media-item-count")).toHaveText("1 item");
+
+    await desktopSearch.fill("shared-flyer");
+    await expect(imgPanel.getByTestId("thumb-tile-sublabel")).toHaveCount(2);
+    const flyerSublabels = await imgPanel.getByTestId("thumb-tile-sublabel").allTextContents();
+    expect(flyerSublabels.sort()).toEqual(["Images Tree", "Sunday / Youth"]);
+
     await desktopSearch.fill("");
     await expect(imgPanel.getByRole("button", { name: "alpha-root" })).toBeVisible();
+    await expect(imgPanel.getByTestId("thumb-tile-sublabel")).toHaveCount(0);
 
-    // 2. Desktop Audio list: subfolder row renders FIRST before audio tracks and navigates cleanly.
+    // 2. Desktop Audio list: subfolder row renders FIRST before audio tracks, navigates cleanly, and shows folder location on search.
     const [sampleAudio] = await app.addMedia("audio", "song.mp3");
     const audioRoot = path.join(app.profile, "Audio Tree");
     const audioSub = path.join(audioRoot, "Instrumental");
     fs.mkdirSync(audioSub, { recursive: true });
     fs.copyFileSync(sampleAudio!.path, path.join(audioRoot, "aa-root-track.mp3"));
+    fs.copyFileSync(sampleAudio!.path, path.join(audioRoot, "same-loop.mp3"));
     fs.copyFileSync(sampleAudio!.path, path.join(audioSub, "zz-pad.mp3"));
+    fs.copyFileSync(sampleAudio!.path, path.join(audioSub, "same-loop.mp3"));
 
     await app.openResources("Medios", "Audios");
     const audioPanel = control.getByRole("tabpanel", { name: "Audio" });
@@ -1974,6 +1989,15 @@ test.describe("v1.0.15: Phone remote slide models, media upload/download & deskt
     await audioPanel.getByTestId("media-folder-back").click();
     await expect(audioPanel.getByTestId("media-subfolder-bar")).toHaveCount(0);
     await expect(audioPanel.getByTestId("audio-row").filter({ hasText: "aa-root-track" })).toBeVisible();
+    await expect(audioPanel.getByTestId("media-row-location")).toHaveCount(0);
+
+    const audioSearch = audioPanel.getByRole("textbox", { name: "Search by name…" });
+    await audioSearch.fill("same-loop");
+    await expect(audioPanel.getByTestId("media-row-location")).toHaveCount(2);
+    const audioSearchLocations = await audioPanel.getByTestId("media-row-location").allTextContents();
+    expect(audioSearchLocations.sort()).toEqual(["Audio Tree", "Instrumental"]);
+    await audioSearch.fill("");
+    await expect(audioPanel.getByTestId("media-row-location")).toHaveCount(0);
 
     // 3. Phone Remote Media: subfolder rows appear FIRST, open nested folders, upload into active subfolder, and Back/Parent work.
     await control.getByRole("button", { name: "Settings" }).click();
@@ -2020,12 +2044,18 @@ test.describe("v1.0.15: Phone remote slide models, media upload/download & deskt
     await expect(phone.getByTestId("remote-media-subfolder-bar")).toHaveCount(0);
     await expect(phone.getByTestId("remote-media-row").filter({ hasText: "alpha-root" })).toBeVisible();
 
-    // Recursive search on Phone Remote finds nested items from root and shows their subfolder path.
+    // Recursive search on Phone Remote finds nested items from root and shows folder location for both root & nested duplicates.
     const remoteSearch = phone.getByRole("searchbox", { name: "Search by name" });
     await remoteSearch.fill("gamma");
     const remoteNestedHit = phone.getByTestId("remote-media-row").filter({ hasText: "gamma-youth" });
     await expect(remoteNestedHit).toBeVisible();
     await expect(remoteNestedHit).toContainText("Sunday / Youth");
+
+    await remoteSearch.fill("shared-flyer");
+    const remoteDupHits = phone.getByTestId("remote-media-row").filter({ hasText: "shared-flyer" });
+    await expect(remoteDupHits).toHaveCount(2);
+    await expect(remoteDupHits.filter({ hasText: "Images Tree" })).toHaveCount(1);
+    await expect(remoteDupHits.filter({ hasText: "Sunday / Youth" })).toHaveCount(1);
   });
 });
 

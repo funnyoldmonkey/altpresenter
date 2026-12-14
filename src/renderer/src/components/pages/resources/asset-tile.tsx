@@ -31,6 +31,7 @@ type AssetTileProps = {
   onDragStart: (e: DragEvent<HTMLButtonElement>) => void;
   selectMode?: boolean;
   selected: boolean;
+  sublabel?: string | null | undefined;
   tabIndex?: number | undefined;
 };
 
@@ -54,6 +55,7 @@ export function AssetTile({
   onDragStart,
   selectMode = false,
   selected,
+  sublabel,
   tabIndex,
 }: AssetTileProps) {
   const t = useT();
@@ -126,7 +128,9 @@ export function AssetTile({
       progress={progress}
       selected={selectMode ? checked : selected}
       src={missing ? null : thumbUrl}
+      sublabel={sublabel}
       tabIndex={tabIndex}
+      title={sublabel ? `${asset.name} — ${sublabel}\n${asset.path}` : asset.path}
     />
   );
 }

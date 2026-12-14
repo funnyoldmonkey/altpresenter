@@ -20,7 +20,7 @@ import { useProjectionStore } from "@renderer/stores/projection.store";
 import { useSettingsStore } from "@renderer/stores/settings.store";
 import { useSongStore } from "@renderer/stores/song.store";
 import { useUtilityStore } from "@renderer/stores/utility.store";
-import { parentFolderOf, relativeSubfolderLabel } from "@shared/folder-path";
+import { searchLocationLabel } from "@shared/folder-path";
 import { formatOrder } from "@shared/song-text";
 import { mediaTargetKey } from "@shared/types/projection";
 import type { DeckStatusSummary } from "@shared/types/deck";
@@ -320,7 +320,7 @@ async function run(request: RemoteRequest): Promise<unknown> {
         const searched = await api.library.searchFolder(request.kind, request.folder, trimmedQuery);
         folders = searched.folders.map((folder): RemoteMediaFolder => ({
           ...folder,
-          subpath: relativeSubfolderLabel(request.folder!, parentFolderOf(folder.path) ?? request.folder!) || null,
+          subpath: searchLocationLabel(request.folder!, folder.path),
         }));
         assets = searched.assets;
       } else {
@@ -348,7 +348,7 @@ async function run(request: RemoteRequest): Promise<unknown> {
             const deck = request.kind === "ppt" ? deckStatuses[asset.id] : undefined;
             const subpath =
               request.folder && trimmedQuery
-                ? relativeSubfolderLabel(request.folder, parentFolderOf(asset.path) ?? request.folder) || null
+                ? searchLocationLabel(request.folder, asset.path)
                 : null;
             return {
               id: asset.id,

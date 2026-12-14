@@ -32,7 +32,7 @@ import {
   setMediaSortOrder,
 } from "@renderer/lib/actions/library-folders";
 import { useDebouncedCallback } from "@renderer/lib/hooks/use-debounced-callback";
-import { isSameDir, isSameOrSubfolder, parentFolderOf, relativeSubfolderLabel } from "@shared/folder-path";
+import { isSameDir, isSameOrSubfolder, parentFolderOf, relativeSubfolderLabel, searchLocationLabel } from "@shared/folder-path";
 import { filterAssetsByName, folderName, sortAssets } from "@renderer/lib/media-view";
 import { normalizeForSearch } from "@renderer/lib/utils";
 import { AssetTile } from "./asset-tile";
@@ -783,13 +783,24 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
           <VirtualGrid
             aria-label={t(`library.${kind}s`)}
             gap={TILE_GAP_PX}
-            itemHeight={thumbTileHeight}
+            itemHeight={
+              activeSearch && currentFolder
+                ? (columnWidth) => thumbTileHeight(columnWidth, { sublabel: true })
+                : thumbTileHeight
+            }
             itemKey={(entry) => (entry.entryKind === "folder" ? `dir:${entry.folder.path}` : `asset:${entry.asset.id}`)}
             items={gridEntries}
             minItemWidth={TILE_MIN_WIDTH_PX}
             onVisibleRangeChange={handleVisibleRangeChange}
-            renderItem={(entry, _index, { tabIndex }) =>
-              entry.entryKind === "folder" ? (
+            renderItem={(entry, _index, { tabIndex }) => {
+              const locationSublabel =
+                activeSearch && currentFolder
+                  ? searchLocationLabel(
+                      currentFolder,
+                      entry.entryKind === "folder" ? entry.folder.path : entry.asset.path,
+                    )
+                  : undefined;
+              return entry.entryKind === "folder" ? (
                 <FolderTile
                   checked={selectedKeys.has(`dir:${entry.folder.path}`)}
                   folder={entry.folder}
@@ -797,6 +808,7 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
                     selectMode ? toggleSelectedKey(`dir:${entry.folder.path}`) : openSubfolder(entry.folder.path)
                   }
                   selectMode={selectMode}
+                  sublabel={locationSublabel}
                   tabIndex={tabIndex}
                 />
               ) : (
@@ -815,10 +827,11 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
                   onDragStart={(e) => setMediaAssetDrag(e, { assetId: entry.asset.id, kind })}
                   selectMode={selectMode}
                   selected={selectedId === entry.asset.id}
+                  sublabel={locationSublabel}
                   tabIndex={tabIndex}
                 />
-              )
-            }
+              );
+            }}
           />
         )}
         </PanelBody>
