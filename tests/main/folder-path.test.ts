@@ -37,4 +37,19 @@ describe("folder-path searchLocationLabel", () => {
   test("preserves relativeSubfolderLabel behavior when directory is root itself", () => {
     expect(relativeSubfolderLabel("C:\\Worship\\Media", "c:\\worship\\media")).toBe("");
   });
+
+  test("handles deeply nested numeric subfolders (5-6 levels deep) accurately", () => {
+    expect(
+      relativeSubfolderLabel(
+        "C:\\Worship\\Videos",
+        "C:\\Worship\\Videos\\1\\2\\3\\4\\5\\6",
+      ),
+    ).toBe("1 / 2 / 3 / 4 / 5 / 6");
+    expect(
+      searchLocationLabel(
+        "C:\\Worship\\Videos",
+        "C:\\Worship\\Videos\\1\\2\\3\\4\\5\\clip.mp4",
+      ),
+    ).toBe("1 / 2 / 3 / 4 / 5");
+  });
 });

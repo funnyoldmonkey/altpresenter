@@ -250,7 +250,6 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
   const [confirmRemoveFolder, setConfirmRemoveFolder] = useState<string | null>(null);
   /** Index range currently mounted by the virtualized grid (`end` exclusive). */
   const [visibleRange, setVisibleRange] = useState({ start: 0, end: 0 });
-  const dragDepthRef = useRef(0);
   const [isDragOver, setIsDragOver] = useState(false);
   const [selectMode, setSelectMode] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
@@ -555,38 +554,75 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
     await addSorted(await api.files.pick("all", true, kind));
   }
 
+  useEffect(() => {
+    setIsDragOver(false);
+  }, [active, activeView, currentFolder]);
+
+  useEffect(() => {
+    if (!isDragOver) return;
+    const clearDrag = () => setIsDragOver(false);
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") setIsDragOver(false);
+    };
+    window.addEventListener("drop", clearDrag);
+    window.addEventListener("dragend", clearDrag);
+    window.addEventListener("blur", clearDrag);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("drop", clearDrag);
+      window.removeEventListener("dragend", clearDrag);
+      window.removeEventListener("blur", clearDrag);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [isDragOver]);
+
   function hasExternalFiles(e: DragEvent<HTMLDivElement>): boolean {
-    return Array.from(e.dataTransfer.types).includes("Files");
+    return Array.from(e.dataTransfer.types).includes("Files") || e.dataTransfer.files.length > 0;
+  }
+
+  function applyCopyDropEffect(e: DragEvent<HTMLDivElement>): void {
+    const allowed = e.dataTransfer.effectAllowed;
+    if (!allowed || allowed === "all" || allowed === "uninitialized" || allowed.toLowerCase().includes("copy")) {
+      e.dataTransfer.dropEffect = "copy";
+    }
   }
 
   function handleDragEnter(e: DragEvent<HTMLDivElement>) {
     if (!hasExternalFiles(e)) return;
     e.preventDefault();
-    dragDepthRef.current += 1;
+    e.stopPropagation();
+    applyCopyDropEffect(e);
     setIsDragOver(true);
   }
 
   function handleDragOver(e: DragEvent<HTMLDivElement>) {
     if (!hasExternalFiles(e)) return;
     e.preventDefault();
-    e.dataTransfer.dropEffect = "copy";
+    e.stopPropagation();
+    applyCopyDropEffect(e);
     if (!isDragOver) setIsDragOver(true);
   }
 
   function handleDragLeave(e: DragEvent<HTMLDivElement>) {
     if (!hasExternalFiles(e)) return;
     e.preventDefault();
-    dragDepthRef.current = Math.max(0, dragDepthRef.current - 1);
-    if (dragDepthRef.current === 0) setIsDragOver(false);
+    // Ignore transitions across child elements (EmptyState, VirtualGrid rows, subfolder bar).
+    const leavingTo = e.relatedTarget as Node | null;
+    if (leavingTo && e.currentTarget.contains(leavingTo)) return;
+    setIsDragOver(false);
   }
 
   async function handleDrop(e: DragEvent<HTMLDivElement>) {
     e.preventDefault();
-    dragDepthRef.current = 0;
+    e.stopPropagation();
     setIsDragOver(false);
     if (!hasExternalFiles(e)) return;
 
-    const paths = Array.from(e.dataTransfer.files, (file) => window.worship.getPathForFile(file)).filter(Boolean);
+    const paths = Array.from(e.dataTransfer.files, (file) => {
+      const resolved = window.worship.getPathForFile(file);
+      if (resolved) return resolved;
+      return (file as File & { path?: string }).path ?? "";
+    }).filter(Boolean);
     if (paths.length === 0) return;
 
     try {
@@ -594,6 +630,7 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
       const result = await api.library.copyToFolder(kind, targetFolder, paths);
       if (targetFolder) void refreshFolder(kind, targetFolder);
       else void refresh(kind);
+      if (activeSearchKey) setSearchRefreshTick((n) => n + 1);
       const count = result.copied.length;
       if (count > 0) {
         toast.success(
@@ -602,6 +639,10 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
             folder: targetFolder ? folderName(targetFolder) : t(`library.${kind}s`),
           }),
         );
+      } else if (result.skippedSameFolder > 0) {
+        toast.info("Already in this folder.");
+      } else if (result.skippedDirectories > 0) {
+        toast.warning("Only files can be dropped here.");
       }
     } catch (error) {
       toast.danger(error instanceof Error ? error.message : t("library.loadFailed"));
@@ -672,48 +713,49 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
         ]}
         viewsLabel={t("resources.source")}
       />
-      {isInSubfolder && currentFolder ? (
-        <div
-          className="flex h-7 shrink-0 items-center gap-1 border-b border-border bg-surface/60 px-1.5"
-          data-testid="media-subfolder-bar"
-        >
-          <Tooltip content={t("resources.folderBackHint")}>
-            <Button
-              className="h-5.5 gap-1 px-1.5 text-xs"
-              data-testid="media-folder-back"
-              onClick={goBackFolder}
-              size="sm"
-              variant="ghost"
-            >
-              <Icon className="size-3.5" name="arrowLeft" />
-              {t("resources.folderBack")}
-            </Button>
-          </Tooltip>
-          <Tooltip content={t("resources.folderParentHint", { folder: folderName(activeView) })}>
-            <Button
-              className="h-5.5 gap-1 px-1.5 text-xs"
-              data-testid="media-folder-parent"
-              onClick={goParentFolder}
-              size="sm"
-              variant="ghost"
-            >
-              <Icon className="size-3.5" name="home" />
-              {t("resources.folderParent")}
-            </Button>
-          </Tooltip>
-          <span aria-hidden="true" className="mx-0.5 h-3.5 w-px shrink-0 bg-border" />
-          <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={currentFolder}>
-            {relativeSubfolderLabel(activeView, currentFolder)}
-          </span>
-        </div>
-      ) : null}
       <div
         className="relative flex min-h-0 flex-1 flex-col"
+        data-testid="media-drop-zone"
         onDragEnter={handleDragEnter}
         onDragLeave={handleDragLeave}
         onDragOver={handleDragOver}
         onDrop={(e) => void handleDrop(e)}
       >
+        {isInSubfolder && currentFolder ? (
+          <div
+            className="flex h-7 shrink-0 items-center gap-1 border-b border-border bg-surface/60 px-1.5"
+            data-testid="media-subfolder-bar"
+          >
+            <Tooltip content={t("resources.folderBackHint")}>
+              <Button
+                className="h-5.5 gap-1 px-1.5 text-xs"
+                data-testid="media-folder-back"
+                onClick={goBackFolder}
+                size="sm"
+                variant="ghost"
+              >
+                <Icon className="size-3.5" name="arrowLeft" />
+                {t("resources.folderBack")}
+              </Button>
+            </Tooltip>
+            <Tooltip content={t("resources.folderParentHint", { folder: folderName(activeView) })}>
+              <Button
+                className="h-5.5 gap-1 px-1.5 text-xs"
+                data-testid="media-folder-parent"
+                onClick={goParentFolder}
+                size="sm"
+                variant="ghost"
+              >
+                <Icon className="size-3.5" name="home" />
+                {t("resources.folderParent")}
+              </Button>
+            </Tooltip>
+            <span aria-hidden="true" className="mx-0.5 h-3.5 w-px shrink-0 bg-border" />
+            <span className="min-w-0 flex-1 truncate text-xs text-muted-foreground" title={currentFolder}>
+              {relativeSubfolderLabel(activeView, currentFolder)}
+            </span>
+          </div>
+        ) : null}
         <PanelBody className="p-1.5" ref={bodyRef}>
         {isWaitingForSearch || (!hasAnyEntries && status?.loading) ? (
           <LoadingState progress={null} surface="panel" title={t("library.loading")} />

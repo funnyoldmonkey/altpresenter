@@ -78,23 +78,34 @@ export async function copyFilesToMediaFolder(
   kind: AssetKind,
   folderPath: string | null,
   sourcePaths: readonly string[],
-): Promise<{ copied: string[]; destFolder: string; unsupportedCount: number }> {
+): Promise<{
+  copied: string[];
+  destFolder: string;
+  unsupportedCount: number;
+  skippedSameFolder: number;
+  skippedDirectories: number;
+}> {
   const destFolder = await resolveTargetMediaFolder(kind, folderPath);
   const resolvedDest = path.resolve(destFolder).toLowerCase();
   const copied: string[] = [];
   const toRegister: string[] = [];
+  let skippedSameFolder = 0;
+  let skippedDirectories = 0;
 
   for (const rawPath of sourcePaths) {
     const src = rawPath.trim();
     if (!src) continue;
-    const isFile = await fs.promises
-      .stat(src)
-      .then((stat) => stat.isFile())
-      .catch(() => false);
-    if (!isFile) continue;
+    const stat = await fs.promises.stat(src).catch(() => null);
+    if (!stat) continue;
+    if (stat.isDirectory()) {
+      skippedDirectories += 1;
+      continue;
+    }
+    if (!stat.isFile()) continue;
 
     // Avoid duplicating a file dropped from the exact same destination folder.
     if (path.resolve(path.dirname(src)).toLowerCase() === resolvedDest) {
+      skippedSameFolder += 1;
       toRegister.push(src);
       continue;
     }
@@ -110,7 +121,7 @@ export async function copyFilesToMediaFolder(
       ? await registerCopiedMediaFile(kind, folderPath, toRegister)
       : { unsupportedCount: 0 };
 
-  return { copied, destFolder, unsupportedCount };
+  return { copied, destFolder, unsupportedCount, skippedSameFolder, skippedDirectories };
 }
 
 /**

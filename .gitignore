@@ -31,3 +31,9 @@ bible_json/
 
 # Pixabay API keys (local only, never committed)
 pixabay_magic.txt
+
+# Google AI Studio API Keys
+gstudio_magic.txt
+
+# OpenRouter API Keys
+orouter_magic.txt

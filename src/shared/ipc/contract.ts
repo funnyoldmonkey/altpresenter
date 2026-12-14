@@ -16,6 +16,13 @@ import type {
 } from "../types/lyrics";
 import type { ImageDestination, ImageDownloadRequest, ImageDownloadResult, ImageSearchResponse } from "../types/images";
 import type { MotionDownloadProgress, MotionDownloadRequest, MotionDownloadResult, MotionSearchResponse } from "../types/motion";
+import type {
+  LlmProviderId,
+  LlmTestKeyRequest,
+  LlmTestKeyResponse,
+  PresentationAiRequest,
+  PresentationAiResponse,
+} from "../types/llm";
 import type { RemoteRequest, RemoteResponse, RemoteState, RemoteStatus } from "../types/remote";
 import type { DisplayInfo, ProjectorFit } from "../types/display";
 import type {
@@ -327,7 +334,13 @@ export type IpcContract = {
   /** Copies OS-dropped files into the active linked folder (or the kind's default folder when `folderPath` is null). */
   "library:copyToFolder": {
     req: { kind: AssetKind; folderPath: string | null; sourcePaths: string[] };
-    res: { copied: string[]; destFolder: string; unsupportedCount: number };
+    res: {
+      copied: string[];
+      destFolder: string;
+      unsupportedCount: number;
+      skippedSameFolder: number;
+      skippedDirectories: number;
+    };
   };
 
   /** The library videos and audios the media engine plays, to seed `engine-assets.store`;
@@ -579,6 +592,11 @@ export type IpcContract = {
   "deckEditor:save": { req: DeckEditorSaveRequest; res: DeckEditorSaveResponse };
   "deckEditor:convertPpt": { req: { assetId: number; folderPath: string | null }; res: DeckEditorSaveResponse };
   "deckEditor:pickImage": { req: void; res: DeckEditorPickedImage | null };
+
+  /** Settings › LLM API + AI Slide Builder inside the Presentation Editor. */
+  "llm:openKeyPage": { req: { provider?: LlmProviderId } | undefined; res: void };
+  "llm:testKey": { req: LlmTestKeyRequest; res: LlmTestKeyResponse };
+  "llm:generatePresentation": { req: PresentationAiRequest; res: PresentationAiResponse };
 };
 
 export type IpcChannel = keyof IpcContract;
