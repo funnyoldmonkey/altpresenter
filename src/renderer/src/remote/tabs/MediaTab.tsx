@@ -5,9 +5,18 @@ import { normalizeForSearch } from "@renderer/lib/utils";
 import { isSameDir, isSameOrSubfolder, parentFolderOf, relativeSubfolderLabel } from "@shared/folder-path";
 import type { AssetKind } from "@shared/constants";
 import type { RemoteMediaFolder, RemoteMediaListing, RemoteMediaRow } from "@shared/types/remote";
+import { SelectionCheckbox } from "@renderer/components/shared/select-delete-bar";
 import { downloadMediaUrl, rpc, slideUrl, thumbUrl, uploadMediaFile } from "../client";
 import { RemoteModelSlide } from "../RemoteModelSlide";
 import { PickRow, TabSection, type RemoteContext } from "../RemoteApp";
+
+type RemoteActionTarget =
+  | { type: "file"; row: RemoteMediaRow }
+  | { type: "folder"; folder: RemoteMediaFolder };
+
+type RemoteDeleteConfirm =
+  | { type: "single"; target: RemoteActionTarget }
+  | { type: "multi"; assetIds: number[]; folderPaths: string[] };
 
 const KINDS: { kind: AssetKind; icon: IconName }[] = [
   { kind: "video", icon: "video" },
@@ -83,7 +92,12 @@ export function MediaTab({ active = true, context }: { active?: boolean; context
   const [queryByKind, setQueryByKind] = useState<Record<AssetKind, string>>(EMPTY_QUERY);
   const [subfolders, setSubfolders] = useState<RemoteMediaFolder[]>([]);
   const [rows, setRows] = useState<RemoteMediaRow[] | null>(null);
-  const [downloadTarget, setDownloadTarget] = useState<RemoteMediaRow | null>(null);
+  const [actionTarget, setActionTarget] = useState<RemoteActionTarget | null>(null);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
+  const [confirmDelete, setConfirmDelete] = useState<RemoteDeleteConfirm | null>(null);
+  const [searchRefreshTick, setSearchRefreshTick] = useState(0);
+  const [deleting, setDeleting] = useState(false);
 
   const folders = foldersByKind[kind];
   const rootFolder = folderByKind[kind];
@@ -159,7 +173,12 @@ export function MediaTab({ active = true, context }: { active?: boolean; context
       pptRefreshAttemptsRef.current = 0;
       loadList(true);
     }
-    if (!active) setDownloadTarget(null);
+    if (!active) {
+      setActionTarget(null);
+      setSelectMode(false);
+      setSelectedKeys(new Set());
+      setConfirmDelete(null);
+    }
   }, [active, loadList]);
 
   const needsPptThumbs = useMemo(
@@ -220,11 +239,34 @@ export function MediaTab({ active = true, context }: { active?: boolean; context
     }
   }
 
+  function clearSelectionUi() {
+    setActionTarget(null);
+    setSelectMode(false);
+    setSelectedKeys(new Set());
+    setConfirmDelete(null);
+  }
+
+  function toggleSelectedKey(key: string) {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  function startMultiSelect(initialKey: string) {
+    setActionTarget(null);
+    setConfirmDelete(null);
+    setSelectedKeys(new Set([initialKey]));
+    setSelectMode(true);
+  }
+
   function openSubfolder(nextPath: string) {
     if (!rootFolder) return;
     setSubpathByKind((prev) => ({ ...prev, [kind]: nextPath }));
     setQueryByKind((prev) => ({ ...prev, [kind]: "" }));
-    setDownloadTarget(null);
+    clearSelectionUi();
   }
 
   function goBackFolder() {
@@ -234,29 +276,99 @@ export function MediaTab({ active = true, context }: { active?: boolean; context
       !parent || !isSameOrSubfolder(rootFolder, parent) || isSameDir(rootFolder, parent) ? null : parent;
     setSubpathByKind((prev) => ({ ...prev, [kind]: next }));
     setQueryByKind((prev) => ({ ...prev, [kind]: "" }));
-    setDownloadTarget(null);
+    clearSelectionUi();
   }
 
   function goParentFolder() {
     setSubpathByKind((prev) => ({ ...prev, [kind]: null }));
     setQueryByKind((prev) => ({ ...prev, [kind]: "" }));
-    setDownloadTarget(null);
+    clearSelectionUi();
+  }
+
+  const [searchListing, setSearchListing] = useState<{
+    key: string;
+    folders: RemoteMediaFolder[];
+    rows: RemoteMediaRow[];
+  } | null>(null);
+  const searchReqIdRef = useRef(0);
+
+  const trimmedQuery = query.trim();
+  const activeSearchKey =
+    currentFolder !== null && trimmedQuery !== "" ? `${kind}::${currentFolder}::${trimmedQuery}` : null;
+  const activeSearch = activeSearchKey && searchListing?.key === activeSearchKey ? searchListing : null;
+  const isWaitingForSearch = activeSearchKey !== null && activeSearch === null;
+
+  useEffect(() => {
+    if (!activeSearchKey || currentFolder === null || !trimmedQuery) {
+      searchReqIdRef.current += 1;
+      setSearchListing(null);
+      return;
+    }
+    const reqId = ++searchReqIdRef.current;
+    const timer = setTimeout(() => {
+      void rpc<RemoteMediaListing>({ op: "media.list", kind, folder: currentFolder, query: trimmedQuery })
+        .then((listing) => {
+          if (searchReqIdRef.current !== reqId) return;
+          setSearchListing({ key: activeSearchKey, folders: listing.folders, rows: listing.rows });
+        })
+        .catch(() => {
+          if (searchReqIdRef.current !== reqId) return;
+          setSearchListing({ key: activeSearchKey, folders: [], rows: [] });
+        });
+    }, 200);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [activeSearchKey, currentFolder, kind, searchRefreshTick, trimmedQuery]);
+
+  async function executeDelete(assetIds: number[], folderPaths: string[]) {
+    setDeleting(true);
+    try {
+      const res = await rpc<{ deletedAssetIds: number[]; deletedFolderPaths: string[]; failedCount: number }>({
+        op: "media.delete",
+        kind,
+        folder: currentFolder,
+        assetIds,
+        folderPaths,
+      });
+      clearSelectionUi();
+      loadList();
+      if (activeSearchKey) setSearchRefreshTick((n) => n + 1);
+      if (res.failedCount > 0) {
+        setUploadNotice({ tone: "error", text: "Some selected items could not be deleted." });
+      }
+    } catch (error) {
+      setConfirmDelete(null);
+      setUploadNotice({
+        tone: "error",
+        text: error instanceof Error ? error.message : "Could not delete selected items.",
+      });
+    } finally {
+      setDeleting(false);
+    }
   }
 
   const shownSubfolders = useMemo(() => {
-    const needle = normalizeForSearch(query.trim());
+    if (activeSearchKey) return activeSearch ? activeSearch.folders : [];
+    const needle = normalizeForSearch(trimmedQuery);
     return needle ? subfolders.filter((sub) => normalizeForSearch(sub.name).includes(needle)) : subfolders;
-  }, [query, subfolders]);
+  }, [activeSearch, activeSearchKey, subfolders, trimmedQuery]);
 
   const shown = useMemo(() => {
-    const needle = normalizeForSearch(query.trim());
+    if (activeSearchKey) return activeSearch ? activeSearch.rows : [];
+    const needle = normalizeForSearch(trimmedQuery);
     return needle && rows ? rows.filter((row) => normalizeForSearch(row.name).includes(needle)) : (rows ?? []);
-  }, [query, rows]);
+  }, [activeSearch, activeSearchKey, rows, trimmedQuery]);
 
   const live = context.state.live;
   const liveAsset = live.kind === "video" || live.kind === "image" || live.kind === "deck" ? live.assetId : null;
   const picked = context.ready?.target.kind === "asset" ? context.ready.target.assetId : null;
-  const targetSizeText = downloadTarget ? formatBytes(downloadTarget.sizeBytes) : null;
+  const targetSizeText = actionTarget?.type === "file" ? formatBytes(actionTarget.row.sizeBytes) : null;
+  const confirmCount = confirmDelete
+    ? confirmDelete.type === "single"
+      ? 1
+      : confirmDelete.assetIds.length + confirmDelete.folderPaths.length
+    : 0;
 
   return (
     <TabSection>
@@ -265,7 +377,7 @@ export function MediaTab({ active = true, context }: { active?: boolean; context
         label={t("remote.mediaKind")}
         onChange={(next) => {
           setKind(next);
-          setDownloadTarget(null);
+          clearSelectionUi();
         }}
         options={KINDS.map(({ icon, kind: value }) => ({ icon, label: t(`remote.kinds.${value}`), value }))}
         size="sm"
@@ -280,7 +392,7 @@ export function MediaTab({ active = true, context }: { active?: boolean; context
             setFolderByKind((prev) => ({ ...prev, [kind]: next }));
             setSubpathByKind((prev) => ({ ...prev, [kind]: null }));
             setQueryByKind((prev) => ({ ...prev, [kind]: "" }));
-            setDownloadTarget(null);
+            clearSelectionUi();
           }}
           value={rootFolder ?? ""}
         >
@@ -381,72 +493,192 @@ export function MediaTab({ active = true, context }: { active?: boolean; context
         </div>
       ) : null}
 
-      {rows === null ? <p className="text-sm text-muted-foreground">{t("remote.loading")}</p> : null}
-      {rows !== null && shownSubfolders.length === 0 && shown.length === 0 ? (
+      {rows === null || isWaitingForSearch ? <p className="text-sm text-muted-foreground">{t("remote.loading")}</p> : null}
+      {rows !== null && !isWaitingForSearch && shownSubfolders.length === 0 && shown.length === 0 ? (
         <p className="text-sm text-muted-foreground">{t("remote.noMedia")}</p>
       ) : null}
       <div className="flex flex-col gap-1">
-        {shownSubfolders.map((sub) => (
-          <PickRow
-            key={sub.path}
-            leading={
-              <span className="flex aspect-video h-10 shrink-0 items-center justify-center rounded-sm bg-accent/15 text-accent-ink">
-                <Icon className="size-5" name="folder" />
+        {shownSubfolders.map((sub) => {
+          const key = `dir:${sub.path}`;
+          const checked = selectMode && selectedKeys.has(key);
+          return (
+            <PickRow
+              detail={sub.subpath ?? undefined}
+              key={sub.path}
+              leading={
+                <span className="flex items-center gap-2">
+                  {selectMode ? <SelectionCheckbox checked={checked} /> : null}
+                  <span className="flex aspect-video h-10 shrink-0 items-center justify-center rounded-sm bg-accent/15 text-accent-ink">
+                    <Icon className="size-5" name="folder" />
+                  </span>
+                </span>
+              }
+              onLongPress={!selectMode ? () => setActionTarget({ type: "folder", folder: sub }) : undefined}
+              onPick={() => (selectMode ? toggleSelectedKey(key) : openSubfolder(sub.path))}
+              picked={checked}
+              testId="remote-media-folder-row"
+            >
+              <span className="flex items-center justify-between gap-2">
+                <span className="truncate font-medium">{sub.name}</span>
+                <Icon className="size-4 shrink-0 text-muted-foreground" name="chevronRight" />
               </span>
-            }
-            onPick={() => openSubfolder(sub.path)}
-            testId="remote-media-folder-row"
-          >
-            <span className="flex items-center justify-between gap-2">
-              <span className="truncate font-medium">{sub.name}</span>
-              <Icon className="size-4 shrink-0 text-muted-foreground" name="chevronRight" />
-            </span>
-          </PickRow>
-        ))}
-        {shown.map((row) => (
-          <PickRow
-            key={row.id}
-            leading={
-              <MediaRowThumb fallbackIcon={KINDS.find((k) => k.kind === kind)?.icon ?? "file"} row={row} />
-            }
-            live={liveAsset === row.id}
-            onLongPress={!row.missing ? () => setDownloadTarget(row) : undefined}
-            onPick={() => context.pick({ label: row.name, target: { kind: "asset", assetId: row.id, assetKind: kind } })}
-            picked={picked === row.id}
-            testId="remote-media-row"
-          >
-            <span className="flex items-center gap-2">
-              <span className="truncate">{row.name}</span>
-              {row.missing ? <Badge variant="danger">{t("library.missing")}</Badge> : null}
-            </span>
-          </PickRow>
-        ))}
+            </PickRow>
+          );
+        })}
+        {shown.map((row) => {
+          const key = `asset:${row.id}`;
+          const checked = selectMode && selectedKeys.has(key);
+          return (
+            <PickRow
+              detail={row.subpath ?? undefined}
+              key={row.id}
+              leading={
+                <span className="flex items-center gap-2">
+                  {selectMode ? <SelectionCheckbox checked={checked} /> : null}
+                  <MediaRowThumb fallbackIcon={KINDS.find((k) => k.kind === kind)?.icon ?? "file"} row={row} />
+                </span>
+              }
+              live={liveAsset === row.id}
+              onLongPress={!selectMode && !row.missing ? () => setActionTarget({ type: "file", row }) : undefined}
+              onPick={() =>
+                selectMode
+                  ? toggleSelectedKey(key)
+                  : context.pick({ label: row.name, target: { kind: "asset", assetId: row.id, assetKind: kind } })
+              }
+              picked={selectMode ? checked : picked === row.id}
+              testId="remote-media-row"
+            >
+              <span className="flex items-center gap-2">
+                <span className="truncate">{row.name}</span>
+                {row.missing ? <Badge variant="danger">{t("library.missing")}</Badge> : null}
+              </span>
+            </PickRow>
+          );
+        })}
       </div>
 
-      {downloadTarget ? (
+      {selectMode && !confirmDelete ? (
+        <div
+          className="fixed inset-x-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 flex items-center justify-between gap-2 rounded-lg border border-border bg-surface p-3 shadow-2xl"
+          data-testid="remote-multi-delete-bar"
+        >
+          <span className="text-sm font-medium text-foreground">{selectedKeys.size} selected</span>
+          <div className="flex items-center gap-2">
+            <Button onClick={clearSelectionUi} size="sm" variant="ghost">
+              {t("common.cancel")}
+            </Button>
+            <Button
+              data-testid="remote-multi-delete-btn"
+              disabled={selectedKeys.size === 0 || deleting}
+              onClick={() => {
+                const assetIds: number[] = [];
+                const folderPaths: string[] = [];
+                for (const key of selectedKeys) {
+                  if (key.startsWith("asset:")) assetIds.push(Number(key.slice(6)));
+                  else if (key.startsWith("dir:")) folderPaths.push(key.slice(4));
+                }
+                setConfirmDelete({ type: "multi", assetIds, folderPaths });
+              }}
+              size="sm"
+              variant="danger"
+            >
+              <Icon className="size-4" name="remove" />
+              Delete ({selectedKeys.size})
+            </Button>
+          </div>
+        </div>
+      ) : null}
+
+      {actionTarget ? (
         <div
           aria-modal="true"
           className="fixed inset-x-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 rounded-lg border border-border bg-surface p-4 shadow-2xl"
           data-testid="remote-download-confirm"
           role="dialog"
         >
-          <p className="text-sm font-semibold text-foreground">{t("remote.downloadTitle")}</p>
-          <p className="mt-1 truncate text-sm text-foreground">{downloadTarget.name}</p>
-          {targetSizeText ? <p className="mt-0.5 text-xs text-muted-foreground">{targetSizeText}</p> : null}
-          <div className="mt-4 flex items-center justify-end gap-2">
-            <Button onClick={() => setDownloadTarget(null)} size="touch" variant="ghost">
+          <p className="truncate text-sm font-semibold text-foreground">
+            {actionTarget.type === "file" ? actionTarget.row.name : actionTarget.folder.name}
+          </p>
+          {targetSizeText ? (
+            <p className="mt-0.5 text-xs text-muted-foreground">{targetSizeText}</p>
+          ) : actionTarget.type === "folder" ? (
+            <p className="mt-0.5 text-xs text-muted-foreground">Folder</p>
+          ) : null}
+          <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
+            <Button onClick={() => setActionTarget(null)} size="touch" variant="ghost">
               {t("common.cancel")}
             </Button>
-            <a
-              className="focus-ring inline-flex h-11 items-center justify-center gap-2 rounded-md bg-accent px-4 text-sm font-medium text-accent-foreground transition-colors hover:bg-accent/90"
-              data-testid="remote-download-confirm-btn"
-              download={downloadTarget.name}
-              href={downloadMediaUrl(downloadTarget.id)}
-              onClick={() => setDownloadTarget(null)}
+            <Button
+              data-testid="remote-select-multi-btn"
+              onClick={() =>
+                startMultiSelect(
+                  actionTarget.type === "file" ? `asset:${actionTarget.row.id}` : `dir:${actionTarget.folder.path}`,
+                )
+              }
+              size="touch"
+              variant="outline"
             >
-              <Icon name="download" />
-              {t("remote.downloadAction")}
-            </a>
+              Select multiple
+            </Button>
+            <Button
+              data-testid="remote-delete-one-btn"
+              onClick={() => {
+                setConfirmDelete({ type: "single", target: actionTarget });
+                setActionTarget(null);
+              }}
+              size="touch"
+              variant="danger"
+            >
+              <Icon className="size-4" name="remove" />
+              Delete
+            </Button>
+            {actionTarget.type === "file" ? (
+              <a
+                className="focus-ring inline-flex h-11 items-center justify-center gap-2 rounded-md bg-accent px-4 text-sm font-medium text-accent-foreground transition-colors hover:bg-accent/90"
+                data-testid="remote-download-confirm-btn"
+                download={actionTarget.row.name}
+                href={downloadMediaUrl(actionTarget.row.id)}
+                onClick={() => setActionTarget(null)}
+              >
+                <Icon name="download" />
+                {t("remote.downloadAction")}
+              </a>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
+      {confirmDelete ? (
+        <div
+          aria-modal="true"
+          className="fixed inset-x-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 rounded-lg border border-border bg-surface p-4 shadow-2xl"
+          data-testid="remote-delete-confirm"
+          role="dialog"
+        >
+          <p className="text-sm font-semibold text-foreground">
+            {confirmCount === 1 ? "Delete selected item?" : `Delete ${confirmCount} selected items?`}
+          </p>
+          <div className="mt-4 flex items-center justify-end gap-2">
+            <Button disabled={deleting} onClick={() => setConfirmDelete(null)} size="touch" variant="ghost">
+              {t("common.cancel")}
+            </Button>
+            <Button
+              data-testid="remote-delete-confirm-btn"
+              disabled={deleting}
+              onClick={() => {
+                if (confirmDelete.type === "single") {
+                  const assetIds = confirmDelete.target.type === "file" ? [confirmDelete.target.row.id] : [];
+                  const folderPaths = confirmDelete.target.type === "folder" ? [confirmDelete.target.folder.path] : [];
+                  void executeDelete(assetIds, folderPaths);
+                } else {
+                  void executeDelete(confirmDelete.assetIds, confirmDelete.folderPaths);
+                }
+              }}
+              size="touch"
+              variant="danger"
+            >
+              Delete
+            </Button>
           </div>
         </div>
       ) : null}

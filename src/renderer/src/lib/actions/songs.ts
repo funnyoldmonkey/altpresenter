@@ -186,6 +186,27 @@ export async function deleteSong(id: number, force = false): Promise<boolean> {
   }
 }
 
+/** Bulk-deletes songs from either the Library or a Linked Folder (trashing disk files when in a folder). */
+export async function deleteSongsBatch(songIds: readonly number[], folder: string | null): Promise<boolean> {
+  if (songIds.length === 0) return true;
+  try {
+    const res = await api.songs.deleteBatch([...songIds], folder !== null);
+    for (const id of res.deletedIds) {
+      useProgramStore.getState().removeBySong(id);
+      const target = usePreviewStore.getState().target;
+      if (target?.kind === "song" && target.songId === id) usePreviewStore.getState().clear();
+    }
+    if (folder !== null) await refreshSongFolder(folder);
+    else await loadSongs();
+    if (res.failedCount > 0) toast.danger(t("songs.deleteError"));
+    return res.failedCount === 0;
+  } catch (error) {
+    console.warn("[songs] could not batch-delete songs", error);
+    toast.danger(t("songs.deleteError"));
+    return false;
+  }
+}
+
 /** Never throws — `plateUsages`' contract. */
 export async function songUsages(id: number): Promise<SongUsage[]> {
   try {

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useI18n } from "@renderer/lib/i18n/i18n-provider";
 import { Badge, Button, Caption, FieldGroup, FieldRow, Icon, Input, Textarea } from "@renderer/components/ui";
 import { api } from "@renderer/lib/api";
@@ -10,18 +10,23 @@ import { cleanChordSheetToLyrics } from "@shared/lyrics-cleaner";
 import {
   DEFAULT_LYRICS_BROWSER_STATUS,
   type LyricsBrowserStatus,
+  type LyricsExtractedSong,
   type LyricsSearchCandidate,
   type LyricsSearchMode,
 } from "@shared/types/lyrics";
 
-function formatDuration(seconds: number | null): string | null {
-  if (seconds === null || seconds <= 0) return null;
-  const mins = Math.floor(seconds / 60);
-  const secs = Math.floor(seconds % 60);
-  return `${mins}:${String(secs).padStart(2, "0")}`;
+function formatCandidateMeta(item: LyricsSearchCandidate): string {
+  return [
+    item.artist,
+    item.rating !== null ? `★${item.rating.toFixed(1)}` : null,
+    item.votes !== null ? `${item.votes} ${item.votes === 1 ? "vote" : "votes"}` : null,
+    item.version !== null ? `v${item.version}` : null,
+  ]
+    .filter(Boolean)
+    .join(" · ");
 }
 
-/** Settings › Lyrics Finder: automatic background lyric search with top-10 preview, UG fallback, and New Song handoff. */
+/** Settings › Lyrics Finder: Ultimate Guitar background title search, web lyrics browser fallback, and New Song handoff. */
 export function LyricsSection() {
   const t = useI18n().t;
   const openNewSongWithDraft = useUiStore((s) => s.openNewSongWithDraft);
@@ -33,6 +38,10 @@ export function LyricsSection() {
   const [searchedMode, setSearchedMode] = useState<LyricsSearchMode | null>(null);
   const [results, setResults] = useState<LyricsSearchCandidate[] | null>(null);
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [fetchedTabs, setFetchedTabs] = useState<Record<string, LyricsExtractedSong>>({});
+  const [fetchingTabUrl, setFetchingTabUrl] = useState<string | null>(null);
+  const [fetchTabError, setFetchTabError] = useState<string | null>(null);
+  const fetchTabReqRef = useRef(0);
 
   const [openingBrowser, setOpeningBrowser] = useState(false);
   const [scanning, setScanning] = useState(false);
@@ -60,6 +69,7 @@ export function LyricsSection() {
     () => results?.find((item) => item.id === selectedId) ?? results?.[0] ?? null,
     [results, selectedId],
   );
+  const selectedExtracted = selectedCandidate ? (fetchedTabs[selectedCandidate.tabUrl] ?? null) : null;
 
   const cleanedPaste = useMemo(() => {
     if (!pasteRaw.trim()) return null;
@@ -67,15 +77,46 @@ export function LyricsSection() {
     return result.lyrics ? result : null;
   }, [pasteRaw]);
 
+  async function loadCandidateLyrics(candidate: LyricsSearchCandidate): Promise<void> {
+    setSelectedId(candidate.id);
+    setFetchTabError(null);
+    if (fetchedTabs[candidate.tabUrl]) {
+      setFetchingTabUrl(null);
+      return;
+    }
+
+    const reqId = ++fetchTabReqRef.current;
+    setFetchingTabUrl(candidate.tabUrl);
+    try {
+      const extractedSong = await api.lyrics.fetchTab(candidate.tabUrl);
+      if (fetchTabReqRef.current !== reqId) return;
+      setFetchedTabs((prev) => ({ ...prev, [candidate.tabUrl]: extractedSong }));
+    } catch (error) {
+      if (fetchTabReqRef.current !== reqId) return;
+      setFetchTabError(describeError(error, "Could not load lyrics from this Ultimate Guitar chart."));
+    } finally {
+      if (fetchTabReqRef.current === reqId) {
+        setFetchingTabUrl(null);
+      }
+    }
+  }
+
   async function handleAutoSearch(): Promise<void> {
-    if (!activeMode || !activeQuery) return;
+    if (activeMode !== "title" || !activeQuery) return;
     setAutoSearching(true);
     setAutoError(null);
-    setSearchedMode(activeMode);
+    setFetchTabError(null);
+    setSearchedMode("title");
+    fetchTabReqRef.current += 1;
+    setFetchingTabUrl(null);
     try {
-      const response = await api.lyrics.search({ mode: activeMode, query: activeQuery });
+      const response = await api.lyrics.search({ mode: "title", query: activeQuery });
       setResults(response.results);
-      setSelectedId(response.results[0]?.id ?? null);
+      const first = response.results[0] ?? null;
+      setSelectedId(first?.id ?? null);
+      if (first) {
+        void loadCandidateLyrics(first);
+      }
     } catch (error) {
       setResults(null);
       setSelectedId(null);
@@ -117,6 +158,9 @@ export function LyricsSection() {
     setSearchedMode(null);
     setResults(null);
     setSelectedId(null);
+    setFetchingTabUrl(null);
+    setFetchTabError(null);
+    fetchTabReqRef.current += 1;
     if (browserStatus.open) {
       void api.lyrics.closeBrowser().catch(() => undefined);
     } else {
@@ -169,7 +213,7 @@ export function LyricsSection() {
             onKeyDown={(e) => {
               if (e.key === "Enter" && snippetTrimmed) {
                 e.preventDefault();
-                void handleAutoSearch();
+                void handleOpenUgBrowser();
               }
             }}
             placeholder={t("lyricsFinder.snippetPlaceholder")}
@@ -205,27 +249,43 @@ export function LyricsSection() {
               </Button>
             </>
           ) : null}
-          <Button
-            data-testid="lyrics-search-btn"
-            disabled={!activeQuery || busy}
-            loading={openingBrowser}
-            loadingLabel={t("lyricsFinder.opening")}
-            onClick={() => void handleOpenUgBrowser()}
-            variant="outline"
-          >
-            {t("lyricsFinder.openUgFallback")}
-          </Button>
-          <Button
-            data-testid="lyrics-auto-search-btn"
-            disabled={!activeQuery || busy}
-            loading={autoSearching}
-            loadingLabel={t("lyricsFinder.searching")}
-            onClick={() => void handleAutoSearch()}
-            variant="primary"
-          >
-            <Icon name="search" />
-            {t("lyricsFinder.searchLyrics")}
-          </Button>
+          {activeMode === "snippet" ? (
+            <Button
+              data-testid="lyrics-search-btn"
+              disabled={!activeQuery || busy}
+              loading={openingBrowser}
+              loadingLabel={t("lyricsFinder.opening")}
+              onClick={() => void handleOpenUgBrowser()}
+              variant="primary"
+            >
+              <Icon name="search" />
+              Search in Browser
+            </Button>
+          ) : (
+            <>
+              <Button
+                data-testid="lyrics-search-btn"
+                disabled={!activeQuery || busy}
+                loading={openingBrowser}
+                loadingLabel={t("lyricsFinder.opening")}
+                onClick={() => void handleOpenUgBrowser()}
+                variant="outline"
+              >
+                {t("lyricsFinder.openUgFallback")}
+              </Button>
+              <Button
+                data-testid="lyrics-auto-search-btn"
+                disabled={!activeQuery || busy}
+                loading={autoSearching}
+                loadingLabel={t("lyricsFinder.searching")}
+                onClick={() => void handleAutoSearch()}
+                variant="primary"
+              >
+                <Icon name="search" />
+                {t("lyricsFinder.searchLyrics")}
+              </Button>
+            </>
+          )}
         </div>
 
         {autoError ? <div className="border-t border-border px-4 py-3 text-xs text-danger-ink">{autoError}</div> : null}
@@ -245,7 +305,8 @@ export function LyricsSection() {
             <div className="flex max-h-60 flex-col divide-y divide-border overflow-y-auto rounded-md border border-border bg-surface-1">
               {results.map((item) => {
                 const active = selectedCandidate?.id === item.id;
-                const dur = formatDuration(item.durationSeconds);
+                const cachedSong = fetchedTabs[item.tabUrl];
+                const meta = formatCandidateMeta(item);
                 return (
                   <button
                     aria-pressed={active}
@@ -255,18 +316,18 @@ export function LyricsSection() {
                     )}
                     data-testid="lyrics-result-item"
                     key={item.id}
-                    onClick={() => setSelectedId(item.id)}
+                    onClick={() => void loadCandidateLyrics(item)}
                     type="button"
                   >
                     <div className="min-w-0 flex-1">
                       <p className="truncate text-sm font-medium">{item.title}</p>
-                      <Caption className="block truncate">
-                        {[item.artist, item.album, dur].filter(Boolean).join(" · ")}
-                      </Caption>
+                      {meta ? <Caption className="block truncate">{meta}</Caption> : null}
                     </div>
-                    <Badge variant={active ? "blue" : "neutral"}>
-                      {t("lyricsFinder.sectionsBadge", { count: item.sectionsCount })}
-                    </Badge>
+                    {cachedSong ? (
+                      <Badge variant={active ? "blue" : "neutral"}>
+                        {t("lyricsFinder.sectionsBadge", { count: cachedSong.sectionsCount })}
+                      </Badge>
+                    ) : null}
                   </button>
                 );
               })}
@@ -281,16 +342,20 @@ export function LyricsSection() {
                   <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                       <p className="truncate text-sm font-semibold text-foreground">{selectedCandidate.title}</p>
-                      <Badge variant="blue">
-                        {t("lyricsFinder.sectionsBadge", { count: selectedCandidate.sectionsCount })}
-                      </Badge>
+                      {selectedExtracted ? (
+                        <Badge variant="blue">
+                          {t("lyricsFinder.sectionsBadge", { count: selectedExtracted.sectionsCount })}
+                        </Badge>
+                      ) : null}
                     </div>
                     <Caption className="mt-0.5 block truncate">{selectedCandidate.artist}</Caption>
                   </div>
                   <Button
                     data-testid="lyrics-import-selected-btn"
+                    disabled={!selectedExtracted}
                     onClick={() =>
-                      importToNewSong(selectedCandidate.title, selectedCandidate.artist, selectedCandidate.lyrics)
+                      selectedExtracted &&
+                      importToNewSong(selectedExtracted.title, selectedExtracted.artist, selectedExtracted.lyrics)
                     }
                     size="sm"
                     variant="primary"
@@ -301,9 +366,22 @@ export function LyricsSection() {
                 </div>
                 <div className="rounded border border-border bg-surface-1 px-3 py-2">
                   <Caption className="mb-1 block font-medium">{t("lyricsFinder.selectedPreviewTitle")}</Caption>
-                  <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap font-sans text-xs text-foreground">
-                    {selectedCandidate.lyrics}
-                  </pre>
+                  {fetchingTabUrl === selectedCandidate.tabUrl ? (
+                    <p className="py-3 text-xs text-muted-foreground" data-testid="lyrics-loading-tab">
+                      Loading lyrics from Ultimate Guitar…
+                    </p>
+                  ) : fetchTabError ? (
+                    <div className="flex items-center justify-between gap-2 py-2" data-testid="lyrics-tab-error">
+                      <p className="text-xs text-danger-ink">{fetchTabError}</p>
+                      <Button onClick={() => void loadCandidateLyrics(selectedCandidate)} size="xs" variant="outline">
+                        Retry
+                      </Button>
+                    </div>
+                  ) : selectedExtracted ? (
+                    <pre className="max-h-56 overflow-y-auto whitespace-pre-wrap font-sans text-xs text-foreground">
+                      {selectedExtracted.lyrics}
+                    </pre>
+                  ) : null}
                 </div>
               </div>
             ) : null}

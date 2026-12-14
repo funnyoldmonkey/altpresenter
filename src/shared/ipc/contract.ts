@@ -7,7 +7,13 @@ import type {
   YoutubeToolId,
   YoutubeToolsState,
 } from "../types/youtube";
-import type { LyricsAutoSearchResponse, LyricsBrowserStatus, LyricsOpenSearchRequest } from "../types/lyrics";
+import type {
+  LyricsAutoSearchResponse,
+  LyricsBrowserStatus,
+  LyricsExtractedSong,
+  LyricsFetchTabRequest,
+  LyricsOpenSearchRequest,
+} from "../types/lyrics";
 import type { ImageDestination, ImageDownloadRequest, ImageDownloadResult, ImageSearchResponse } from "../types/images";
 import type { MotionDownloadProgress, MotionDownloadRequest, MotionDownloadResult, MotionSearchResponse } from "../types/motion";
 import type { RemoteRequest, RemoteResponse, RemoteState, RemoteStatus } from "../types/remote";
@@ -300,6 +306,13 @@ export type IpcContract = {
   "library:listFolder": { req: { kind: AssetKind; path: string }; res: MediaAsset[] };
   /** Immediate subdirectories plus matching media assets inside `path` (which must be a linked folder or one of its subfolders). */
   "library:listFolderEntries": { req: { kind: AssetKind; path: string }; res: MediaFolderListing };
+  /** Recursively searches `path` and all nested subfolders for folders and media files matching `query`. */
+  "library:searchFolder": { req: { kind: AssetKind; path: string; query: string }; res: MediaFolderListing };
+  /** Removes selected media assets and/or subfolders; moves linked folder files/subfolders to the OS Recycle Bin / Trash. */
+  "library:trashItems": {
+    req: { kind: AssetKind; assetIds: number[]; folderPaths: string[]; deleteFiles: boolean };
+    res: { deletedAssetIds: number[]; deletedFolderPaths: string[]; failedCount: number };
+  };
 
   /** Opens one of this tab's linked folders in the computer's file manager (Explorer, Finder). Only a folder linked
    *  in `library.linkedFolders[kind]`: the renderer never gets to open an arbitrary path. Throws `FOLDER_MISSING`
@@ -429,6 +442,11 @@ export type IpcContract = {
   "song:update": { req: SongUpsert & { id: number }; res: Song };
   "song:duplicate": { req: { id: number; title: string }; res: Song };
   "song:delete": { req: { id: number; force?: boolean }; res: void };
+  /** Bulk deletes songs from Library and/or Linked Folders (trashing song files when requested). */
+  "song:deleteBatch": {
+    req: { songIds: number[]; trashFiles: boolean };
+    res: { deletedIds: number[]; failedCount: number };
+  };
   "song:usages": { req: { id: number }; res: SongUsage[] };
   /** Title, number, authors and lyrics, without accents (FTS5), best first —
    *  in the library (`folder: null`) or in one linked folder. */
@@ -528,6 +546,7 @@ export type IpcContract = {
   "youtube:openFolder": { req: { kind: "video" | "audio" }; res: void };
 
   "lyrics:search": { req: LyricsOpenSearchRequest; res: LyricsAutoSearchResponse };
+  "lyrics:fetchTab": { req: LyricsFetchTabRequest; res: LyricsExtractedSong };
   "lyrics:openSearch": { req: LyricsOpenSearchRequest; res: LyricsBrowserStatus };
   "lyrics:scanPage": { req: void; res: LyricsBrowserStatus };
   "lyrics:closeBrowser": { req: void; res: void };

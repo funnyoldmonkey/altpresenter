@@ -1,8 +1,10 @@
 import { useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { useT } from "@renderer/lib/i18n/i18n-provider";
 import { Badge, Icon, ListRow } from "@renderer/components/ui";
+import { SelectionCheckbox } from "@renderer/components/shared/select-delete-bar";
 import { isPointerFocused } from "@renderer/lib/focus-modality";
 import { useAudioStore } from "@renderer/stores/audio.store";
+import { parentFolderOf, relativeSubfolderLabel } from "@shared/folder-path";
 import type { MediaAsset, MediaSubfolder } from "@shared/types/media";
 
 type AudioListProps = {
@@ -13,7 +15,11 @@ type AudioListProps = {
   onPreview: (asset: MediaAsset) => void;
   onGoLive: (asset: MediaAsset) => void;
   onDragStart: (event: DragEvent<HTMLLIElement>, asset: MediaAsset) => void;
+  onToggleKey?: ((key: string) => void) | undefined;
+  rootFolder?: string | null | undefined;
+  selectMode?: boolean | undefined;
   selectedId: number | null;
+  selectedKeys?: ReadonlySet<string> | undefined;
 };
 
 /**
@@ -32,7 +38,11 @@ export function AudioList({
   onGoLive,
   onOpenFolder,
   onPreview,
+  onToggleKey,
+  rootFolder = null,
+  selectMode = false,
   selectedId,
+  selectedKeys,
 }: AudioListProps) {
   const t = useT();
   // A string, so the list re-renders when the set of live files changes — not on every volume or position tick.
@@ -61,16 +71,18 @@ export function AudioList({
     if (event.key === "Enter" || event.key === " ") {
       if (index < folders.length) {
         const folder = folders[index];
-        if (folder && onOpenFolder) {
+        if (folder) {
           event.preventDefault();
-          onOpenFolder(folder.path);
+          if (selectMode) onToggleKey?.(`dir:${folder.path}`);
+          else onOpenFolder?.(folder.path);
         }
         return;
       }
       const asset = assets[index - folders.length];
       if (asset) {
         event.preventDefault();
-        onPreview(asset);
+        if (selectMode) onToggleKey?.(`asset:${asset.id}`);
+        else onPreview(asset);
       }
       return;
     }
@@ -91,42 +103,74 @@ export function AudioList({
        Same delegation as `VirtualGrid`: the tab stop is the focused row, and the
        list catches the keys only because they bubble from it. */
     <ul aria-label={label} className="flex flex-col gap-0.5" onKeyDown={handleKeyDown} ref={listRef}>
-      {folders.map((folder, index) => (
-        <ListRow
-          className="focus-ring-inset [contain-intrinsic-size:auto_2rem] [content-visibility:auto]"
-          data-audio-index={index}
-          data-testid="media-folder-row"
-          key={folder.path}
-          leading={<Icon className="text-accent-ink" name="folder" />}
-          onClick={() => onOpenFolder?.(folder.path)}
-          onFocus={() => setFocusedIndex(index)}
-          tabIndex={index === rover ? 0 : -1}
-          trailing={<Icon className="size-4 text-muted-foreground" name="chevronRight" />}
-        >
-          {folder.name}
-        </ListRow>
-      ))}
+      {folders.map((folder, index) => {
+        const folderKey = `dir:${folder.path}`;
+        const folderChecked = selectMode && (selectedKeys?.has(folderKey) ?? false);
+        const folderRel = rootFolder
+          ? relativeSubfolderLabel(rootFolder, parentFolderOf(folder.path) ?? rootFolder)
+          : "";
+        return (
+          <ListRow
+            className="focus-ring-inset [contain-intrinsic-size:auto_2rem] [content-visibility:auto]"
+            data-audio-index={index}
+            data-testid="media-folder-row"
+            detail={folderRel || undefined}
+            key={folder.path}
+            leading={
+              selectMode ? (
+                <span className="flex items-center gap-1.5">
+                  <SelectionCheckbox checked={folderChecked} />
+                  <Icon className="text-accent-ink" name="folder" />
+                </span>
+              ) : (
+                <Icon className="text-accent-ink" name="folder" />
+              )
+            }
+            onClick={() => (selectMode ? onToggleKey?.(folderKey) : onOpenFolder?.(folder.path))}
+            onFocus={() => setFocusedIndex(index)}
+            selected={folderChecked}
+            tabIndex={index === rover ? 0 : -1}
+            trailing={selectMode ? undefined : <Icon className="size-4 text-muted-foreground" name="chevronRight" />}
+          >
+            {folder.name}
+          </ListRow>
+        );
+      })}
       {assets.map((asset, assetIndex) => {
         const index = folders.length + assetIndex;
         const missing = asset.missingSince !== null;
+        const assetKey = `asset:${asset.id}`;
+        const assetChecked = selectMode && (selectedKeys?.has(assetKey) ?? false);
+        const assetRel = rootFolder
+          ? relativeSubfolderLabel(rootFolder, parentFolderOf(asset.path) ?? rootFolder)
+          : "";
         return (
           <ListRow
-            active={liveIds.has(asset.id)}
+            active={!selectMode && liveIds.has(asset.id)}
             // Every row stays in the list (search, keyboard, a11y), but one off screen is not laid out or painted,
             // like the Songs tab's: a linked folder of a few thousand files stays as quick as the grid was.
             className="focus-ring-inset [contain-intrinsic-size:auto_2rem] [content-visibility:auto]"
             data-audio-index={index}
             data-on-air={liveIds.has(asset.id) || undefined}
             data-testid="audio-row"
-            detail={asset.path}
-            draggable
+            detail={assetRel ? `${assetRel} · ${asset.path}` : asset.path}
+            draggable={!selectMode}
             key={asset.id}
-            leading={<Icon className="text-subtle" name="audio" />}
-            onClick={() => onPreview(asset)}
-            onDoubleClick={() => onGoLive(asset)}
-            onDragStart={(e) => onDragStart(e, asset)}
+            leading={
+              selectMode ? (
+                <span className="flex items-center gap-1.5">
+                  <SelectionCheckbox checked={assetChecked} />
+                  <Icon className="text-subtle" name="audio" />
+                </span>
+              ) : (
+                <Icon className="text-subtle" name="audio" />
+              )
+            }
+            onClick={() => (selectMode ? onToggleKey?.(assetKey) : onPreview(asset))}
+            onDoubleClick={selectMode ? undefined : () => onGoLive(asset)}
+            onDragStart={selectMode ? undefined : (e) => onDragStart(e, asset)}
             onFocus={() => setFocusedIndex(index)}
-            selected={selectedId === asset.id}
+            selected={selectMode ? assetChecked : selectedId === asset.id}
             // Roving tab stop: one Tab enters the list, the arrows walk it.
             tabIndex={index === rover ? 0 : -1}
             trailing={missing ? <Badge variant="danger">{t("library.missing")}</Badge> : undefined}

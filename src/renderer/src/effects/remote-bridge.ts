@@ -7,6 +7,7 @@ import { previewPassage, projectVerse } from "@renderer/lib/actions/bible";
 import { seekMedia, setMediaVolume, stopAudioTrack, toggleAudioTrackPause, toggleVideoPause } from "@renderer/lib/actions/media";
 import { resetTimer, toggleTimer } from "@renderer/lib/actions/utility";
 import { hidePlate } from "@renderer/lib/actions/overlays";
+import { purgeDeletedMediaAssets } from "@renderer/lib/actions/remove-asset";
 import { useAudioStore } from "@renderer/stores/audio.store";
 import { useRemoteStore } from "@renderer/stores/remote.store";
 import { useBibleStore } from "@renderer/stores/bible.store";
@@ -19,6 +20,7 @@ import { useProjectionStore } from "@renderer/stores/projection.store";
 import { useSettingsStore } from "@renderer/stores/settings.store";
 import { useSongStore } from "@renderer/stores/song.store";
 import { useUtilityStore } from "@renderer/stores/utility.store";
+import { parentFolderOf, relativeSubfolderLabel } from "@shared/folder-path";
 import { formatOrder } from "@shared/song-text";
 import { mediaTargetKey } from "@shared/types/projection";
 import type { DeckStatusSummary } from "@shared/types/deck";
@@ -309,10 +311,18 @@ async function run(request: RemoteRequest): Promise<unknown> {
     case "media.folders":
       return useSettingsStore.getState().settings["library.linkedFolders"][request.kind];
     case "media.list": {
+      const trimmedQuery = request.query?.trim() ?? "";
       let folders: RemoteMediaFolder[] = [];
       let assets;
       if (request.folder === null) {
         assets = await api.library.list(request.kind);
+      } else if (trimmedQuery) {
+        const searched = await api.library.searchFolder(request.kind, request.folder, trimmedQuery);
+        folders = searched.folders.map((folder): RemoteMediaFolder => ({
+          ...folder,
+          subpath: relativeSubfolderLabel(request.folder!, parentFolderOf(folder.path) ?? request.folder!) || null,
+        }));
+        assets = searched.assets;
       } else {
         const listed = await api.library.listFolderEntries(request.kind, request.folder);
         folders = listed.folders;
@@ -336,6 +346,10 @@ async function run(request: RemoteRequest): Promise<unknown> {
         .map(
           (asset): RemoteMediaRow => {
             const deck = request.kind === "ppt" ? deckStatuses[asset.id] : undefined;
+            const subpath =
+              request.folder && trimmedQuery
+                ? relativeSubfolderLabel(request.folder, parentFolderOf(asset.path) ?? request.folder) || null
+                : null;
             return {
               id: asset.id,
               name: asset.name,
@@ -344,11 +358,24 @@ async function run(request: RemoteRequest): Promise<unknown> {
               thumbSlide: deck?.thumbUrl ?? null,
               modelSlide: deck?.modelUrl ?? null,
               sizeBytes: asset.sizeBytes,
+              subpath,
             };
           },
         )
         .sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base", numeric: true }));
       return { folders, rows } satisfies RemoteMediaListing;
+    }
+    case "media.delete": {
+      const library = useLibraryStore.getState();
+      const deleteFiles = request.folder !== null;
+      const res = await api.library.trashItems(request.kind, request.assetIds, request.folderPaths, deleteFiles);
+      purgeDeletedMediaAssets(res.deletedAssetIds);
+      for (const folderPath of res.deletedFolderPaths) {
+        library.forgetFolder(request.kind, folderPath);
+      }
+      if (request.folder) await library.refreshFolder(request.kind, request.folder);
+      else await library.refresh(request.kind);
+      return res;
     }
     case "deck.slides": {
       const deck = useProjectionStore.getState().liveDeck;

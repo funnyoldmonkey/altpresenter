@@ -1,12 +1,29 @@
 import type { LyricsExtractedSong, LyricsSearchCandidate, LyricsSearchMode } from "./types/lyrics";
 
+/** Builds the search URL for web lyrics lookup (`+ Lyrics` without duplicating a trailing `"Lyrics"`). */
+export function buildWebLyricsSearchUrl(
+  _mode: LyricsSearchMode,
+  query: string,
+  searchBaseUrl = "https://duckduckgo.com/",
+): string {
+  const trimmed = query.trim();
+  const withLyrics = /\blyrics\s*$/i.test(trimmed) ? trimmed : `${trimmed} Lyrics`;
+  const sep = searchBaseUrl.includes("?") ? "&" : "?";
+  const base = searchBaseUrl.endsWith("/") || searchBaseUrl.includes("?") ? searchBaseUrl : `${searchBaseUrl}/`;
+  return `${base}${sep}q=${encodeURIComponent(withLyrics)}`;
+}
+
 /** Builds the search URL for title search on Ultimate Guitar or lyric-snippet web search. */
-export function buildUltimateGuitarSearchUrl(mode: LyricsSearchMode, query: string): string {
+export function buildUltimateGuitarSearchUrl(
+  mode: LyricsSearchMode,
+  query: string,
+  baseUrl = "https://www.ultimate-guitar.com",
+): string {
   const trimmed = query.trim();
   if (mode === "title") {
-    return `https://www.ultimate-guitar.com/search.php?search_type=title&value=${encodeURIComponent(trimmed)}`;
+    return `${baseUrl.replace(/\/+$/, "")}/search.php?search_type=title&value=${encodeURIComponent(trimmed)}`;
   }
-  return `https://duckduckgo.com/?q=${encodeURIComponent(`${trimmed} chords lyrics`)}`;
+  return buildWebLyricsSearchUrl("snippet", trimmed);
 }
 
 const CHORD_CORE_RE =
@@ -74,13 +91,15 @@ const METADATA_LINE_RE =
 const CHORD_DIAGRAM_RE = /^(?:[A-G](?:#|b)?(?:maj|min|m|dim|aug|sus|add|M|\d)*(?:\/[A-G](?:#|b)?)?\s*[:=-]\s*[xX0-9]{4,7}(?:\s+|$))+$/;
 const PURE_INSTRUMENTAL_NOTE_RE = /^\(?\s*(?:instrumental|interlude|solo|break|intro|outro|music only|ad lib|repeat(?:\s+x?\d+)?)\s*\)?$/i;
 
+const URL_LINE_RE = /^https?:\/\/\S+$/i;
 const SECTION_HEADER_RE =
-  /^(?:\[([^\]]+)\]|\(([^)]+)\)|((?:verse|pre[-\s]?chorus|prechorus|chorus|bridge|ending|outro|intro|tag|coda|interlude|instrumental|solo|estrofa|coro|puente|precoro|final|refr[aã]o)(?:\s+\d+)?))\s*:?$/i;
+  /^(?:\[([^\]]+)\]|\(([^)]+)\)|((?:verse|pre[-\s]?chorus|prechorus|chorus|bridge|ending|outro|intro|tag|coda|interlude|instrumental|solo|turnaround|vamp|refrain|reprise|estrofa|coro|puente|precoro|final|refr[aã]o)(?:\s+\d+)?))\s*:?(?:\s*(?:[-–—]\s*)?(?:\([^)]*\)|(?:[x×]\s*\d+|\d+\s*[x×])))*$/i;
 
 function normalizeSectionHeader(rawLine: string, counters: { verse: number; chorus: number; bridge: number; prechorus: number; other: number }): { header: string; instrumental: boolean } | null {
   const match = SECTION_HEADER_RE.exec(rawLine.trim());
   if (!match) return null;
-  const inner = (match[1] ?? match[2] ?? match[3] ?? "").trim();
+  const rawInner = (match[1] ?? match[2] ?? match[3] ?? "").trim();
+  const inner = rawInner.split(/\s*\/\s*/)[0]?.trim() ?? "";
   if (!inner) return null;
 
   const numMatch = /(\d+)\s*$/.exec(inner);
@@ -96,20 +115,20 @@ function normalizeSectionHeader(rawLine: string, counters: { verse: number; chor
     const suffix = explicitNum ? ` ${explicitNum}` : "";
     return { header: `[Pre-Chorus${suffix}]`, instrumental: false };
   }
-  if (/^(?:chorus|coro|ritornello|refr[aã]o|c)$/.test(base)) {
+  if (/^(?:chorus|coro|ritornello|refr[aã]o|refrain|c)$/.test(base)) {
     counters.chorus += 1;
     const suffix = explicitNum && explicitNum > 1 ? ` ${explicitNum}` : explicitNum === 1 ? "" : "";
     return { header: `[Chorus${suffix}]`, instrumental: false };
   }
-  if (/^(?:bridge|puente|ponte|b)$/.test(base)) {
+  if (/^(?:bridge|vamp|puente|ponte|b)$/.test(base)) {
     counters.bridge += 1;
     const suffix = explicitNum && explicitNum > 1 ? ` ${explicitNum}` : "";
     return { header: `[Bridge${suffix}]`, instrumental: false };
   }
-  if (/^(?:ending|outro|tag|coda|final|finale|f)$/.test(base)) {
+  if (/^(?:ending|outro|reprise|tag|coda|final|finale|f)$/.test(base)) {
     return { header: "[Ending]", instrumental: false };
   }
-  if (/^(?:intro|instrumental|interlude|solo)$/.test(base)) {
+  if (/^(?:intro|instrumental|interlude|solo|turnaround)$/.test(base)) {
     const label = base === "intro" ? "[Intro]" : "[Other]";
     return { header: label, instrumental: true };
   }
@@ -134,25 +153,25 @@ export function cleanChordSheetToLyrics(raw: string): {
   firstVersePreview: string;
   sectionsCount: number;
 } {
-  const normalized = raw
+  const normalized = decodeHtmlEntities(raw)
     .replace(/\r\n?/g, "\n")
-    .replace(/\[\/?tab\]/gi, "")
-    .replace(/&nbsp;/gi, " ");
+    .replace(/\[\/?tab\]/gi, "");
 
   const rawLines = normalized.split("\n");
   const counters = { verse: 0, chorus: 0, bridge: 0, prechorus: 0, other: 0 };
 
-  type SectionBucket = { header: string | null; lines: string[] };
+  type SectionBucket = { header: string | null; instrumental: boolean; lines: string[] };
   const buckets: SectionBucket[] = [];
-  let current: SectionBucket = { header: null, lines: [] };
+  let current: SectionBucket = { header: null, instrumental: false, lines: [] };
 
   const pushBucket = () => {
+    if (current.instrumental) return;
     // Trim leading/trailing blank lines inside a section
     const lines = [...current.lines];
     while (lines.length > 0 && lines[0] === "") lines.shift();
     while (lines.length > 0 && lines[lines.length - 1] === "") lines.pop();
     if (lines.length > 0) {
-      buckets.push({ header: current.header, lines });
+      buckets.push({ header: current.header, instrumental: false, lines });
     }
   };
 
@@ -165,6 +184,7 @@ export function cleanChordSheetToLyrics(raw: string): {
       continue;
     }
 
+    if (URL_LINE_RE.test(trimmed)) continue;
     if (GUITAR_TAB_LINE_RE.test(trimmed)) continue;
     if (METADATA_LINE_RE.test(trimmed)) continue;
     if (CHORD_DIAGRAM_RE.test(trimmed)) continue;
@@ -173,11 +193,19 @@ export function cleanChordSheetToLyrics(raw: string): {
     const section = normalizeSectionHeader(trimmed, counters);
     if (section) {
       pushBucket();
-      current = { header: section.header, lines: [] };
+      current = { header: section.header, instrumental: section.instrumental, lines: [] };
       continue;
     }
 
     if (PURE_INSTRUMENTAL_NOTE_RE.test(trimmed)) continue;
+
+    // Skip `[ch]` lines that contain only chord markup/separators/repeat markers.
+    if (/\[ch\][\s\S]*?\[\/ch\]/i.test(trimmed)) {
+      const remainder = trimmed
+        .replace(/\[ch\][\s\S]*?\[\/ch\]/gi, " ")
+        .replace(/(?:x\d+|\d+x|[|/\\(),.\-\s])/gi, "");
+      if (remainder.length === 0) continue;
+    }
 
     // Check standalone chord line after stripping [ch]...[/ch] tags (keep text inside [ch] to test!)
     const forChordCheck = trimmed.replace(/\[\/?ch\]/gi, " ").trim();
@@ -190,6 +218,12 @@ export function cleanChordSheetToLyrics(raw: string): {
     current.lines.push(cleanedLyric);
   }
   pushBucket();
+
+  if (buckets.some((bucket) => bucket.header !== null)) {
+    while (buckets.length > 0 && buckets[0]!.header === null) {
+      buckets.shift();
+    }
+  }
 
   const renderedSections: string[] = [];
   for (const bucket of buckets) {
@@ -258,21 +292,90 @@ export function stripSyncedLrcTimestamps(synced: string): string {
     .trim();
 }
 
-function normalizeStanzaKey(lines: string[]): string {
-  return lines
-    .join(" ")
+const VOCAL_INTERJECTIONS = new Set([
+  "oh",
+  "ooh",
+  "oooh",
+  "yeah",
+  "yea",
+  "hey",
+  "woah",
+  "whoa",
+  "mm",
+  "mmm",
+  "uh",
+  "ah",
+  "aah",
+  "la",
+  "na",
+  "eh",
+  "hm",
+  "hmm",
+]);
+
+type StanzaSignature = {
+  tokens: string[];
+  tokenSet: Set<string>;
+  exactKey: string;
+  adlibScore: number;
+};
+
+function buildStanzaSignature(lines: readonly string[]): StanzaSignature {
+  const joined = lines.join(" ");
+  const withoutParens = joined.replace(/\([^)]*\)/g, " ");
+  const source = withoutParens.replace(/[^a-z0-9]/gi, "").length > 0 ? withoutParens : joined;
+  const rawWords = source
     .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, "")
-    .replace(/\s+/g, " ")
-    .trim();
+    .replace(/['’]/g, "")
+    .replace(/[^a-z0-9\s]/g, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  const tokens: string[] = [];
+  let adlibCount = 0;
+  for (const w of rawWords) {
+    if (VOCAL_INTERJECTIONS.has(w)) adlibCount += 1;
+    else tokens.push(w);
+  }
+  const finalTokens = tokens.length > 0 ? tokens : rawWords;
+  return {
+    tokens: finalTokens,
+    tokenSet: new Set(finalTokens),
+    exactKey: finalTokens.join(" "),
+    adlibScore: adlibCount + (joined.length - source.length > 0 ? 1 : 0),
+  };
+}
+
+function areStanzasSimilar(a: StanzaSignature, b: StanzaSignature): boolean {
+  if (!a.exactKey || !b.exactKey) return false;
+  if (a.exactKey === b.exactKey) return true;
+
+  const minLen = Math.min(a.tokens.length, b.tokens.length);
+  const maxLen = Math.max(a.tokens.length, b.tokens.length);
+  if (minLen === 0 || maxLen === 0) return false;
+  const lengthRatio = minLen / maxLen;
+  if (lengthRatio < 0.55) return false;
+
+  let intersection = 0;
+  const smaller = a.tokenSet.size <= b.tokenSet.size ? a.tokenSet : b.tokenSet;
+  const larger = a.tokenSet.size <= b.tokenSet.size ? b.tokenSet : a.tokenSet;
+  for (const tok of smaller) {
+    if (larger.has(tok)) intersection += 1;
+  }
+  const union = a.tokenSet.size + b.tokenSet.size - intersection;
+  const jaccard = union > 0 ? intersection / union : 0;
+  if (jaccard >= 0.68) return true;
+
+  const overlap = smaller.size > 0 ? intersection / smaller.size : 0;
+  return overlap >= 0.8 && smaller.size >= 5;
 }
 
 const HAS_SECTION_HEADER_RE =
   /^\s*\[(?:verse|pre[-\s]?chorus|prechorus|chorus|bridge|ending|outro|intro|estrofa|coro|puente|precoro|final|refr[aã]o)(?:\s+\d+)?\]\s*$/im;
 
 /**
- * Turns plain lyrics into structured AltPresenter sections by detecting repeated stanzas
- * as `[Chorus]` (or `[Pre-Chorus]` / `[Bridge]`) and numbering verses sequentially.
+ * Turns plain lyrics into structured AltPresenter sections by clustering repeated stanzas
+ * (ignoring minor ad-lib variations and collapsing consecutive vamp repeats), distinguishing
+ * `[Verse N]`, `[Pre-Chorus]`, `[Chorus]`, and `[Bridge]` by song structure.
  */
 export function structurePlainLyrics(raw: string): {
   lyrics: string;
@@ -306,52 +409,194 @@ export function structurePlainLyrics(raw: string): {
 
   if (stanzas.length === 0) return { lyrics: "", firstVersePreview: "", sectionsCount: 0 };
 
-  const counts = new Map<string, number>();
-  for (const stanza of stanzas) {
-    const key = normalizeStanzaKey(stanza);
-    if (key) counts.set(key, (counts.get(key) ?? 0) + 1);
+  const signatures = stanzas.map(buildStanzaSignature);
+  const clusterRepresentatives: StanzaSignature[] = [];
+  const stanzaClusters: number[] = [];
+
+  for (let i = 0; i < signatures.length; i++) {
+    const sig = signatures[i]!;
+    let matchedCluster = -1;
+    for (let c = 0; c < clusterRepresentatives.length; c++) {
+      if (areStanzasSimilar(sig, clusterRepresentatives[c]!)) {
+        matchedCluster = c;
+        break;
+      }
+    }
+    if (matchedCluster === -1) {
+      matchedCluster = clusterRepresentatives.length;
+      clusterRepresentatives.push(sig);
+    }
+    stanzaClusters.push(matchedCluster);
   }
 
-  let chorusKey: string | null = null;
-  let maxChorusCount = 1;
-  for (const [key, count] of counts.entries()) {
-    if (count > maxChorusCount) {
-      maxChorusCount = count;
-      chorusKey = key;
+  // Collapse back-to-back repeats of the same stanza (common in live worship bridge/chorus vamps).
+  type StanzaRun = { clusterId: number; lines: string[]; totalInRun: number };
+  const runs: StanzaRun[] = [];
+  for (let i = 0; i < stanzas.length; i++) {
+    const clusterId = stanzaClusters[i]!;
+    const lines = stanzas[i]!;
+    const sig = signatures[i]!;
+    const prevRun = runs[runs.length - 1];
+    if (prevRun && prevRun.clusterId === clusterId) {
+      prevRun.totalInRun += 1;
+      const prevSig = buildStanzaSignature(prevRun.lines);
+      if (sig.adlibScore < prevSig.adlibScore || (sig.adlibScore === prevSig.adlibScore && lines.length > prevRun.lines.length)) {
+        prevRun.lines = lines;
+      }
+    } else {
+      runs.push({ clusterId, lines, totalInRun: 1 });
+    }
+  }
+
+  type ClusterStats = {
+    clusterId: number;
+    distinctVisits: number;
+    totalCount: number;
+    firstRunIdx: number;
+    lastRunIdx: number;
+  };
+  const statsMap = new Map<number, ClusterStats>();
+  runs.forEach((run, runIdx) => {
+    const existing = statsMap.get(run.clusterId);
+    if (existing) {
+      existing.distinctVisits += 1;
+      existing.totalCount += run.totalInRun;
+      existing.lastRunIdx = runIdx;
+    } else {
+      statsMap.set(run.clusterId, {
+        clusterId: run.clusterId,
+        distinctVisits: 1,
+        totalCount: run.totalInRun,
+        firstRunIdx: runIdx,
+        lastRunIdx: runIdx,
+      });
+    }
+  });
+
+  // Identify the primary Chorus cluster by distinct visits & structural position (first half + span across song).
+  const candidateClusters = [...statsMap.values()].filter(
+    (s) => s.distinctVisits >= 2 || (s.totalCount >= 2 && s.firstRunIdx <= Math.ceil(runs.length * 0.5)),
+  );
+  let chorusCluster: number | null = null;
+  if (candidateClusters.length > 0) {
+    const halfThreshold = Math.max(1, Math.floor(runs.length * 0.5));
+    candidateClusters.sort((a, b) => {
+      const aEarlyBonus = a.firstRunIdx <= halfThreshold ? 1 : 0;
+      const bEarlyBonus = b.firstRunIdx <= halfThreshold ? 1 : 0;
+      const aScore = a.distinctVisits * 10 + aEarlyBonus * 6 + (a.lastRunIdx - a.firstRunIdx);
+      const bScore = b.distinctVisits * 10 + bEarlyBonus * 6 + (b.lastRunIdx - b.firstRunIdx);
+      if (bScore !== aScore) return bScore - aScore;
+      return a.firstRunIdx - b.firstRunIdx;
+    });
+    chorusCluster = candidateClusters[0]!.clusterId;
+  }
+
+  // Detect a coupled two-stanza Chorus pair (e.g., `After all I've seen` always followed by `Overwhelming grace`):
+  // Part B must immediately follow Part A on both of Part A's first two appearances and rarely stand alone.
+  let coupledChorusFollower: number | null = null;
+  if (chorusCluster !== null) {
+    const chorusIndices = runs
+      .map((r, idx) => (r.clusterId === chorusCluster ? idx : -1))
+      .filter((idx) => idx >= 0);
+    if (chorusIndices.length >= 2) {
+      const firstFollower = runs[chorusIndices[0]! + 1]?.clusterId;
+      const secondFollower = runs[chorusIndices[1]! + 1]?.clusterId;
+      if (
+        firstFollower !== undefined &&
+        firstFollower !== chorusCluster &&
+        firstFollower === secondFollower
+      ) {
+        const pairCount = chorusIndices.filter((idx) => runs[idx + 1]?.clusterId === firstFollower).length;
+        const followerStats = statsMap.get(firstFollower);
+        if (
+          followerStats &&
+          pairCount >= 2 &&
+          pairCount / chorusIndices.length >= 0.65 &&
+          pairCount / followerStats.distinctVisits >= 0.75
+        ) {
+          coupledChorusFollower = firstFollower;
+        }
+      }
+    }
+  }
+
+  // Combine coupled two-stanza Chorus runs cleanly into one multi-slide Chorus run.
+  const finalRuns: StanzaRun[] = [];
+  for (let i = 0; i < runs.length; i++) {
+    const run = runs[i]!;
+    const next = runs[i + 1];
+    if (
+      chorusCluster !== null &&
+      coupledChorusFollower !== null &&
+      run.clusterId === chorusCluster &&
+      next?.clusterId === coupledChorusFollower
+    ) {
+      finalRuns.push({
+        clusterId: chorusCluster,
+        lines: [...run.lines, "", ...next.lines],
+        totalInRun: run.totalInRun + next.totalInRun,
+      });
+      i += 1;
+    } else {
+      finalRuns.push(run);
+    }
+  }
+
+  const chorusFirstIdx =
+    chorusCluster !== null ? finalRuns.findIndex((r) => r.clusterId === chorusCluster) : -1;
+  const chorusSecondIdx =
+    chorusCluster !== null && chorusFirstIdx >= 0
+      ? finalRuns.findIndex((r, idx) => idx > chorusFirstIdx && r.clusterId === chorusCluster)
+      : -1;
+
+  // Map recurring non-chorus clusters consistently to `[Pre-Chorus]` or `[Bridge]`.
+  const recurringClusterRole = new Map<number, string>();
+  let bridgeTypeCount = 0;
+  for (const [clusterId, stats] of statsMap.entries()) {
+    if (clusterId === chorusCluster || clusterId === coupledChorusFollower) continue;
+    if (stats.distinctVisits < 2 && stats.totalCount < 2) continue;
+    const indices = finalRuns.map((r, idx) => (r.clusterId === clusterId ? idx : -1)).filter((idx) => idx >= 0);
+    const precedesChorus =
+      chorusCluster !== null && indices.some((idx) => finalRuns[idx + 1]?.clusterId === chorusCluster);
+    const firstIdx = indices[0] ?? stats.firstRunIdx;
+    const isBeforeSecondChorus = chorusSecondIdx >= 0 ? firstIdx < chorusSecondIdx : true;
+    if (precedesChorus && chorusFirstIdx >= 0 && firstIdx < chorusFirstIdx && isBeforeSecondChorus) {
+      recurringClusterRole.set(clusterId, "[Pre-Chorus]");
+    } else {
+      bridgeTypeCount += 1;
+      recurringClusterRole.set(clusterId, bridgeTypeCount > 1 ? `[Bridge ${bridgeTypeCount}]` : "[Bridge]");
     }
   }
 
   const labels: string[] = [];
   let verseNum = 0;
-  let bridgeNum = 0;
-  let seenChorus = false;
+  let seenChorusCount = 0;
 
-  for (let i = 0; i < stanzas.length; i++) {
-    const key = normalizeStanzaKey(stanzas[i]!);
-    const freq = counts.get(key) ?? 1;
-    const nextKey = i + 1 < stanzas.length ? normalizeStanzaKey(stanzas[i + 1]!) : null;
+  for (let i = 0; i < finalRuns.length; i++) {
+    const run = finalRuns[i]!;
+    const nextRun = i + 1 < finalRuns.length ? finalRuns[i + 1]! : null;
+    const recurringLabel = recurringClusterRole.get(run.clusterId);
 
-    if (chorusKey && key === chorusKey) {
-      seenChorus = true;
+    if (chorusCluster !== null && run.clusterId === chorusCluster) {
+      seenChorusCount += 1;
       labels.push("[Chorus]");
-    } else if (freq >= 2) {
-      if (chorusKey && nextKey === chorusKey) {
-        labels.push("[Pre-Chorus]");
-      } else {
-        bridgeNum += 1;
-        labels.push(bridgeNum > 1 ? `[Bridge ${bridgeNum}]` : "[Bridge]");
-      }
-    } else if (seenChorus && chorusKey && nextKey === chorusKey && verseNum >= 2) {
-      bridgeNum += 1;
-      labels.push(bridgeNum > 1 ? `[Bridge ${bridgeNum}]` : "[Bridge]");
+    } else if (recurringLabel) {
+      labels.push(recurringLabel);
+    } else if (
+      chorusCluster !== null &&
+      seenChorusCount >= 2 &&
+      nextRun?.clusterId === chorusCluster
+    ) {
+      bridgeTypeCount += 1;
+      labels.push(bridgeTypeCount > 1 ? `[Bridge ${bridgeTypeCount}]` : "[Bridge]");
     } else {
       verseNum += 1;
       labels.push(`[Verse ${verseNum}]`);
     }
   }
 
-  const sections = stanzas.map((lines, idx) => `${labels[idx]}\n${lines.join("\n")}`);
-  const firstVersePreview = stanzas[0]!.slice(0, 4).join("\n");
+  const sections = finalRuns.map((run, idx) => `${labels[idx]}\n${run.lines.join("\n")}`);
+  const firstVersePreview = finalRuns[0]!.lines.filter(Boolean).slice(0, 4).join("\n");
 
   return {
     lyrics: sections.join("\n\n").trim(),
@@ -360,52 +605,134 @@ export function structurePlainLyrics(raw: string): {
   };
 }
 
-/** Maps raw LRCLIB `/api/search` items into deduplicated, structured AltPresenter candidates (capped at `limit`). */
-export function mapLrclibItemsToCandidates(items: unknown, limit = 10): LyricsSearchCandidate[] {
-  if (!Array.isArray(items)) return [];
-  const results: LyricsSearchCandidate[] = [];
-  const seen = new Set<string>();
+const NAMED_HTML_ENTITIES: Record<string, string> = {
+  quot: '"',
+  apos: "'",
+  rsquo: "'",
+  lsquo: "'",
+  ldquo: '"',
+  rdquo: '"',
+  mdash: "—",
+  ndash: "–",
+  hellip: "…",
+  lt: "<",
+  gt: ">",
+  amp: "&",
+  nbsp: " ",
+};
 
-  for (const entry of items) {
-    if (!entry || typeof entry !== "object") continue;
-    const rec = entry as Record<string, unknown>;
-    if (rec.instrumental === true) continue;
+/** Decodes standard HTML named, decimal, and hex entities used inside embedded UG JSON attributes. */
+export function decodeHtmlEntities(raw: string): string {
+  return raw.replace(/&(#x[0-9a-fA-F]+|#\d+|[a-zA-Z]+);/g, (full, entity: string) => {
+    if (entity.startsWith("#x") || entity.startsWith("#X")) {
+      const code = Number.parseInt(entity.slice(2), 16);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : full;
+    }
+    if (entity.startsWith("#")) {
+      const code = Number.parseInt(entity.slice(1), 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : full;
+    }
+    return NAMED_HTML_ENTITIES[entity.toLowerCase()] ?? full;
+  });
+}
 
-    const rawPlain = typeof rec.plainLyrics === "string" ? rec.plainLyrics.trim() : "";
-    const rawSynced = typeof rec.syncedLyrics === "string" ? stripSyncedLrcTimestamps(rec.syncedLyrics) : "";
-    const rawLyrics = rawPlain || rawSynced;
-    if (!rawLyrics) continue;
+/** Extracts and HTML-decodes Ultimate Guitar's `.js-store` `data-content` JSON from raw HTML. */
+export function extractUltimateGuitarStoreJsonFromHtml(html: string): string | null {
+  const match =
+    /<div\b[^>]*class="[^"]*\bjs-store\b[^"]*"[^>]*\bdata-content="([^"]+)"/i.exec(html) ??
+    /<div\b[^>]*\bdata-content="([^"]+)"[^>]*class="[^"]*\bjs-store\b[^"]*"/i.exec(html);
+  if (!match?.[1]) return null;
+  return decodeHtmlEntities(match[1]);
+}
 
-    const structured = structurePlainLyrics(rawLyrics);
-    if (!structured.lyrics) continue;
+type UgRawResult = {
+  id?: unknown;
+  song_name?: unknown;
+  artist_name?: unknown;
+  type?: unknown;
+  marketing_type?: unknown;
+  version?: unknown;
+  rating?: unknown;
+  votes?: unknown;
+  tab_url?: unknown;
+};
 
-    const title = typeof rec.trackName === "string" && rec.trackName.trim() ? rec.trackName.trim() : "Untitled Song";
-    const artist = typeof rec.artistName === "string" && rec.artistName.trim() ? rec.artistName.trim() : "Unknown Artist";
-    const album = typeof rec.albumName === "string" && rec.albumName.trim() ? rec.albumName.trim() : null;
-    const durationSeconds =
-      typeof rec.duration === "number" && Number.isFinite(rec.duration) && rec.duration > 0
-        ? Math.round(rec.duration)
-        : null;
+function isBetterUgVersion(next: LyricsSearchCandidate, prev: LyricsSearchCandidate): boolean {
+  const nextVotes = next.votes ?? -1;
+  const prevVotes = prev.votes ?? -1;
+  if (nextVotes !== prevVotes) return nextVotes > prevVotes;
+  const nextRating = next.rating ?? -1;
+  const prevRating = prev.rating ?? -1;
+  if (nextRating !== prevRating) return nextRating > prevRating;
+  const nextVer = next.version ?? Number.MAX_SAFE_INTEGER;
+  const prevVer = prev.version ?? Number.MAX_SAFE_INTEGER;
+  return nextVer < prevVer;
+}
 
-    const firstLine = (structured.firstVersePreview.split("\n")[0] ?? "").toLowerCase().trim();
-    const dedupeKey = `${title.toLowerCase()}|${artist.toLowerCase()}|${firstLine}`;
-    if (seen.has(dedupeKey)) continue;
-    seen.add(dedupeKey);
+/**
+ * Parses Ultimate Guitar search `.js-store` JSON into community Chords results,
+ * keeping the highest-voted / top-rated version per Song + Artist (Option A) in relevance order.
+ */
+export function parseUltimateGuitarSearchResults(storeJson: string, limit = 10): LyricsSearchCandidate[] {
+  try {
+    const parsed = JSON.parse(storeJson) as {
+      store?: { page?: { data?: { results?: unknown } } };
+    };
+    const rawResults = parsed.store?.page?.data?.results;
+    if (!Array.isArray(rawResults)) return [];
 
-    results.push({
-      id: typeof rec.id === "number" || typeof rec.id === "string" ? String(rec.id) : `lrc-${results.length + 1}`,
-      title,
-      artist,
-      album,
-      durationSeconds,
-      lyrics: structured.lyrics,
-      firstVersePreview: structured.firstVersePreview,
-      sectionsCount: structured.sectionsCount,
-      source: "lrclib",
-    });
+    const orderKeys: string[] = [];
+    const bestByGroup = new Map<string, LyricsSearchCandidate>();
 
-    if (results.length >= limit) break;
+    for (const entry of rawResults) {
+      if (!entry || typeof entry !== "object") continue;
+      const item = entry as UgRawResult;
+      if (item.type !== "Chords" || item.marketing_type) continue;
+
+      const title = typeof item.song_name === "string" ? item.song_name.trim() : "";
+      const tabUrl = typeof item.tab_url === "string" ? item.tab_url.trim() : "";
+      if (!title || !tabUrl) continue;
+
+      const artist =
+        typeof item.artist_name === "string" && item.artist_name.trim() ? item.artist_name.trim() : "Unknown Artist";
+      const version = typeof item.version === "number" && Number.isFinite(item.version) ? item.version : null;
+      const rating =
+        typeof item.rating === "number" && Number.isFinite(item.rating) && item.rating > 0
+          ? Math.round(item.rating * 10) / 10
+          : null;
+      const votes = typeof item.votes === "number" && Number.isFinite(item.votes) && item.votes >= 0 ? item.votes : null;
+      const id =
+        typeof item.id === "number" || typeof item.id === "string" ? String(item.id) : `ug-${orderKeys.length + 1}`;
+
+      const candidate: LyricsSearchCandidate = {
+        id,
+        title,
+        artist,
+        version,
+        rating,
+        votes,
+        tabUrl,
+        source: "ultimate-guitar",
+      };
+
+      const groupKey = `${title.toLowerCase()}|${artist.toLowerCase()}`;
+      const existing = bestByGroup.get(groupKey);
+      if (!existing) {
+        orderKeys.push(groupKey);
+        bestByGroup.set(groupKey, candidate);
+      } else if (isBetterUgVersion(candidate, existing)) {
+        bestByGroup.set(groupKey, candidate);
+      }
+    }
+
+    const out: LyricsSearchCandidate[] = [];
+    for (const key of orderKeys) {
+      const winner = bestByGroup.get(key);
+      if (winner) out.push(winner);
+      if (out.length >= limit) break;
+    }
+    return out;
+  } catch {
+    return [];
   }
-
-  return results;
 }

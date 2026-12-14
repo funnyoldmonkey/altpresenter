@@ -51,7 +51,7 @@ const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024;
 /** Every request a phone may make (`RemoteRequest`); anything else is refused here, before the control window. */
 const ALLOWED_OPS = new Set<RemoteRequest["op"]>([
   "state", "schedule", "songs", "bible.versions", "bible.books", "bible.chapter", "media.list", "media.folders",
-  "deck.slides", "timers", "plates", "send", "step", "overlay", "uncover", "stop", "song.slide",
+  "media.delete", "deck.slides", "timers", "plates", "send", "step", "overlay", "uncover", "stop", "song.slide",
   "song.lyrics", "bible.verse", "bible.text", "deck.slide", "video.toggle", "video.seek", "video.volume",
   "audio.toggle", "audio.stop", "audio.volume", "timer.toggle", "timer.reset", "plate.hide",
 ]);

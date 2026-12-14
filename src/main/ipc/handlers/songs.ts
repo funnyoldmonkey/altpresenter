@@ -9,7 +9,8 @@ import { showOpenDialogFor } from "../open-dialog";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { app, type OpenDialogOptions } from "electron";
+import { app, shell, type OpenDialogOptions } from "electron";
+import { isSameOrSubfolder } from "@shared/folder-path";
 import { IpcError } from "@shared/ipc/result";
 import { isSongThemeUpsert, isSongTitle, isSongUpsert } from "@shared/song-validators";
 import { SONG_IMPORT_EXTENSIONS, type SongThemeUpsert, type SongUpsert } from "@shared/types/song";
@@ -53,6 +54,7 @@ export const songsHandlers: Pick<
   | "song:update"
   | "song:duplicate"
   | "song:delete"
+  | "song:deleteBatch"
   | "song:usages"
   | "song:search"
   | "song:listFolder"
@@ -85,6 +87,36 @@ export const songsHandlers: Pick<
   },
   "song:delete": ({ id, force }) => {
     removeSong(id, force ?? false);
+  },
+  "song:deleteBatch": async ({ songIds, trashFiles }) => {
+    const linkedRoots = (getSettingsRepo().get("songs.linkedFolders") ?? []).map((r) => path.resolve(r));
+    const repo = getSongsRepo();
+    const trashedFiles = new Set<string>();
+    const deletedIds: number[] = [];
+    let failedCount = 0;
+
+    for (const id of songIds) {
+      try {
+        const song = repo.get(id);
+        if (trashFiles && song && song.sourceFolder !== null && song.file) {
+          const resolvedFile = path.resolve(song.file);
+          const inLinked = linkedRoots.some((root) => isSameOrSubfolder(root, path.dirname(resolvedFile)));
+          if (inLinked) {
+            const key = resolvedFile.toLowerCase();
+            if (!trashedFiles.has(key) && fs.existsSync(resolvedFile)) {
+              await shell.trashItem(resolvedFile);
+            }
+            trashedFiles.add(key);
+          }
+        }
+        removeSong(id, true);
+        deletedIds.push(id);
+      } catch {
+        failedCount += 1;
+      }
+    }
+
+    return { deletedIds, failedCount };
   },
   "song:usages": ({ id }) => getProgramsRepo().findSongUsages(id),
   "song:search": ({ query, limit, folder }) =>

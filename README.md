@@ -108,6 +108,17 @@ While a song is **LIVE**, press a key to jump directly to a section (or hold `Sh
 
 ## Changelog
 
+### `v1.0.17`
+
+**Ultimate Guitar Lyrics Finder, Bible Text Search Multi-Verse & Multi-Select Trash Deletion**
+
+- **Desktop Multi-Select Deletion (`Media`, `Songs`, `Timers`, `Overlays`):** Added a Trash button in each panel footer to toggle multi-select deletion across **Media** (both Library and Linked Folders, supporting files, nested subfolders, and recursive search results), **Songs** (both Library and Linked Song Folders), **Functions › Timers**, and **Functions › Overlays**. Any currently selected item starts checked automatically, confirms with a simple Yes/No prompt, and moves disk files and subfolders from linked folders to the OS **Recycle Bin** (Windows) or **Trash** (macOS).
+- **Phone Remote › Media Actions & Multi-Select Delete:** Long-pressing a file in **Media** now offers **Download**, **Delete**, and **Select multiple**; long-pressing a folder offers **Delete** and **Select multiple** (without Download). Supports single and batch deletion across both nested folder views and recursive search results, syncing deletions immediately to the Recycle Bin / Trash and desktop view.
+- **Bible › Text Search Multi-Verse Selection:** Full-text Bible search hits now support **Shift+Click** and **Shift+Double-Click** to select and project consecutive verse ranges within the same chapter cleanly.
+- **Media › Recursive Subfolder Search (Desktop & Phone Remote):** Searching inside any linked Media folder now searches recursively across all nested subfolders (matching both folders and media files) and displays nested folder locations so you can find items buried several levels deep in one step.
+- **Media › Compact Item Count:** Added a compact folder and item counter in the Media panel footer (e.g., `2 folders · 14 items`).
+- **Settings › Lyrics Finder (Ultimate Guitar Scraper & Browser Fallback):** Title search queries **Ultimate Guitar** directly in the background, keeps the highest-voted chart per artist, scrapes the selected chord sheet on demand while stripping chords/capo notes/links/instrumentals, and preserves Ultimate Guitar's own `[Verse]`, `[Chorus]`, and `[Bridge]` headers. **Open in Browser** and **Part of lyrics** open the built-in browser with `"Lyrics"` appended so you can pick a chart or copy into **Paste Chords or Lyrics**.
+
 ### `v1.0.16`
 
 **Cleaner Startup Splash**
@@ -372,11 +383,11 @@ npm.cmd run build
 
 Releases are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
-1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.16`).
+1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.17`).
 2. Commit and push to `main`, then push a matching tag:
    ```bash
-   git tag v1.0.16
-   git push origin v1.0.16
+   git tag v1.0.17
+   git push origin v1.0.17
    ```
 3. GitHub Actions validates that the tag matches `package.json`, builds Windows (`AltPresenter-win-x64.exe` + `latest.yml` + `.blockmap`) and macOS (`AltPresenter-mac-arm64.dmg` + `latest-mac.yml` + `.blockmap`) in parallel, and publishes the GitHub Release marked **Latest** so installed copies receive the in-app update notification.
 

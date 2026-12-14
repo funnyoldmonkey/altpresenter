@@ -19,7 +19,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.16")).toBeVisible();
+  await expect(dialog.getByText("v1.0.17")).toBeVisible();
   await expect(dialog.getByText("Free and open-source, for every church.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -180,7 +180,7 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-    await expect(splash.getByText("v1.0.16")).toBeVisible();
+    await expect(splash.getByText("v1.0.17")).toBeVisible();
     await expect(splash.getByText("Live Projection")).toHaveCount(0);
     await expect(splash.getByText("Stage & NDI®")).toHaveCount(0);
     await expect(splash.getByText("Free and open-source, for every church.")).toBeVisible();
@@ -293,6 +293,39 @@ test("Multi-verse Bible: Shift+Click, double-click range preservation, Shift+Dou
   await liveVerseList.locator('[data-verse-index="3"]').click();
   await control.keyboard.press("ArrowDown");
   await expect(projector.getByText("Genesis 1:5", { exact: true })).toBeVisible();
+
+  // Bible Text search supports Shift+Click and Shift+Double-Click multi-verse ranges in the same chapter
+  await biblePanel.getByRole("button", { name: "Text", exact: true }).click();
+  const textSearchInput = biblePanel.getByPlaceholder("Search text…");
+  await textSearchInput.fill("firmament");
+  const gen1Hit6 = biblePanel.getByTestId("bible-text-hit").filter({ hasText: "Genesis 1:6" }).first();
+  const gen1Hit8 = biblePanel.getByTestId("bible-text-hit").filter({ hasText: "Genesis 1:8" }).first();
+  await expect(gen1Hit6).toBeVisible();
+  await expect(gen1Hit8).toBeVisible();
+
+  await gen1Hit6.click();
+  await gen1Hit8.click({ modifiers: ["Shift"] });
+  await expect(gen1Hit6).toHaveAttribute("data-selected", "true");
+  await expect(biblePanel.getByTestId("bible-text-hit").filter({ hasText: "Genesis 1:7" }).first()).toHaveAttribute(
+    "data-selected",
+    "true",
+  );
+  await expect(gen1Hit8).toHaveAttribute("data-selected", "true");
+  await expect(previewVerseList.locator('[data-verse-index="5"]')).toHaveAttribute("data-selected", "true");
+  await expect(previewVerseList.locator('[data-verse-index="7"]')).toHaveAttribute("data-selected", "true");
+
+  await gen1Hit6.click();
+  await gen1Hit8.dblclick({ modifiers: ["Shift"] });
+  await expect(projector.getByText("Genesis 1:6-8")).toBeVisible();
+  await expect(projector.locator('[data-verse-sup="6"]')).toHaveText("6");
+  await expect(projector.locator('[data-verse-sup="8"]')).toHaveText("8");
+
+  // Shift+Clicking in Preview right after selecting a Text search hit extends from that hit's verse
+  await gen1Hit6.click();
+  await expect(previewVerseList.locator('[data-verse-index="5"]')).toHaveAttribute("data-selected", "true");
+  await previewVerseList.locator('[data-verse-index="6"]').click({ modifiers: ["Shift"] });
+  await expect(previewVerseList.locator('[data-verse-index="5"]')).toHaveAttribute("data-selected", "true");
+  await expect(previewVerseList.locator('[data-verse-index="6"]')).toHaveAttribute("data-selected", "true");
 });
 
 test("Single Song Style, Verse Style without background picker, and Settings Backgrounds folder", async ({ app }) => {
@@ -555,57 +588,170 @@ test.describe("Backgrounds migration modal & independent persistent BG layer", (
 test.describe("Lyrics Finder automatic search", () => {
   test.use({ appLocale: "en" });
 
+  let baseUrl = "";
+  const fetchedTabPaths: string[] = [];
+  const webSearchQueries: string[] = [];
+
+  const encodeStoreHtml = (payload: unknown) => {
+    const encoded = JSON.stringify(payload).replace(/&/g, "&amp;").replace(/"/g, "&quot;");
+    return `<!doctype html><html><body><div class="js-store" data-content="${encoded}"></div></body></html>`;
+  };
+
   const server = http.createServer((req, res) => {
     const parsed = new URL(req.url ?? "/", "http://127.0.0.1");
-    if (parsed.pathname === "/api/search") {
-      const q = (parsed.searchParams.get("track_name") ?? parsed.searchParams.get("q") ?? "").toLowerCase();
-      res.writeHead(200, { "content-type": "application/json" });
-      if (q.includes("nonexistent")) {
-        res.end("[]");
+    if (parsed.pathname === "/search.php") {
+      const value = (parsed.searchParams.get("value") ?? "").toLowerCase();
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      if (value.includes("nonexistent")) {
+        res.end(encodeStoreHtml({ store: { page: { data: { results: [] } } } }));
         return;
       }
       res.end(
-        JSON.stringify([
-          {
-            id: 101,
-            trackName: "Way Maker (Acoustic)",
-            artistName: "Leeland",
-            albumName: "Better Word",
-            duration: 320,
-            instrumental: false,
-            plainLyrics: "You are here moving in our midst\nI worship You",
-            syncedLyrics: null,
+        encodeStoreHtml({
+          store: {
+            page: {
+              data: {
+                results: [
+                  {
+                    id: 201,
+                    song_name: "Way Maker (Acoustic)",
+                    artist_name: "Leeland",
+                    type: "Chords",
+                    version: 1,
+                    rating: 4.7,
+                    votes: 45,
+                    tab_url: `${baseUrl}/tab/leeland/way-maker`,
+                  },
+                  {
+                    id: 202,
+                    song_name: "Way Maker Pro",
+                    artist_name: "Sinach",
+                    type: "Official",
+                    marketing_type: "pro",
+                    votes: 999,
+                    tab_url: `${baseUrl}/tab/sinach/pro`,
+                  },
+                  {
+                    id: 203,
+                    song_name: "Way Maker",
+                    artist_name: "Sinach",
+                    type: "Chords",
+                    version: 1,
+                    rating: 4.5,
+                    votes: 20,
+                    tab_url: `${baseUrl}/tab/sinach/way-maker-v1`,
+                  },
+                  {
+                    id: 204,
+                    song_name: "Way Maker",
+                    artist_name: "Sinach",
+                    type: "Chords",
+                    version: 3,
+                    rating: 4.9,
+                    votes: 561,
+                    tab_url: `${baseUrl}/tab/sinach/way-maker-v3`,
+                  },
+                ],
+              },
+            },
           },
-          {
-            id: 102,
-            trackName: "Way Maker",
-            artistName: "Sinach",
-            albumName: "Way Maker (Live)",
-            duration: 332,
-            instrumental: false,
-            plainLyrics:
-              "You are here moving in our midst\nI worship You\n\nWay maker miracle worker\nPromise keeper light in the darkness\n\nEven when I don't see it You're working\nEven when I don't feel it You're working\n\nWay maker miracle worker\nPromise keeper light in the darkness",
-            syncedLyrics: null,
-          },
-        ]),
+        }),
       );
       return;
     }
+
+    if (parsed.pathname === "/tab/leeland/way-maker") {
+      fetchedTabPaths.push(parsed.pathname);
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(
+        encodeStoreHtml({
+          store: {
+            page: {
+              data: {
+                tab: { song_name: "Way Maker (Acoustic)", artist_name: "Leeland" },
+                tab_view: {
+                  wiki_tab: {
+                    content: "[Verse 1]\n[ch]G[/ch]   [ch]D[/ch]\nAcoustic worship line",
+                  },
+                },
+              },
+            },
+          },
+        }),
+      );
+      return;
+    }
+
+    if (parsed.pathname === "/tab/sinach/way-maker-v3") {
+      fetchedTabPaths.push(parsed.pathname);
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(
+        encodeStoreHtml({
+          store: {
+            page: {
+              data: {
+                tab: { song_name: "Way Maker", artist_name: "Sinach" },
+                tab_view: {
+                  wiki_tab: {
+                    content: [
+                      "Sinach capo 4 standard tuning",
+                      "https://www.youtube.com/watch?v=example",
+                      "",
+                      "[Intro]",
+                      "[ch]G[/ch] [ch]D[/ch]",
+                      "",
+                      "[Verse 1] (fingerpicking)",
+                      "[tab][ch]G[/ch]   [ch]D[/ch]",
+                      "You are here, moving in our midst[/tab]",
+                      "I worship You",
+                      "",
+                      "[Chorus]",
+                      "Way maker miracle worker",
+                      "Promise keeper light in the darkness",
+                      "",
+                      "[Bridge] (x4)",
+                      "Even when I&rsquo;m waiting You&rsquo;re working",
+                      "",
+                      "[Chorus]",
+                      "Way maker miracle worker",
+                      "Promise keeper light in the darkness",
+                    ].join("\n"),
+                  },
+                },
+              },
+            },
+          },
+        }),
+      );
+      return;
+    }
+
+    if (parsed.pathname === "/web" || parsed.pathname === "/web/") {
+      webSearchQueries.push(parsed.searchParams.get("q") ?? "");
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end("<!doctype html><html><head><title>Lyrics Web Search</title></head><body><h1>Results</h1></body></html>");
+      return;
+    }
+
     res.writeHead(404);
     res.end();
   });
 
   test.beforeAll(async () => {
     await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
-    process.env["WORSHIP_LYRICS_API_URL"] = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const port = (server.address() as AddressInfo).port;
+    baseUrl = `http://127.0.0.1:${port}`;
+    process.env["WORSHIP_LYRICS_UG_BASE_URL"] = baseUrl;
+    process.env["WORSHIP_LYRICS_WEB_SEARCH_URL"] = `${baseUrl}/web`;
   });
 
   test.afterAll(async () => {
-    delete process.env["WORSHIP_LYRICS_API_URL"];
+    delete process.env["WORSHIP_LYRICS_UG_BASE_URL"];
+    delete process.env["WORSHIP_LYRICS_WEB_SEARCH_URL"];
     await new Promise((resolve) => server.close(resolve));
   });
 
-  test("shows No matching songs found cleanly and lets operator pick a result, preview sections, and import to New Song Editor", async ({
+  test("searches UG in background with Option A deduplication, scrapes on click, imports UG headers, and opens web browser with Lyrics", async ({
     app,
   }) => {
     const { control } = app;
@@ -615,27 +761,58 @@ test.describe("Lyrics Finder automatic search", () => {
 
     await settings.getByTestId("lyrics-title-input").fill("nonexistent song xyz");
     await settings.getByTestId("lyrics-auto-search-btn").click();
-    await expect(settings.getByTestId("lyrics-no-results")).toContainText("No matching songs found");
+    await expect(settings.getByTestId("lyrics-no-results")).toContainText("No matching songs found on Ultimate Guitar");
 
+    fetchedTabPaths.length = 0;
     await settings.getByTestId("lyrics-reset-btn").click();
-    await settings.getByTestId("lyrics-snippet-input").fill("moving in our midst");
+    await settings.getByTestId("lyrics-title-input").fill("Way Maker");
     await settings.getByTestId("lyrics-auto-search-btn").click();
 
     const items = settings.getByTestId("lyrics-result-item");
     await expect(items).toHaveCount(2);
+    await expect(items.nth(0)).toContainText("Leeland");
     await expect(items.nth(1)).toContainText("Sinach");
-    await items.nth(1).click();
+    await expect(items.nth(1)).toContainText("561 votes");
 
+    // Auto-fetches Result #1 immediately, and fetches Result #2 on click (not ahead of time).
     const preview = settings.getByTestId("lyrics-selected-preview");
+    await expect(preview).toContainText("Acoustic worship line");
+    expect(fetchedTabPaths).toEqual(["/tab/leeland/way-maker"]);
+
+    await items.nth(1).click();
     await expect(preview).toContainText("Sinach");
     await expect(preview).toContainText("[Verse 1]");
     await expect(preview).toContainText("[Chorus]");
-    await expect(preview).toContainText("Promise keeper light in the darkness");
+    await expect(preview).toContainText("[Bridge]");
+    await expect(preview).toContainText("Even when I'm waiting You're working");
+    await expect(preview).not.toContainText("capo 4");
+    await expect(preview).not.toContainText("[Intro]");
+    expect(fetchedTabPaths).toEqual(["/tab/leeland/way-maker", "/tab/sinach/way-maker-v3"]);
 
+    // Title mode "Open in Browser" searches `<title> Lyrics`, and snippet mode opens `<snippet> Lyrics`.
+    webSearchQueries.length = 0;
+    await settings.getByTestId("lyrics-search-btn").click();
+    await expect.poll(() => webSearchQueries[webSearchQueries.length - 1]).toBe("Way Maker Lyrics");
+    await settings.getByRole("button", { name: "Close browser" }).click();
+
+    await settings.getByTestId("lyrics-reset-btn").click();
+    await settings.getByTestId("lyrics-snippet-input").fill("Even when I'm waiting");
+    await settings.getByTestId("lyrics-search-btn").click();
+    await expect.poll(() => webSearchQueries[webSearchQueries.length - 1]).toBe("Even when I'm waiting Lyrics");
+    await settings.getByRole("button", { name: "Close browser" }).click();
+
+    // Re-search title to import Sinach result into the New Song Editor.
+    await settings.getByTestId("lyrics-reset-btn").click();
+    await settings.getByTestId("lyrics-title-input").fill("Way Maker");
+    await settings.getByTestId("lyrics-auto-search-btn").click();
+    await settings.getByTestId("lyrics-result-item").nth(1).click();
+    await expect(preview).toContainText("Promise keeper light in the darkness");
     await settings.getByTestId("lyrics-import-selected-btn").click();
+
     const editorDialog = control.getByRole("dialog", { name: "Songs" });
     await expect(editorDialog).toBeVisible();
     await expect(editorDialog.getByPlaceholder("Song title")).toHaveValue("Way Maker");
+    await expect(editorDialog.getByRole("textbox", { name: "Lyrics" })).toContainText("[Bridge]");
     await expect(editorDialog.getByRole("textbox", { name: "Lyrics" })).toContainText("[Chorus]");
     await expect(editorDialog.getByRole("textbox", { name: "Authors" })).toHaveValue("Sinach");
   });
@@ -1704,6 +1881,15 @@ test.describe("v1.0.15: Phone remote slide models, media upload/download & deskt
     await imgPanel.getByTestId("media-folder-parent").click();
     await expect(imgPanel.getByTestId("media-subfolder-bar")).toHaveCount(0);
     await expect(imgPanel.getByRole("button", { name: "alpha-root" })).toBeVisible();
+    await expect(imgPanel.getByTestId("media-item-count")).toHaveText("1 folder · 1 item");
+
+    // Recursive search on Desktop finds items buried in nested subfolders from the root folder.
+    const desktopSearch = imgPanel.getByRole("textbox", { name: "Search by name…" });
+    await desktopSearch.fill("gamma");
+    await expect(imgPanel.getByRole("button", { name: "gamma-youth" })).toBeVisible();
+    await expect(imgPanel.getByTestId("media-item-count")).toHaveText("1 item");
+    await desktopSearch.fill("");
+    await expect(imgPanel.getByRole("button", { name: "alpha-root" })).toBeVisible();
 
     // 2. Desktop Audio list: subfolder row renders FIRST before audio tracks and navigates cleanly.
     const [sampleAudio] = await app.addMedia("audio", "song.mp3");
@@ -1772,5 +1958,263 @@ test.describe("v1.0.15: Phone remote slide models, media upload/download & deskt
     await phone.getByTestId("remote-media-parent").click();
     await expect(phone.getByTestId("remote-media-subfolder-bar")).toHaveCount(0);
     await expect(phone.getByTestId("remote-media-row").filter({ hasText: "alpha-root" })).toBeVisible();
+
+    // Recursive search on Phone Remote finds nested items from root and shows their subfolder path.
+    const remoteSearch = phone.getByRole("searchbox", { name: "Search by name" });
+    await remoteSearch.fill("gamma");
+    const remoteNestedHit = phone.getByTestId("remote-media-row").filter({ hasText: "gamma-youth" });
+    await expect(remoteNestedHit).toBeVisible();
+    await expect(remoteNestedHit).toContainText("Sunday / Youth");
+  });
+});
+
+test.describe("Multi-select Trash deletion across Desktop and Phone Remote", () => {
+  test("desktop multi-select trash deletion works for Media (folders + recursive search), Songs (Library & folder), Timers, and Overlays", async ({
+    app,
+  }) => {
+    const { control } = app;
+    const pngBytes = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    );
+
+    const imagesRoot = path.join(app.profile, "Trash Media Tree");
+    const toDeleteSub = path.join(imagesRoot, "ToDeleteSub");
+    const archiveSub = path.join(imagesRoot, "Archive");
+    fs.mkdirSync(toDeleteSub, { recursive: true });
+    fs.mkdirSync(archiveSub, { recursive: true });
+    fs.writeFileSync(path.join(imagesRoot, "alpha-keep.png"), pngBytes);
+    fs.writeFileSync(path.join(imagesRoot, "beta-gone.png"), pngBytes);
+    fs.writeFileSync(path.join(toDeleteSub, "nested-bye.png"), pngBytes);
+    fs.writeFileSync(path.join(archiveSub, "search-gone.png"), pngBytes);
+
+    // 1. Desktop Media: pre-selects current item, deletes file + subfolder, works in recursive search, moves files to Trash.
+    await app.openResources("Medios", "Imágenes");
+    const imgPanel = control.getByRole("tabpanel", { name: "Images" });
+    await app.answerOpenDialog(imagesRoot);
+    await imgPanel.getByRole("button", { name: "Link folder" }).click();
+
+    await imgPanel.getByRole("button", { name: "beta-gone" }).click();
+    await imgPanel.getByTestId("media-delete-mode").click();
+    await expect(imgPanel.getByTestId("select-delete-submit")).toHaveText("Delete (1)");
+    await imgPanel.getByTestId("media-folder-tile").filter({ hasText: "ToDeleteSub" }).click();
+    await expect(imgPanel.getByTestId("select-delete-submit")).toHaveText("Delete (2)");
+    await imgPanel.getByTestId("select-delete-submit").click();
+
+    const confirmModal = control.getByRole("dialog");
+    await expect(confirmModal).toContainText("Delete 2 selected items?");
+    await expect(confirmModal).not.toContainText("beta-gone");
+    await confirmModal.getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(confirmModal).toBeHidden();
+
+    await expect(imgPanel.getByRole("button", { name: "beta-gone" })).toHaveCount(0);
+    await expect(imgPanel.getByTestId("media-folder-tile").filter({ hasText: "ToDeleteSub" })).toHaveCount(0);
+    await expect(imgPanel.getByRole("button", { name: "alpha-keep" })).toBeVisible();
+    expect(fs.existsSync(path.join(imagesRoot, "beta-gone.png"))).toBe(false);
+    expect(fs.existsSync(toDeleteSub)).toBe(false);
+    expect(fs.existsSync(path.join(imagesRoot, "alpha-keep.png"))).toBe(true);
+
+    // Recursive search delete in Media
+    const desktopSearch = imgPanel.getByRole("textbox", { name: "Search by name…" });
+    await desktopSearch.fill("search-gone");
+    await expect(imgPanel.getByRole("button", { name: "search-gone" })).toBeVisible();
+    await imgPanel.getByTestId("media-delete-mode").click();
+    await imgPanel.getByRole("button", { name: "search-gone" }).click();
+    await imgPanel.getByTestId("select-delete-submit").click();
+    await expect(control.getByRole("dialog")).toContainText("Delete selected item?");
+    await control.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(imgPanel.getByRole("button", { name: "search-gone" })).toHaveCount(0);
+    expect(fs.existsSync(path.join(archiveSub, "search-gone.png"))).toBe(false);
+    await desktopSearch.fill("");
+
+    // 2. Desktop Songs: Trash mode works in both Library (pre-select + search) and Linked Song Folder (trashes disk file).
+    await control.getByRole("tab", { name: "Songs" }).click();
+    const songsPanel = control.getByRole("tabpanel", { name: "Songs" });
+    for (const [title, lyrics] of [
+      ["Library Keep Song", "[V]\nStay here forever"],
+      ["Library Bye One", "[V]\nRemove me one"],
+      ["Library Bye Two", "[V]\nRemove me two"],
+    ] as const) {
+      await songsPanel.getByRole("button", { name: "New song" }).click();
+      const editor = control.getByRole("dialog", { name: "Songs" });
+      await editor.getByLabel("Title", { exact: true }).fill(title);
+      await editor.getByLabel("Lyrics", { exact: true }).fill(lyrics);
+      await editor.getByRole("button", { name: "Save", exact: true }).click();
+      await editor.getByRole("button", { name: "Close" }).click();
+      await expect(editor).toBeHidden();
+    }
+
+    await songsPanel.getByTestId("song-row").filter({ hasText: "Library Bye One" }).click();
+    await songsPanel.getByTestId("songs-delete-mode").click();
+    await expect(songsPanel.getByTestId("select-delete-submit")).toHaveText("Delete (1)");
+    await songsPanel.getByTestId("song-row").filter({ hasText: "Library Bye Two" }).click();
+    await expect(songsPanel.getByTestId("select-delete-submit")).toHaveText("Delete (2)");
+    await songsPanel.getByTestId("select-delete-submit").click();
+    await expect(control.getByRole("dialog")).toContainText("Delete 2 selected items?");
+    await control.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(songsPanel.getByTestId("song-row").filter({ hasText: "Library Bye One" })).toHaveCount(0);
+    await expect(songsPanel.getByTestId("song-row").filter({ hasText: "Library Bye Two" })).toHaveCount(0);
+    await expect(songsPanel.getByTestId("song-row").filter({ hasText: "Library Keep Song" })).toBeVisible();
+
+    const songFolder = path.join(app.profile, "Trash Songs Folder");
+    fs.mkdirSync(songFolder, { recursive: true });
+    const keepSongFile = path.join(songFolder, "Folder Keep.cho");
+    const goneSongFile = path.join(songFolder, "Folder Trash.cho");
+    fs.writeFileSync(keepSongFile, "{title: Folder Keep}\n\n{start_of_verse}\nLine stay\n{end_of_verse}\n");
+    fs.writeFileSync(goneSongFile, "{title: Folder Trash}\n\n{start_of_verse}\nLine gone\n{end_of_verse}\n");
+
+    await app.answerOpenDialog(songFolder);
+    await songsPanel.getByRole("button", { name: "Link folder" }).click();
+    await expect(songsPanel.getByTestId("song-row").filter({ hasText: "Folder Trash" })).toBeVisible();
+    await songsPanel.getByTestId("song-row").filter({ hasText: "Folder Trash" }).click();
+    await songsPanel.getByTestId("songs-delete-mode").click();
+    await expect(songsPanel.getByTestId("select-delete-submit")).toHaveText("Delete (1)");
+    await songsPanel.getByTestId("select-delete-submit").click();
+    await expect(control.getByRole("dialog")).toContainText("Delete selected item?");
+    await control.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(songsPanel.getByTestId("song-row").filter({ hasText: "Folder Trash" })).toHaveCount(0);
+    expect(fs.existsSync(goneSongFile)).toBe(false);
+    expect(fs.existsSync(keepSongFile)).toBe(true);
+
+    // 3. Functions › Timers: pre-selects active item and deletes multiple scenes with simple confirm.
+    await app.openResources("Funciones", "Utilidades");
+    const timersPanel = control.locator('[role="tabpanel"]:visible').last();
+    const timerRows = timersPanel.getByRole("list", { name: "Timer scenes" }).getByRole("listitem");
+    const timerBefore = await timerRows.count();
+    expect(timerBefore).toBeGreaterThanOrEqual(2);
+    await timerRows.nth(0).click();
+    await timersPanel.getByTestId("timers-delete-mode").click();
+    await expect(timersPanel.getByTestId("select-delete-submit")).toHaveText("Delete (1)");
+    await timerRows.nth(1).click();
+    await expect(timersPanel.getByTestId("select-delete-submit")).toHaveText("Delete (2)");
+    await timersPanel.getByTestId("select-delete-submit").click();
+    await expect(control.getByRole("dialog")).toContainText("Delete 2 selected items?");
+    await control.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(timerRows).toHaveCount(timerBefore - 2);
+
+    // 4. Functions › Overlays: create overlays, pre-selects active overlay, and deletes multiple with simple confirm.
+    await app.openResources("Funciones", "Placas");
+    const overlaysPanel = control.getByRole("tabpanel", { name: "Overlays" });
+    await overlaysPanel.getByRole("button", { name: "Edit overlays", exact: true }).click();
+    const plateEditor = control.getByRole("dialog", { name: "Overlays" });
+    await expect(plateEditor).toBeVisible();
+    await plateEditor.getByRole("group", { name: "Title", exact: true }).first().getByRole("textbox").fill("Speaker Name");
+    await plateEditor.getByRole("button", { name: "Save", exact: true }).click();
+    await plateEditor.getByRole("button", { name: "New overlay", exact: true }).click();
+    await plateEditor.getByRole("group", { name: "Title", exact: true }).first().getByRole("textbox").fill("Service Banner");
+    await plateEditor.getByRole("button", { name: "Save", exact: true }).click();
+    await plateEditor.getByRole("button", { name: "Close" }).click();
+    await expect(plateEditor).toBeHidden();
+
+    const overlayRows = overlaysPanel.getByRole("list", { name: "Saved overlays" }).getByRole("listitem");
+    await expect(overlayRows).toHaveCount(2);
+    await overlayRows.first().click();
+    await overlaysPanel.getByTestId("overlays-delete-mode").click();
+    await expect(overlaysPanel.getByTestId("select-delete-submit")).toHaveText("Delete (1)");
+    await overlayRows.nth(1).click();
+    await expect(overlaysPanel.getByTestId("select-delete-submit")).toHaveText("Delete (2)");
+    await overlaysPanel.getByTestId("select-delete-submit").click();
+    await expect(control.getByRole("dialog")).toContainText("Delete 2 selected items?");
+    await control.getByRole("dialog").getByRole("button", { name: "Delete", exact: true }).click();
+    await expect(overlayRows).toHaveCount(0);
+  });
+
+  test("phone remote Media long-press shows Download/Delete/Select multiple (no Download for folders) and supports search & multi-select delete", async ({
+    app,
+  }) => {
+    const { control } = app;
+    const pngBytes = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    );
+
+    const remoteRoot = path.join(app.profile, "Phone Trash Folder");
+    const subTrash = path.join(remoteRoot, "SubTrash");
+    const searchTrash = path.join(remoteRoot, "SearchTrash");
+    fs.mkdirSync(subTrash, { recursive: true });
+    fs.mkdirSync(searchTrash, { recursive: true });
+    fs.writeFileSync(path.join(remoteRoot, "KeepMe.png"), pngBytes);
+    fs.writeFileSync(path.join(remoteRoot, "SingleBye.png"), pngBytes);
+    fs.writeFileSync(path.join(remoteRoot, "MultiOne.png"), pngBytes);
+    fs.writeFileSync(path.join(subTrash, "FolderNested.png"), pngBytes);
+    fs.writeFileSync(path.join(searchTrash, "SearchTarget.png"), pngBytes);
+
+    await app.openResources("Medios", "Imágenes");
+    await app.answerOpenDialog(remoteRoot);
+    await control.getByRole("tabpanel", { name: "Images" }).getByRole("button", { name: "Link folder" }).click();
+
+    await app.invoke("settings:set", { "remote.port": 19995 });
+    await control.getByRole("button", { name: "Settings" }).click();
+    const settings = control.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("tab", { name: "Remote" }).click();
+    await settings.getByTestId("remote-enable").click();
+    const remoteAddress = (await settings.getByTestId("remote-url").textContent())!.trim();
+    await control.keyboard.press("Escape");
+
+    const opening = app.electron.waitForEvent("window", { predicate: (page) => page.url().includes("remote.html") });
+    await app.electron.evaluate(({ BrowserWindow }, address) => {
+      void new BrowserWindow({ width: 390, height: 844 }).loadURL(address);
+    }, remoteAddress);
+    const phone = await opening;
+    await phone.setViewportSize({ width: 390, height: 844 });
+    await expect(phone.getByTestId("remote-connection")).toHaveText("Connected");
+
+    async function longPress(locator: ReturnType<typeof phone.locator>) {
+      const box = (await locator.boundingBox())!;
+      await phone.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+      await phone.mouse.down();
+      await phone.waitForTimeout(700);
+      await phone.mouse.up();
+    }
+
+    await phone.getByTestId("remote-tab-media").click();
+    await phone.getByRole("button", { name: "Images" }).click();
+    await phone.getByRole("combobox", { name: "Source" }).selectOption(remoteRoot);
+
+    // 1. Long-press file: Download + Delete + Select multiple -> Delete single file cleanly.
+    const singleRow = phone.getByTestId("remote-media-row").filter({ hasText: "SingleBye" });
+    await expect(singleRow).toBeVisible();
+    await longPress(singleRow);
+    const actionCard = phone.getByTestId("remote-download-confirm");
+    await expect(actionCard).toBeVisible();
+    await expect(phone.getByTestId("remote-download-confirm-btn")).toBeVisible();
+    await expect(phone.getByTestId("remote-delete-one-btn")).toBeVisible();
+    await expect(phone.getByTestId("remote-select-multi-btn")).toBeVisible();
+
+    await phone.getByTestId("remote-delete-one-btn").click();
+    await expect(phone.getByTestId("remote-delete-confirm")).toContainText("Delete selected item?");
+    await phone.getByTestId("remote-delete-confirm-btn").click();
+    await expect(phone.getByTestId("remote-media-row").filter({ hasText: "SingleBye" })).toHaveCount(0);
+    expect(fs.existsSync(path.join(remoteRoot, "SingleBye.png"))).toBe(false);
+
+    // 2. Long-press folder: Delete + Select multiple ONLY (no Download), then multi-select folder + file -> Delete (2).
+    const folderRow = phone.getByTestId("remote-media-folder-row").filter({ hasText: "SubTrash" });
+    await expect(folderRow).toBeVisible();
+    await longPress(folderRow);
+    await expect(actionCard).toBeVisible();
+    await expect(phone.getByTestId("remote-download-confirm-btn")).toHaveCount(0);
+    await expect(phone.getByTestId("remote-delete-one-btn")).toBeVisible();
+    await phone.getByTestId("remote-select-multi-btn").click();
+
+    await phone.getByTestId("remote-media-row").filter({ hasText: "MultiOne" }).click();
+    await expect(phone.getByTestId("remote-multi-delete-btn")).toHaveText("Delete (2)");
+    await phone.getByTestId("remote-multi-delete-btn").click();
+    await expect(phone.getByTestId("remote-delete-confirm")).toContainText("Delete 2 selected items?");
+    await phone.getByTestId("remote-delete-confirm-btn").click();
+    await expect(phone.getByTestId("remote-media-folder-row").filter({ hasText: "SubTrash" })).toHaveCount(0);
+    await expect(phone.getByTestId("remote-media-row").filter({ hasText: "MultiOne" })).toHaveCount(0);
+    expect(fs.existsSync(subTrash)).toBe(false);
+    expect(fs.existsSync(path.join(remoteRoot, "MultiOne.png"))).toBe(false);
+
+    // 3. Recursive search delete on Phone Remote removes file from disk and refreshes search results.
+    await phone.getByRole("searchbox", { name: "Search by name" }).fill("SearchTarget");
+    const searchHit = phone.getByTestId("remote-media-row").filter({ hasText: "SearchTarget" });
+    await expect(searchHit).toBeVisible();
+    await longPress(searchHit);
+    await phone.getByTestId("remote-delete-one-btn").click();
+    await phone.getByTestId("remote-delete-confirm-btn").click();
+    await expect(phone.getByTestId("remote-media-row").filter({ hasText: "SearchTarget" })).toHaveCount(0);
+    expect(fs.existsSync(path.join(searchTrash, "SearchTarget.png"))).toBe(false);
+    expect(fs.existsSync(path.join(remoteRoot, "KeepMe.png"))).toBe(true);
   });
 });

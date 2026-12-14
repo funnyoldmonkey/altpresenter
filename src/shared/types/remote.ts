@@ -91,8 +91,9 @@ export type RemoteRequest =
   | { op: "bible.versions" }
   | { op: "bible.books"; versionId: number }
   | { op: "bible.chapter"; bookId: number; chapter: number }
-  | { op: "media.list"; kind: AssetKind; folder: string | null }
+  | { op: "media.list"; kind: AssetKind; folder: string | null; query?: string }
   | { op: "media.folders"; kind: AssetKind }
+  | { op: "media.delete"; kind: AssetKind; folder: string | null; assetIds: number[]; folderPaths: string[] }
   | { op: "deck.slides"; assetId: number }
   | { op: "timers" }
   | { op: "plates" }
@@ -121,7 +122,7 @@ export type RemoteResponse = { ok: true; data: unknown } | { ok: false; error: s
 /** One row of the phone's lists. */
 export type RemoteScheduleRow = { index: number; itemId: number; kind: string; label: string; detail: string | null };
 export type RemoteSongRow = { id: number; title: string; number: string | null; authors: string | null };
-export type RemoteMediaFolder = { name: string; path: string };
+export type RemoteMediaFolder = { name: string; path: string; subpath?: string | null };
 export type RemoteMediaRow = {
   id: number;
   name: string;
@@ -130,6 +131,7 @@ export type RemoteMediaRow = {
   thumbSlide: string | null;
   modelSlide: string | null;
   sizeBytes: number | null;
+  subpath?: string | null;
 };
 export type RemoteMediaListing = { folders: RemoteMediaFolder[]; rows: RemoteMediaRow[] };
 export type RemoteDeckSlide = { index: number; image: string | null; model: string | null };

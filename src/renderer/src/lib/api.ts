@@ -130,6 +130,10 @@ export const api = {
       invoke("library:setLinkedAudio", { id, path }),
     listFolder: (kind: AssetKind, path: string) => invoke("library:listFolder", { kind, path }),
     listFolderEntries: (kind: AssetKind, path: string) => invoke("library:listFolderEntries", { kind, path }),
+    searchFolder: (kind: AssetKind, path: string, query: string) =>
+      invoke("library:searchFolder", { kind, path, query }),
+    trashItems: (kind: AssetKind, assetIds: number[], folderPaths: string[], deleteFiles: boolean) =>
+      invoke("library:trashItems", { kind, assetIds, folderPaths, deleteFiles }),
     openFolder: (kind: AssetKind, path: string) => invoke("library:openFolder", { kind, path }),
     copyToFolder: (kind: AssetKind, folderPath: string | null, sourcePaths: string[]) =>
       invoke("library:copyToFolder", { kind, folderPath, sourcePaths }),
@@ -192,6 +196,7 @@ export const api = {
     update: (input: SongUpsert & { id: number }) => invoke("song:update", input),
     duplicate: (id: number, title: string) => invoke("song:duplicate", { id, title }),
     remove: (id: number, force = false) => invoke("song:delete", { id, force }),
+    deleteBatch: (songIds: number[], trashFiles: boolean) => invoke("song:deleteBatch", { songIds, trashFiles }),
     usages: (id: number) => invoke("song:usages", { id }),
     search: (query: string, folder: string | null) => invoke("song:search", { query, folder }),
     listFolder: (path: string) => invoke("song:listFolder", { path }),
@@ -254,6 +259,7 @@ export const api = {
   },
   lyrics: {
     search: (req: LyricsOpenSearchRequest) => invoke("lyrics:search", req),
+    fetchTab: (tabUrl: string) => invoke("lyrics:fetchTab", { tabUrl }),
     openSearch: (req: LyricsOpenSearchRequest) => invoke("lyrics:openSearch", req),
     scanPage: () => invoke("lyrics:scanPage", undefined),
     closeBrowser: () => invoke("lyrics:closeBrowser", undefined),

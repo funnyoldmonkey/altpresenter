@@ -9,7 +9,7 @@ import { getMediaRepo, getProgramsRepo, getSettingsRepo, getSongsRepo } from "..
 import { followMove, moveBetween, namesOf, type PathMove } from "../../services/relocate-move";
 import { removeMediaAsset } from "../../services/removal";
 import { importPaths } from "../../services/library-import";
-import { copyFilesToMediaFolder, isLinkedOrSubfolder } from "../../services/media-copy";
+import { copyFilesToMediaFolder, isLinkedOrSubfolder, trashMediaItems } from "../../services/media-copy";
 import { broadcast } from "../../services/broadcast";
 import { forgetEngineAsset, notifyMediaChanged } from "../../media/engine-assets";
 import { showOpenDialogFor } from "../open-dialog";
@@ -31,6 +31,8 @@ export const libraryHandlers: Pick<
   | "library:setLinkedAudio"
   | "library:listFolder"
   | "library:listFolderEntries"
+  | "library:searchFolder"
+  | "library:trashItems"
   | "library:openFolder"
   | "library:copyToFolder"
 > = {
@@ -158,7 +160,81 @@ export const libraryHandlers: Pick<
     }
     return scanFolderEntries(kind, folderPath);
   },
+
+  "library:searchFolder": async ({ kind, path: folderPath, query }) => {
+    if (!isLinkedOrSubfolder(kind, folderPath)) {
+      throw new IpcError({ code: "INVALID_ARGUMENT", message: "Not a linked folder." });
+    }
+    const needle = normalizeFolderSearch(query);
+    if (!needle) return scanFolderEntries(kind, folderPath);
+    return searchFolderEntries(kind, folderPath, needle);
+  },
+
+  "library:trashItems": ({ kind, assetIds, folderPaths, deleteFiles }) =>
+    trashMediaItems(kind, assetIds, folderPaths, deleteFiles),
 };
+
+const SEARCH_MAX_DEPTH = 12;
+const SEARCH_MAX_FILES = 500;
+const SEARCH_MAX_FOLDERS = 200;
+
+function normalizeFolderSearch(value: string): string {
+  return value.trim().normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+}
+
+async function searchFolderEntries(
+  kind: AssetKind,
+  rootFolderPath: string,
+  needle: string,
+): Promise<MediaFolderListing> {
+  const extensions = new Set<string>(ASSET_EXTENSIONS[kind]);
+  const matchedFolders: MediaSubfolder[] = [];
+  const matchedFiles: string[] = [];
+  const queue: { dir: string; depth: number }[] = [{ dir: rootFolderPath, depth: 0 }];
+
+  while (queue.length > 0 && (matchedFiles.length < SEARCH_MAX_FILES || matchedFolders.length < SEARCH_MAX_FOLDERS)) {
+    const { dir, depth } = queue.shift()!;
+    let entries: fs.Dirent[];
+    try {
+      entries = await fs.promises.readdir(dir, { withFileTypes: true });
+    } catch {
+      if (depth === 0) {
+        throw new IpcError({ code: "FOLDER_MISSING", message: mt("library.folderMissing") });
+      }
+      continue;
+    }
+
+    for (const entry of entries) {
+      if (entry.name.startsWith(".")) continue;
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (matchedFolders.length < SEARCH_MAX_FOLDERS && normalizeFolderSearch(entry.name).includes(needle)) {
+          matchedFolders.push({ name: entry.name, path: fullPath });
+        }
+        if (depth < SEARCH_MAX_DEPTH) {
+          queue.push({ dir: fullPath, depth: depth + 1 });
+        }
+      } else if (entry.isFile() && matchedFiles.length < SEARCH_MAX_FILES) {
+        const ext = path.extname(entry.name).slice(1).toLowerCase();
+        if (!extensions.has(ext)) continue;
+        const stem = path.basename(entry.name, path.extname(entry.name));
+        if (
+          normalizeFolderSearch(entry.name).includes(needle) ||
+          normalizeFolderSearch(stem).includes(needle)
+        ) {
+          matchedFiles.push(fullPath);
+        }
+      }
+    }
+  }
+
+  matchedFolders.sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base", numeric: true }));
+  const assets =
+    matchedFiles.length > 0
+      ? await importPaths(matchedFiles, kind, { inLibrary: false, emitChanged: false })
+      : [];
+  return { assets, folders: matchedFolders };
+}
 
 async function scanFolderEntries(kind: AssetKind, folderPath: string): Promise<MediaFolderListing> {
   let entries: fs.Dirent[];

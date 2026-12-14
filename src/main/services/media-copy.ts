@@ -1,15 +1,17 @@
 import fs from "node:fs";
 import path from "node:path";
+import { shell } from "electron";
 import { ASSET_EXTENSIONS, type AssetKind } from "@shared/constants";
 import { IpcError } from "@shared/ipc/result";
-import { isSameOrSubfolder } from "@shared/folder-path";
+import { isSameDir, isSameOrSubfolder } from "@shared/folder-path";
 import { sanitizeUploadedFileName, uniqueCopyPath } from "@shared/media-copy-utils";
 import { mt } from "../i18n";
-import { notifyMediaChanged } from "../media/engine-assets";
+import { forgetEngineAsset, notifyMediaChanged } from "../media/engine-assets";
 import { systemMediaFolder } from "../paths";
 import { broadcast } from "./broadcast";
 import { importPaths } from "./library-import";
-import { getSettingsRepo } from "./repos";
+import { removeMediaAsset } from "./removal";
+import { getDbHandle, getMediaRepo, getSettingsRepo } from "./repos";
 
 /** True iff `folderPath` is one of `kind`'s linked root folders or a descendant subfolder inside it. */
 export function isLinkedOrSubfolder(kind: AssetKind, folderPath: string): boolean {
@@ -109,4 +111,88 @@ export async function copyFilesToMediaFolder(
       : { unsupportedCount: 0 };
 
   return { copied, destFolder, unsupportedCount };
+}
+
+/**
+ * Deletes selected media assets and/or subfolders. Subfolders and files inside linked
+ * folders are moved to the OS Recycle Bin / macOS Trash; Library-only removal leaves disk files untouched.
+ */
+export async function trashMediaItems(
+  kind: AssetKind,
+  assetIds: readonly number[],
+  folderPaths: readonly string[],
+  deleteFiles: boolean,
+): Promise<{ deletedAssetIds: number[]; deletedFolderPaths: string[]; failedCount: number }> {
+  const linkedRoots = (getSettingsRepo().get("library.linkedFolders")[kind] ?? []).map((r) => path.resolve(r));
+  const deletedAssetIds: number[] = [];
+  const deletedAssetSet = new Set<number>();
+  const deletedFolderPaths: string[] = [];
+  let failedCount = 0;
+
+  const sqlite = getDbHandle().sqlite;
+  const rowsStmt = sqlite.prepare("SELECT id, path FROM media_assets WHERE kind = ?");
+
+  for (const rawFolder of folderPaths) {
+    const resolvedFolder = path.resolve(rawFolder);
+    const insideLinked = isLinkedOrSubfolder(kind, resolvedFolder);
+    const isRootItself = linkedRoots.some((root) => isSameDir(root, resolvedFolder));
+    if (!insideLinked || isRootItself) {
+      failedCount += 1;
+      continue;
+    }
+
+    try {
+      if (fs.existsSync(resolvedFolder)) {
+        await shell.trashItem(resolvedFolder);
+      }
+      deletedFolderPaths.push(rawFolder);
+
+      const allKindRows = rowsStmt.all(kind) as { id: number; path: string }[];
+      for (const row of allKindRows) {
+        if (isSameOrSubfolder(resolvedFolder, path.dirname(path.resolve(row.path)))) {
+          try {
+            removeMediaAsset(row.id, true);
+            forgetEngineAsset(row.id);
+            if (!deletedAssetSet.has(row.id)) {
+              deletedAssetSet.add(row.id);
+              deletedAssetIds.push(row.id);
+            }
+          } catch {
+            // Best-effort cleanup of DB rows inside trashed folder
+          }
+        }
+      }
+    } catch {
+      failedCount += 1;
+    }
+  }
+
+  const repo = getMediaRepo();
+  for (const id of assetIds) {
+    if (deletedAssetSet.has(id)) continue;
+    try {
+      const asset = repo.getById(id);
+      if (deleteFiles && asset) {
+        const resolvedPath = path.resolve(asset.path);
+        if (isLinkedOrSubfolder(kind, path.dirname(resolvedPath)) && fs.existsSync(resolvedPath)) {
+          await shell.trashItem(resolvedPath);
+        }
+      }
+      if (asset) {
+        removeMediaAsset(id, true);
+        forgetEngineAsset(id);
+      }
+      deletedAssetSet.add(id);
+      deletedAssetIds.push(id);
+    } catch {
+      failedCount += 1;
+    }
+  }
+
+  if (deletedAssetIds.length > 0 || deletedFolderPaths.length > 0) {
+    broadcast("library-changed", { kind });
+    if (kind === "video" || kind === "audio") notifyMediaChanged();
+  }
+
+  return { deletedAssetIds, deletedFolderPaths, failedCount };
 }

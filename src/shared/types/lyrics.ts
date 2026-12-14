@@ -5,6 +5,10 @@ export type LyricsOpenSearchRequest = {
   query: string;
 };
 
+export type LyricsFetchTabRequest = {
+  tabUrl: string;
+};
+
 export type LyricsExtractedSong = {
   title: string;
   artist: string | null;
@@ -18,12 +22,11 @@ export type LyricsSearchCandidate = {
   id: string;
   title: string;
   artist: string;
-  album: string | null;
-  durationSeconds: number | null;
-  lyrics: string;
-  firstVersePreview: string;
-  sectionsCount: number;
-  source: "lrclib";
+  version: number | null;
+  rating: number | null;
+  votes: number | null;
+  tabUrl: string;
+  source: "ultimate-guitar";
 };
 
 export type LyricsAutoSearchResponse = {

@@ -21,7 +21,7 @@ import { setMediaAssetDrag, sortPathsByKind } from "@renderer/lib/dnd";
 import { toast } from "@renderer/lib/toast";
 import { previewAsset } from "@renderer/lib/actions/preview";
 import { goLive } from "@renderer/lib/actions/playback";
-import { removeAsset } from "@renderer/lib/actions/remove-asset";
+import { purgeDeletedMediaAssets } from "@renderer/lib/actions/remove-asset";
 import { relocateFolder } from "@renderer/lib/actions/relocate-asset";
 import {
   addLinkedFolder,
@@ -38,6 +38,7 @@ import { AssetTile } from "./asset-tile";
 import { AudioList } from "./audio-list";
 import { FolderTile } from "./folder-tile";
 import { FolderRefreshButton, LibraryFilterBar } from "@renderer/components/shared/library-filter-bar";
+import { SelectDeleteFooter, SimpleDeleteConfirm } from "@renderer/components/shared/select-delete-bar";
 import { PanelProgressRow } from "./panel-progress-row";
 import { PrewarmConfirmModal } from "./prewarm-confirm-modal";
 import { PREWARM_VISIBLE_MAX, type AssetKind } from "@shared/constants";
@@ -102,6 +103,7 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
   const addItem = useProgramStore((s) => s.addItem);
   const activeView = useLibraryStore((s) => s.activeView[kind]);
   const refreshFolder = useLibraryStore((s) => s.refreshFolder);
+  const forgetFolder = useLibraryStore((s) => s.forgetFolder);
   const folders = useSettingsStore((s) => s.settings["library.linkedFolders"][kind]);
   const [subfolderNav, setSubfolderNav] = useState<{ root: string; path: string } | null>(null);
   const sortOrder = useSettingsStore((s) => s.settings["library.sort"][kind]);
@@ -122,8 +124,53 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
   const folderAssets = useLibraryStore((s) => (currentFolderKey ? s.folderAssets[currentFolderKey] : undefined));
   const folderSubfolders = useLibraryStore((s) => (currentFolderKey ? s.folderSubfolders[currentFolderKey] : undefined));
 
-  const visibleAssets = isFolderView ? (folderAssets ?? EMPTY_ASSETS) : recentAssets;
-  const viewSubfolders = isFolderView ? (folderSubfolders ?? EMPTY_SUBFOLDERS) : EMPTY_SUBFOLDERS;
+  const trimmedQuery = query.trim();
+  const activeSearchKey =
+    isFolderView && currentFolder && trimmedQuery !== "" ? `${kind}::${currentFolder}::${trimmedQuery}` : null;
+  const [searchState, setSearchState] = useState<{
+    key: string;
+    assets: MediaAsset[];
+    folders: MediaSubfolder[];
+  } | null>(null);
+  const [searchRefreshTick, setSearchRefreshTick] = useState(0);
+  const searchSeqRef = useRef(0);
+  const activeSearch = activeSearchKey && searchState?.key === activeSearchKey ? searchState : null;
+  const isWaitingForSearch = activeSearchKey !== null && activeSearch === null;
+
+  useEffect(() => {
+    if (!activeSearchKey || !currentFolder || !trimmedQuery) {
+      searchSeqRef.current += 1;
+      setSearchState(null);
+      return;
+    }
+    const seq = (searchSeqRef.current += 1);
+    const timer = setTimeout(() => {
+      void api.library
+        .searchFolder(kind, currentFolder, trimmedQuery)
+        .then((listing) => {
+          if (searchSeqRef.current !== seq) return;
+          setSearchState({ key: activeSearchKey, assets: listing.assets, folders: listing.folders });
+        })
+        .catch(() => {
+          if (searchSeqRef.current !== seq) return;
+          setSearchState({ key: activeSearchKey, assets: EMPTY_ASSETS, folders: EMPTY_SUBFOLDERS });
+        });
+    }, 200);
+    return () => {
+      clearTimeout(timer);
+    };
+  }, [activeSearchKey, currentFolder, kind, searchRefreshTick, trimmedQuery]);
+
+  const visibleAssets = isFolderView
+    ? activeSearch
+      ? activeSearch.assets
+      : (folderAssets ?? EMPTY_ASSETS)
+    : recentAssets;
+  const viewSubfolders = isFolderView
+    ? activeSearch
+      ? activeSearch.folders
+      : (folderSubfolders ?? EMPTY_SUBFOLDERS)
+    : EMPTY_SUBFOLDERS;
   // An asset the operator has just removed is gone from the grid immediately,
   // even though its delete has not been sent yet — the undo window in
   // `lib/actions/remove-asset.ts`. Filtering here rather than in the store
@@ -145,17 +192,25 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
    *  thousand presentations — for a map the tiles look up by id anyway, and
    *  which filtering cannot change a single entry of. */
   const subfolders = useMemo(() => {
-    const needle = normalizeForSearch(query.trim());
-    const filtered = needle
-      ? viewSubfolders.filter((folder) => normalizeForSearch(folder.name).includes(needle))
-      : viewSubfolders;
+    const filtered = activeSearch
+      ? viewSubfolders
+      : (() => {
+          const needle = normalizeForSearch(trimmedQuery);
+          return needle ? viewSubfolders.filter((folder) => normalizeForSearch(folder.name).includes(needle)) : viewSubfolders;
+        })();
     const collator = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
     const sorted = [...filtered].sort((a, b) => collator.compare(a.name, b.name));
     return sortOrder === "name-desc" ? sorted.reverse() : sorted;
-  }, [locale, query, sortOrder, viewSubfolders]);
+  }, [activeSearch, locale, sortOrder, trimmedQuery, viewSubfolders]);
   const assets = useMemo(
-    () => sortAssets(filterAssetsByName(viewAssets, query), sortOrder, isFolderView ? "file" : "library", locale),
-    [isFolderView, locale, query, sortOrder, viewAssets],
+    () =>
+      sortAssets(
+        activeSearch ? viewAssets : filterAssetsByName(viewAssets, query),
+        sortOrder,
+        isFolderView ? "file" : "library",
+        locale,
+      ),
+    [activeSearch, isFolderView, locale, query, sortOrder, viewAssets],
   );
   const gridEntries = useMemo<MediaGridEntry[]>(
     () => [
@@ -196,6 +251,80 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
   const [visibleRange, setVisibleRange] = useState({ start: 0, end: 0 });
   const dragDepthRef = useRef(0);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
+  const [confirmBatchDeleteOpen, setConfirmBatchDeleteOpen] = useState(false);
+
+  useEffect(() => {
+    setSelectMode(false);
+    setSelectedKeys(new Set());
+  }, [activeView, currentFolder]);
+
+  useEffect(() => {
+    if (!selectMode || confirmBatchDeleteOpen) return;
+    const onKeyDown = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSelectMode(false);
+        setSelectedKeys(new Set());
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirmBatchDeleteOpen, selectMode]);
+
+  function enterSelectMode() {
+    const initial = new Set<string>();
+    if (selectedId !== null && assets.some((a) => a.id === selectedId)) {
+      initial.add(`asset:${selectedId}`);
+    }
+    setSelectedKeys(initial);
+    setSelectMode(true);
+  }
+
+  function exitSelectMode() {
+    setSelectMode(false);
+    setSelectedKeys(new Set());
+  }
+
+  function toggleSelectedKey(key: string) {
+    setSelectedKeys((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  }
+
+  function toggleAllVisible() {
+    const allKeys = [
+      ...subfolders.map((folder) => `dir:${folder.path}`),
+      ...assets.map((asset) => `asset:${asset.id}`),
+    ];
+    setSelectedKeys((prev) =>
+      prev.size === allKeys.length && allKeys.length > 0 ? new Set() : new Set(allKeys),
+    );
+  }
+
+  async function confirmBatchDelete() {
+    const assetIds: number[] = [];
+    const folderPaths: string[] = [];
+    for (const key of selectedKeys) {
+      if (key.startsWith("asset:")) assetIds.push(Number(key.slice(6)));
+      else if (key.startsWith("dir:")) folderPaths.push(key.slice(4));
+    }
+    const res = await api.library.trashItems(kind, assetIds, folderPaths, isFolderView);
+    purgeDeletedMediaAssets(res.deletedAssetIds);
+    for (const folderPath of res.deletedFolderPaths) {
+      forgetFolder(kind, folderPath);
+    }
+    if (isFolderView && currentFolder) await refreshFolder(kind, currentFolder);
+    else await refresh(kind);
+    if (activeSearchKey) setSearchRefreshTick((n) => n + 1);
+    exitSelectMode();
+    if (res.failedCount > 0) {
+      toast.danger("Some selected items could not be deleted.");
+    }
+  }
 
   // Skipped in folder view: `recentAssets` isn't on screen there, and this
   // effect ran on every mount regardless — one `library:list` per tab opened,
@@ -438,6 +567,15 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
   const destinationLabel = isFolderView && currentFolder ? folderName(currentFolder) : t(`library.${kind}s`);
   const hasAnyEntries = viewSubfolders.length > 0 || viewAssets.length > 0;
   const hasFilteredEntries = subfolders.length > 0 || assets.length > 0;
+  const hasActiveProgress =
+    (imports !== null && imports.kind === kind) || (kind === "ppt" && prewarmBatch?.status === "running");
+  const itemCountLabel = useMemo(() => {
+    if (status?.loading || isWaitingForSearch || hasActiveProgress) return null;
+    const parts: string[] = [];
+    if (subfolders.length > 0) parts.push(subfolders.length === 1 ? "1 folder" : `${subfolders.length} folders`);
+    if (assets.length > 0) parts.push(assets.length === 1 ? "1 item" : `${assets.length} items`);
+    return parts.length > 0 ? parts.join(" · ") : null;
+  }, [assets.length, hasActiveProgress, isWaitingForSearch, status?.loading, subfolders.length]);
 
   return (
     <>
@@ -533,7 +671,9 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
         onDrop={(e) => void handleDrop(e)}
       >
         <PanelBody className="p-1.5" ref={bodyRef}>
-        {!hasAnyEntries && status?.error ? (
+        {isWaitingForSearch || (!hasAnyEntries && status?.loading) ? (
+          <LoadingState progress={null} surface="panel" title={t("library.loading")} />
+        ) : !activeSearchKey && !hasAnyEntries && status?.error ? (
           <LoadingState
             action={
               <>
@@ -561,9 +701,7 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
             title={t("library.loadFailed")}
             tone="failed"
           />
-        ) : !hasAnyEntries && status?.loading ? (
-          <LoadingState progress={null} surface="panel" title={t("library.loading")} />
-        ) : !hasAnyEntries ? (
+        ) : !activeSearchKey && !hasAnyEntries ? (
           <EmptyState description={t("resources.emptyHint")} icon={kind} title={t("resources.empty")} />
         ) : !hasFilteredEntries ? (
           // A view with files in it and nothing matching what was typed — the
@@ -591,7 +729,11 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
             }}
             onOpenFolder={openSubfolder}
             onPreview={(asset) => previewAsset(asset.id, kind)}
+            onToggleKey={toggleSelectedKey}
+            rootFolder={activeSearch ? currentFolder : null}
+            selectMode={selectMode}
             selectedId={selectedId}
+            selectedKeys={selectedKeys}
           />
         ) : (
           <VirtualGrid
@@ -605,21 +747,29 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
             renderItem={(entry, _index, { tabIndex }) =>
               entry.entryKind === "folder" ? (
                 <FolderTile
+                  checked={selectedKeys.has(`dir:${entry.folder.path}`)}
                   folder={entry.folder}
-                  onOpen={() => openSubfolder(entry.folder.path)}
+                  onOpen={() =>
+                    selectMode ? toggleSelectedKey(`dir:${entry.folder.path}`) : openSubfolder(entry.folder.path)
+                  }
+                  selectMode={selectMode}
                   tabIndex={tabIndex}
                 />
               ) : (
                 <AssetTile
                   asset={entry.asset}
+                  checked={selectedKeys.has(`asset:${entry.asset.id}`)}
                   deckStatus={deckStatuses === null ? undefined : (deckStatuses[entry.asset.id] ?? null)}
                   kind={kind}
-                  onClick={() => previewAsset(entry.asset.id, kind)}
+                  onClick={() =>
+                    selectMode ? toggleSelectedKey(`asset:${entry.asset.id}`) : previewAsset(entry.asset.id, kind)
+                  }
                   onDoubleClick={() => {
                     previewAsset(entry.asset.id, kind);
                     void goLive();
                   }}
                   onDragStart={(e) => setMediaAssetDrag(e, { assetId: entry.asset.id, kind })}
+                  selectMode={selectMode}
                   selected={selectedId === entry.asset.id}
                   tabIndex={tabIndex}
                 />
@@ -661,76 +811,98 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
         onOpenChange={setConfirmPrewarmOpen}
         open={confirmPrewarmOpen}
       />
+      <SimpleDeleteConfirm
+        count={selectedKeys.size}
+        onConfirm={confirmBatchDelete}
+        onOpenChange={setConfirmBatchDeleteOpen}
+        open={confirmBatchDeleteOpen}
+      />
       <PanelFooter>
-        {isFolderView ? <FolderRefreshButton onRefresh={refreshView} /> : null}
-        {imports && imports.kind === kind ? (
-          <PanelProgressRow
-            label={t("library.importing", { done: imports.done, total: imports.total })}
-            value={imports.total > 0 ? imports.done / imports.total : null}
+        {selectMode ? (
+          <SelectDeleteFooter
+            count={selectedKeys.size}
+            onCancel={exitSelectMode}
+            onDelete={() => setConfirmBatchDeleteOpen(true)}
+            onToggleAll={toggleAllVisible}
+            total={subfolders.length + assets.length}
           />
-        ) : null}
-        {kind === "ppt" && prewarmBatch && prewarmBatch.status === "running" ? (
-          <PanelProgressRow
-            cancelLabel={t("prewarm.cancel")}
-            label={t("prewarm.progress", { done: prewarmBatch.done, total: prewarmBatch.total })}
-            onCancel={() => void cancelBatchPrewarm()}
-            value={prewarmBatch.total > 0 ? prewarmBatch.done / prewarmBatch.total : null}
-          />
-        ) : null}
-        {/* Adding files feeds the library list, which is the "recent" view — a
-            linked folder mirrors what is on disk, so there is nothing an
-            in-app picker could add to the view being browsed. */}
-        {!isFolderView ? (
-          <Tooltip content={t("library.addHint")}>
-            <IconButton aria-label={t("library.add")} onClick={() => void handleAdd()} size="sm" variant="ghost">
-              <Icon name="add" />
-            </IconButton>
-          </Tooltip>
-        ) : null}
-        {!isFolderView ? (
-          <Tooltip content={t("library.removeHint")}>
-            <IconButton
-              aria-label={t("library.remove")}
-              disabled={selectedId === null}
-              onClick={() => selectedId !== null && void removeAsset(selectedId)}
-              size="sm"
-              variant="ghost"
-            >
-              <Icon name="close" />
-            </IconButton>
-          </Tooltip>
-        ) : null}
-        {kind === "ppt" && pendingDeckCount > 0 && (!prewarmBatch || prewarmBatch.status !== "running") ? (
-          <Tooltip content={t("prewarm.actionHint")}>
-            <IconButton
-              aria-label={t("prewarm.action")}
-              onClick={() => setConfirmPrewarmOpen(true)}
-              size="sm"
-              variant="ghost"
-            >
-              <Icon name="layers" />
-            </IconButton>
-          </Tooltip>
-        ) : null}
-        <Tooltip className="ml-auto" content={t("resources.addToScheduleHint")}>
-          <Button
-            aria-label={t("resources.addToSchedule")}
-            disabled={selectedId === null}
-            onClick={() =>
-              selectedId !== null &&
-              addItem(
-                kind === "ppt"
-                  ? { kind: "ppt", mediaAssetId: selectedId, title: null }
-                  : { kind: "media", mediaAssetId: selectedId, title: null },
-              )
-            }
-            size="sm"
-            variant="outline"
-          >
-            <Icon name="addToSchedule" />
-            {t("resources.addToScheduleShort")}
-          </Button>
-        </Tooltip>
+        ) : (
+          <>
+            {isFolderView ? <FolderRefreshButton onRefresh={refreshView} /> : null}
+            {imports && imports.kind === kind ? (
+              <PanelProgressRow
+                label={t("library.importing", { done: imports.done, total: imports.total })}
+                value={imports.total > 0 ? imports.done / imports.total : null}
+              />
+            ) : null}
+            {kind === "ppt" && prewarmBatch && prewarmBatch.status === "running" ? (
+              <PanelProgressRow
+                cancelLabel={t("prewarm.cancel")}
+                label={t("prewarm.progress", { done: prewarmBatch.done, total: prewarmBatch.total })}
+                onCancel={() => void cancelBatchPrewarm()}
+                value={prewarmBatch.total > 0 ? prewarmBatch.done / prewarmBatch.total : null}
+              />
+            ) : null}
+            {/* Adding files feeds the library list, which is the "recent" view — a
+                linked folder mirrors what is on disk, so there is nothing an
+                in-app picker could add to the view being browsed. */}
+            {!isFolderView ? (
+              <Tooltip content={t("library.addHint")}>
+                <IconButton aria-label={t("library.add")} onClick={() => void handleAdd()} size="sm" variant="ghost">
+                  <Icon name="add" />
+                </IconButton>
+              </Tooltip>
+            ) : null}
+            <Tooltip content="Select items to delete">
+              <IconButton
+                aria-label="Delete items"
+                data-testid="media-delete-mode"
+                disabled={subfolders.length + assets.length === 0}
+                onClick={enterSelectMode}
+                size="sm"
+                variant="ghost"
+              >
+                <Icon name="remove" />
+              </IconButton>
+            </Tooltip>
+            {kind === "ppt" && pendingDeckCount > 0 && (!prewarmBatch || prewarmBatch.status !== "running") ? (
+              <Tooltip content={t("prewarm.actionHint")}>
+                <IconButton
+                  aria-label={t("prewarm.action")}
+                  onClick={() => setConfirmPrewarmOpen(true)}
+                  size="sm"
+                  variant="ghost"
+                >
+                  <Icon name="layers" />
+                </IconButton>
+              </Tooltip>
+            ) : null}
+            {itemCountLabel ? (
+              <span className="truncate px-1 text-2xs text-muted-foreground tabular-nums" data-testid="media-item-count">
+                {itemCountLabel}
+              </span>
+            ) : null}
+            <Tooltip className="ml-auto" content={t("resources.addToScheduleHint")}>
+              <Button
+                aria-label={t("resources.addToSchedule")}
+                disabled={selectedId === null}
+                onClick={() =>
+                  selectedId !== null &&
+                  addItem(
+                    kind === "ppt"
+                      ? { kind: "ppt", mediaAssetId: selectedId, title: null }
+                      : { kind: "media", mediaAssetId: selectedId, title: null },
+                  )
+                }
+                size="sm"
+                variant="outline"
+              >
+                <Icon name="addToSchedule" />
+                {t("resources.addToScheduleShort")}
+              </Button>
+            </Tooltip>
+          </>
+        )}
       </PanelFooter>
     </>
   );

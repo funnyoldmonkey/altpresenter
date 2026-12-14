@@ -1,6 +1,7 @@
 import { useReducer, type DragEvent } from "react";
 import { useT } from "@renderer/lib/i18n/i18n-provider";
 import { Badge, ThumbTile, type IconName } from "@renderer/components/ui";
+import { SelectionCheckbox } from "@renderer/components/shared/select-delete-bar";
 import { ModelSlide } from "@renderer/components/shared/slide-view/ModelSlide";
 import { useDeckStore } from "@renderer/stores/deck.store";
 import { failedThumbUrls, resolveThumbUrl } from "@renderer/lib/asset-thumb";
@@ -24,9 +25,11 @@ type AssetTileProps = {
    *  (its first slide once `ready`). */
   deckStatus?: DeckStatusSummary | null | undefined;
   kind: AssetKind;
+  checked?: boolean;
   onClick: () => void;
   onDoubleClick: () => void;
   onDragStart: (e: DragEvent<HTMLButtonElement>) => void;
+  selectMode?: boolean;
   selected: boolean;
   tabIndex?: number | undefined;
 };
@@ -43,11 +46,13 @@ type AssetTileProps = {
  */
 export function AssetTile({
   asset,
+  checked = false,
   deckStatus,
   kind,
   onClick,
   onDoubleClick,
   onDragStart,
+  selectMode = false,
   selected,
   tabIndex,
 }: AssetTileProps) {
@@ -102,28 +107,29 @@ export function AssetTile({
 
   return (
     <ThumbTile
-      draggable
+      draggable={!selectMode}
       icon={ICON_BY_KIND[kind]}
       label={asset.name}
       loading={loading}
       media={modelUrl ? <ModelSlide url={modelUrl} /> : undefined}
       onClick={onClick}
-      onDoubleClick={onDoubleClick}
-      onDragStart={onDragStart}
+      {...(selectMode ? {} : { onDoubleClick, onDragStart })}
       onImageError={() => {
         if (thumbUrl === null) return;
         failedThumbUrls.add(thumbUrl);
         markFailed();
       }}
       overlay={
-        missing ? (
+        selectMode ? (
+          <SelectionCheckbox checked={checked} className="absolute top-1.5 right-1.5 z-10 shadow-sm" />
+        ) : missing ? (
           <span className="absolute inset-0 flex items-center justify-center">
             <Badge variant="danger">{t("library.missing")}</Badge>
           </span>
         ) : undefined
       }
       progress={progress}
-      selected={selected}
+      selected={selectMode ? checked : selected}
       src={missing ? null : thumbUrl}
       tabIndex={tabIndex}
     />

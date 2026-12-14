@@ -34,6 +34,12 @@ export function BibleVerseList({
   const itemRefs = useRef(new Map<number, HTMLLIElement>());
   const anchorRef = useRef<number | null>(null);
   const lastRangeRef = useRef<{ start: number; end: number; collapsedAt: number } | null>(null);
+  const chapterKey = verses[0] ? `${verses[0].bookId}:${verses[0].chapter}` : "";
+
+  useEffect(() => {
+    anchorRef.current = null;
+    lastRangeRef.current = null;
+  }, [chapterKey]);
 
   useEffect(() => {
     if (scrollToIndex === null) return;

@@ -41,6 +41,11 @@ function purgeAsset(id: number): void {
   forgetMediaAsset(id);
 }
 
+/** Cleans up all renderer stores referencing any deleted media asset IDs. */
+export function purgeDeletedMediaAssets(ids: readonly number[]): void {
+  for (const id of ids) purgeAsset(id);
+}
+
 /**
  * The "a saved program still uses this" rejection — or "a look is drawn over
  * this", which main would not refuse but the operator is asked about first —

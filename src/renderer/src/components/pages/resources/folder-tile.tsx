@@ -1,14 +1,19 @@
 import { ThumbTile } from "@renderer/components/ui";
+import { SelectionCheckbox } from "@renderer/components/shared/select-delete-bar";
 import type { MediaSubfolder } from "@shared/types/media";
 
 /** Bespoke folder tile using the same frame geometry as `AssetTile`, styled in AltPresenter's dark teal tokens. */
 export function FolderTile({
+  checked = false,
   folder,
   onOpen,
+  selectMode = false,
   tabIndex,
 }: {
+  checked?: boolean;
   folder: MediaSubfolder;
   onOpen: () => void;
+  selectMode?: boolean;
   tabIndex?: number | undefined;
 }) {
   return (
@@ -16,6 +21,8 @@ export function FolderTile({
       label={folder.name}
       media={<FolderArtwork />}
       onClick={onOpen}
+      overlay={selectMode ? <SelectionCheckbox checked={checked} className="absolute top-1.5 right-1.5 z-10 shadow-sm" /> : undefined}
+      selected={selectMode && checked}
       tabIndex={tabIndex}
       testId="media-folder-tile"
       title={folder.path}

@@ -100,6 +100,14 @@ export function BibleBrowser() {
       : null;
   const anchorRef = useRef<number | null>(null);
   const lastRangeRef = useRef<{ start: number; end: number; collapsedAt: number } | null>(null);
+  const searchAnchorRef = useRef<{ bookId: number; chapter: number; verse: number } | null>(null);
+  const searchLastRangeRef = useRef<{
+    bookId: number;
+    chapter: number;
+    startVerse: number;
+    endVerse: number;
+    collapsedAt: number;
+  } | null>(null);
   // The interface's language first, under a heading per language (owner, 2026-11-09).
   const versionOptions = useMemo(() => bibleVersionOptions(versions, locale), [versions, locale]);
   const [pendingBook, setPendingBook] = useState("");
@@ -154,6 +162,8 @@ export function BibleBrowser() {
   const resultCount = searchMode === "text" ? searchResults.length : referenceMatches.length;
 
   const previewedVerse = previewIndex !== null ? verses[previewIndex] : undefined;
+  const previewedVerseFrom = previewRange !== null ? (verses[previewRange.start]?.verse ?? null) : null;
+  const previewedVerseTo = previewRange !== null ? (verses[previewRange.end]?.verse ?? null) : null;
   const previewedIsFavorite =
     loadedBook !== undefined &&
     previewedVerse !== undefined &&
@@ -175,6 +185,16 @@ export function BibleBrowser() {
   useEffect(() => {
     itemRefs.current[highlightedIndex]?.scrollIntoView({ block: "nearest" });
   }, [highlightedIndex]);
+
+  useEffect(() => {
+    anchorRef.current = null;
+    lastRangeRef.current = null;
+  }, [loadedBookId, loadedChapter]);
+
+  useEffect(() => {
+    searchAnchorRef.current = null;
+    searchLastRangeRef.current = null;
+  }, [searchMode, searchResults]);
 
   /** Monotonic request id. `invoke` has no cancellation, so two searches in
    *  flight can resolve out of order and the LAST ONE TO ARRIVE wins — which,
@@ -297,7 +317,11 @@ export function BibleBrowser() {
       e.preventDefault();
       if (searchMode === "text") {
         const hit = searchResults[highlightedIndex];
-        if (hit) void previewSearchHit(hit);
+        if (hit) {
+          searchAnchorRef.current = { bookId: hit.bookId, chapter: hit.chapter, verse: hit.verse };
+          searchLastRangeRef.current = null;
+          void previewSearchHit(hit);
+        }
       } else {
         const match = referenceMatches[highlightedIndex];
         if (match) selectReferenceMatch(match);
@@ -426,23 +450,126 @@ export function BibleBrowser() {
               <EmptyState icon="search" title={t("bible.noResults")} />
             ) : (
               <ul className="flex flex-col gap-0.5">
-                {searchResults.map((hit, index) => (
-                  <ListRow
-                    key={hit.id}
-                    onClick={() => void previewSearchHit(hit)}
-                    onMouseEnter={() => setHighlightedIndex(index)}
-                    ref={(el) => {
-                      itemRefs.current[index] = el;
-                    }}
-                    selected={highlightedIndex === index}
-                    // Without it two hits are two snippets: «…de tal manera
-                    // amó Dios…» says nothing about WHICH verse is about to
-                    // be previewed. Same form as the PREVIEW heading.
-                    leading={<Caption className="shrink-0">{`${hit.bookName} ${hit.chapter}:${hit.verse}`}</Caption>}
-                  >
-                    <HighlightedText segments={parseSnippet(hit.snippet)} />
-                  </ListRow>
-                ))}
+                {searchResults.map((hit, index) => {
+                  const inSelectedRange =
+                    loadedBookId === hit.bookId &&
+                    loadedChapter === hit.chapter &&
+                    previewedVerseFrom !== null &&
+                    previewedVerseTo !== null &&
+                    hit.verse >= previewedVerseFrom &&
+                    hit.verse <= previewedVerseTo;
+                  const resolveSearchRangeAnchor = (): number | null => {
+                    if (
+                      searchAnchorRef.current &&
+                      searchAnchorRef.current.bookId === hit.bookId &&
+                      searchAnchorRef.current.chapter === hit.chapter
+                    ) {
+                      return searchAnchorRef.current.verse;
+                    }
+                    if (loadedBookId === hit.bookId && loadedChapter === hit.chapter && previewedVerseFrom !== null) {
+                      return previewedVerseFrom;
+                    }
+                    return null;
+                  };
+                  return (
+                    <ListRow
+                      data-selected={inSelectedRange ? "true" : undefined}
+                      data-testid="bible-text-hit"
+                      key={hit.id}
+                      onClick={(e) => {
+                        if (e.detail >= 2) return;
+                        if (e.shiftKey) {
+                          const anchorVerse = resolveSearchRangeAnchor();
+                          if (anchorVerse !== null) {
+                            const start = Math.min(anchorVerse, hit.verse);
+                            const end = Math.max(anchorVerse, hit.verse);
+                            searchLastRangeRef.current = null;
+                            void previewPassage(hit.bookId, hit.chapter, start, end);
+                            return;
+                          }
+                          searchAnchorRef.current = { bookId: hit.bookId, chapter: hit.chapter, verse: hit.verse };
+                          searchLastRangeRef.current = null;
+                          void previewSearchHit(hit);
+                          return;
+                        }
+                        if (
+                          loadedBookId === hit.bookId &&
+                          loadedChapter === hit.chapter &&
+                          previewedVerseFrom !== null &&
+                          previewedVerseTo !== null &&
+                          previewedVerseTo > previewedVerseFrom &&
+                          hit.verse >= previewedVerseFrom &&
+                          hit.verse <= previewedVerseTo
+                        ) {
+                          searchLastRangeRef.current = {
+                            bookId: hit.bookId,
+                            chapter: hit.chapter,
+                            startVerse: previewedVerseFrom,
+                            endVerse: previewedVerseTo,
+                            collapsedAt: Date.now(),
+                          };
+                        } else {
+                          searchLastRangeRef.current = null;
+                        }
+                        searchAnchorRef.current = { bookId: hit.bookId, chapter: hit.chapter, verse: hit.verse };
+                        void previewSearchHit(hit);
+                      }}
+                      onDoubleClick={(e) => {
+                        void (async () => {
+                          if (e.shiftKey) {
+                            const anchorVerse = resolveSearchRangeAnchor();
+                            const start = anchorVerse !== null ? Math.min(anchorVerse, hit.verse) : hit.verse;
+                            const end = anchorVerse !== null ? Math.max(anchorVerse, hit.verse) : hit.verse;
+                            if (anchorVerse === null) {
+                              searchAnchorRef.current = { bookId: hit.bookId, chapter: hit.chapter, verse: hit.verse };
+                            }
+                            searchLastRangeRef.current = null;
+                            if (await previewPassage(hit.bookId, hit.chapter, start, end)) {
+                              void goLive();
+                            }
+                            return;
+                          }
+                          const preserved = searchLastRangeRef.current;
+                          if (
+                            preserved &&
+                            Date.now() - preserved.collapsedAt < 500 &&
+                            preserved.bookId === hit.bookId &&
+                            preserved.chapter === hit.chapter &&
+                            hit.verse >= preserved.startVerse &&
+                            hit.verse <= preserved.endVerse
+                          ) {
+                            searchLastRangeRef.current = null;
+                            if (
+                              await previewPassage(
+                                preserved.bookId,
+                                preserved.chapter,
+                                preserved.startVerse,
+                                preserved.endVerse,
+                              )
+                            ) {
+                              void goLive();
+                            }
+                            return;
+                          }
+                          searchLastRangeRef.current = null;
+                          searchAnchorRef.current = { bookId: hit.bookId, chapter: hit.chapter, verse: hit.verse };
+                          await previewSearchHit(hit);
+                          void goLive();
+                        })();
+                      }}
+                      ref={(el) => {
+                        itemRefs.current[index] = el;
+                      }}
+                      selected={inSelectedRange || (previewRange === null && highlightedIndex === index)}
+                      // Without it two hits are two snippets: «…de tal manera
+                      // amó Dios…» says nothing about WHICH verse is about to
+                      // be previewed. Same form as the PREVIEW heading.
+                      leading={<Caption className="shrink-0">{`${hit.bookName} ${hit.chapter}:${hit.verse}`}</Caption>}
+                    >
+                      <HighlightedText segments={parseSnippet(hit.snippet)} />
+                    </ListRow>
+                  );
+                })}
               </ul>
             )
           ) : referenceMatches.length === 0 ? (

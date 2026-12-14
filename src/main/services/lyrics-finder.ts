@@ -9,47 +9,101 @@ import {
 } from "@shared/types/lyrics";
 import {
   buildUltimateGuitarSearchUrl,
+  buildWebLyricsSearchUrl,
   cleanChordSheetToLyrics,
-  mapLrclibItemsToCandidates,
+  extractUltimateGuitarStoreJsonFromHtml,
+  parseUltimateGuitarSearchResults,
   parseUltimateGuitarStoreJson,
 } from "@shared/lyrics-cleaner";
 import { broadcast } from "./broadcast";
 
-const LRCLIB_TIMEOUT_MS = 12_000;
+const UG_TIMEOUT_MS = 12_000;
+const TAB_CACHE_MAX = 50;
+const UG_HEADERS = {
+  "User-Agent":
+    "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+  Accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+  "Accept-Language": "en-US,en;q=0.9",
+};
 
-async function fetchLrclibSearch(params: URLSearchParams) {
-  const baseUrl = (process.env["WORSHIP_LYRICS_API_URL"] ?? "https://lrclib.net").replace(/\/+$/, "");
-  const res = await fetch(`${baseUrl}/api/search?${params.toString()}`, {
-    headers: {
-      "User-Agent": "AltPresenter/1.0.16 (https://github.com/funnyoldmonkey/altpresenter)",
-      Accept: "application/json",
-    },
-    signal: AbortSignal.timeout(LRCLIB_TIMEOUT_MS),
-  });
-  if (!res.ok) {
-    throw new Error(`Lyrics lookup failed (HTTP ${res.status}).`);
+const tabCache = new Map<string, LyricsExtractedSong>();
+
+function cacheTab(tabUrl: string, extracted: LyricsExtractedSong): void {
+  if (tabCache.size >= TAB_CACHE_MAX) {
+    const oldest = tabCache.keys().next().value;
+    if (oldest !== undefined) tabCache.delete(oldest);
   }
-  const json: unknown = await res.json();
-  return mapLrclibItemsToCandidates(json, 10);
+  tabCache.set(tabUrl, extracted);
 }
 
-/** Searches LRCLIB automatically in the background and returns up to 10 structured candidates. */
+function getUgBaseUrl(): string {
+  return (process.env["WORSHIP_LYRICS_UG_BASE_URL"] ?? "https://www.ultimate-guitar.com").replace(/\/+$/, "");
+}
+
+function getWebSearchBaseUrl(): string {
+  return process.env["WORSHIP_LYRICS_WEB_SEARCH_URL"] ?? "https://duckduckgo.com/";
+}
+
+async function fetchUgHtml(url: string): Promise<string> {
+  const res = await fetch(url, {
+    headers: UG_HEADERS,
+    signal: AbortSignal.timeout(UG_TIMEOUT_MS),
+  });
+  if (!res.ok) {
+    throw new Error(`Ultimate Guitar request failed (HTTP ${res.status}). Try Open in Browser instead.`);
+  }
+  return res.text();
+}
+
+/** Searches Ultimate Guitar community Chords results in the background (up to 10 deduplicated songs). */
 export async function searchLyricsOnline(req: LyricsOpenSearchRequest): Promise<LyricsAutoSearchResponse> {
   const query = req.query.trim();
   if (!query) {
     throw new Error("Enter a song title or part of the lyrics to search.");
   }
 
-  if (req.mode === "title") {
-    let results = await fetchLrclibSearch(new URLSearchParams({ track_name: query }));
-    if (results.length === 0) {
-      results = await fetchLrclibSearch(new URLSearchParams({ q: query }));
-    }
-    return { query, mode: req.mode, results };
+  const searchUrl = buildUltimateGuitarSearchUrl("title", query, getUgBaseUrl());
+  const html = await fetchUgHtml(searchUrl);
+  const storeJson = extractUltimateGuitarStoreJsonFromHtml(html);
+  if (!storeJson) {
+    throw new Error("Could not read Ultimate Guitar search results. Try Open in Browser instead.");
   }
 
-  const results = await fetchLrclibSearch(new URLSearchParams({ q: query }));
+  const results = parseUltimateGuitarSearchResults(storeJson, 10);
   return { query, mode: req.mode, results };
+}
+
+/** Fetches a specific Ultimate Guitar tab page in the background and extracts chord-free structured lyrics. */
+export async function fetchUltimateGuitarTab(tabUrl: string): Promise<LyricsExtractedSong> {
+  const trimmed = tabUrl.trim();
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    throw new Error("Invalid Ultimate Guitar URL.");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Invalid Ultimate Guitar URL.");
+  }
+
+  const ugHost = new URL(getUgBaseUrl()).host;
+  const isUgDomain = parsed.hostname === "ultimate-guitar.com" || parsed.hostname.endsWith(".ultimate-guitar.com");
+  if (!isUgDomain && parsed.host !== ugHost) {
+    throw new Error("Unsupported Ultimate Guitar URL.");
+  }
+
+  const cached = tabCache.get(trimmed);
+  if (cached) return cached;
+
+  const html = await fetchUgHtml(trimmed);
+  const storeJson = extractUltimateGuitarStoreJsonFromHtml(html);
+  const extracted = storeJson ? parseUltimateGuitarStoreJson(storeJson, trimmed) : null;
+  if (!extracted || !extracted.lyrics) {
+    throw new Error("Could not extract lyrics from this Ultimate Guitar chart. Try another result or Open in Browser.");
+  }
+
+  cacheTab(trimmed, extracted);
+  return extracted;
 }
 
 const AUTO_SCAN_HOST_RE = /(?:^|\.)(?:tabs\.ultimate-guitar\.com|azlyrics\.com|genius\.com|worshiptogether\.com|chords\.tabs\.ultimate-guitar\.com)$/i;
@@ -164,7 +218,7 @@ export async function openLyricsSearch(req: LyricsOpenSearchRequest): Promise<Ly
   if (!query) {
     throw new Error("Enter a song title or part of the lyrics to search.");
   }
-  const targetUrl = buildUltimateGuitarSearchUrl(req.mode, query);
+  const targetUrl = buildWebLyricsSearchUrl(req.mode, query, getWebSearchBaseUrl());
   const win = ensureLyricsWindow();
   emitStatus({ open: true, loading: true, url: targetUrl, extracted: null, error: null });
   win.show();

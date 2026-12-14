@@ -15,12 +15,14 @@ import { PanelBody, PanelFooter } from "@renderer/components/shared/panel";
 import { FolderRefreshButton, LibraryFilterBar } from "@renderer/components/shared/library-filter-bar";
 import { ConfirmModal } from "@renderer/components/shared/modal";
 import { ModalBoundary } from "@renderer/components/shared/modal-boundary";
+import { SelectDeleteFooter, SelectionCheckbox, SimpleDeleteConfirm } from "@renderer/components/shared/select-delete-bar";
 import { useRecovering } from "@renderer/components/shared/editor-screen";
 import { api } from "@renderer/lib/api";
 import { toast } from "@renderer/lib/toast";
 import { setSongDrag } from "@renderer/lib/dnd";
 import { previewSong } from "@renderer/lib/actions/preview";
 import {
+  deleteSongsBatch,
   importSongs,
   linkSongFolder,
   refreshSongFolder,
@@ -28,8 +30,6 @@ import {
   setSongSort,
   songView,
   unlinkSongFolder,
-  songDeleteTarget,
-  type SongDeleteTarget,
 } from "@renderer/lib/actions/songs";
 import { goLive } from "@renderer/lib/actions/playback";
 import { relocateFolder } from "@renderer/lib/actions/relocate-asset";
@@ -42,7 +42,6 @@ import { useProgramStore } from "@renderer/stores/program.store";
 import { useProjectionStore } from "@renderer/stores/projection.store";
 import { parseSnippet } from "@shared/types/bible";
 import { SONG_SORT_ORDERS, type Song, type SongSearchHit, type SongSortOrder } from "@shared/types/song";
-import { DeleteSongConfirm } from "./delete-song-confirm";
 import { SongEditorModal } from "./SongEditorModal";
 import { SongStyleModal } from "./SongStyleModal";
 
@@ -93,7 +92,10 @@ export function SongsBrowser() {
   const [themesOpen, setThemesOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [confirmUnlink, setConfirmUnlink] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<SongDeleteTarget | null>(null);
+  const [selectMode, setSelectMode] = useState(false);
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(() => new Set());
+  const [confirmBatchDeleteOpen, setConfirmBatchDeleteOpen] = useState(false);
+
   const runImport = () => {
     setImporting(true);
     void importSongs().finally(() => setImporting(false));
@@ -106,9 +108,23 @@ export function SongsBrowser() {
   }, [recoveredSong]);
 
   const previewed = findSong(songs, previewedId);
-  // Only a library song: a folder's song is its file, and the app never
-  // deletes one — even when it was previewed before switching views.
-  const deletable = previewed?.sourceFolder === null ? previewed : null;
+
+  useEffect(() => {
+    setSelectMode(false);
+    setSelectedIds(new Set());
+  }, [view]);
+
+  useEffect(() => {
+    if (!selectMode || confirmBatchDeleteOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSelectMode(false);
+        setSelectedIds(new Set());
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [confirmBatchDeleteOpen, selectMode]);
 
   // A folder is read from disk each time it is opened: its files may have
   // changed since, outside the app.
@@ -235,108 +251,160 @@ export function SongsBrowser() {
           <EmptyState icon="search" title={hits === null ? t("songs.searching") : t("songs.noResults")} />
         ) : (
           <ul aria-label={t("songs.listLabel")} className="flex flex-col gap-0.5">
-            {rows.map(({ snippet, song }) => (
-              <ListRow
-                active={liveSongId === song.id}
-                // Every row stays in the list (search, keyboard, a11y), but one off screen is not laid out or painted:
-                // showing the tab or clearing the search laid out all 1500 (R5).
-                className="[contain-intrinsic-size:auto_2rem] [content-visibility:auto]"
-                draggable
-                key={song.id}
-                leading={song.number ? <Caption className="shrink-0 tabular-nums">{song.number}</Caption> : undefined}
-                onClick={() => previewSong(song.id)}
-                onDoubleClick={() => {
-                  previewSong(song.id);
-                  void goLive();
-                }}
-                onDragStart={(e) => setSongDrag(e, song.id)}
-                selected={previewedId === song.id}
-                trailing={
-                  song.authors ? <span className="max-w-32 truncate text-xs text-subtle">{song.authors}</span> : undefined
-                }
-              >
-                {snippet ? (
-                  <span className="flex min-w-0 flex-col">
-                    <span className="truncate">{song.title}</span>
-                    <HighlightedText
-                      className="truncate text-xs text-muted-foreground"
-                      segments={parseSnippet(snippet.replace(/\n/g, " / "))}
-                    />
-                  </span>
-                ) : (
-                  song.title
-                )}
-              </ListRow>
-            ))}
+            {rows.map(({ snippet, song }) => {
+              const songChecked = selectMode && selectedIds.has(song.id);
+              return (
+                <ListRow
+                  active={!selectMode && liveSongId === song.id}
+                  // Every row stays in the list (search, keyboard, a11y), but one off screen is not laid out or painted:
+                  // showing the tab or clearing the search laid out all 1500 (R5).
+                  className="[contain-intrinsic-size:auto_2rem] [content-visibility:auto]"
+                  data-testid="song-row"
+                  draggable={!selectMode}
+                  key={song.id}
+                  leading={
+                    selectMode ? (
+                      <span className="flex items-center gap-1.5">
+                        <SelectionCheckbox checked={songChecked} />
+                        {song.number ? <Caption className="shrink-0 tabular-nums">{song.number}</Caption> : null}
+                      </span>
+                    ) : song.number ? (
+                      <Caption className="shrink-0 tabular-nums">{song.number}</Caption>
+                    ) : undefined
+                  }
+                  onClick={() => {
+                    if (selectMode) {
+                      setSelectedIds((prev) => {
+                        const next = new Set(prev);
+                        if (next.has(song.id)) next.delete(song.id);
+                        else next.add(song.id);
+                        return next;
+                      });
+                    } else {
+                      previewSong(song.id);
+                    }
+                  }}
+                  onDoubleClick={
+                    selectMode
+                      ? undefined
+                      : () => {
+                          previewSong(song.id);
+                          void goLive();
+                        }
+                  }
+                  onDragStart={selectMode ? undefined : (e) => setSongDrag(e, song.id)}
+                  selected={selectMode ? songChecked : previewedId === song.id}
+                  trailing={
+                    song.authors ? <span className="max-w-32 truncate text-xs text-subtle">{song.authors}</span> : undefined
+                  }
+                >
+                  {snippet ? (
+                    <span className="flex min-w-0 flex-col">
+                      <span className="truncate">{song.title}</span>
+                      <HighlightedText
+                        className="truncate text-xs text-muted-foreground"
+                        segments={parseSnippet(snippet.replace(/\n/g, " / "))}
+                      />
+                    </span>
+                  ) : (
+                    song.title
+                  )}
+                </ListRow>
+              );
+            })}
           </ul>
         )}
       </PanelBody>
 
       <PanelFooter>
-        {folder !== null ? <FolderRefreshButton onRefresh={() => void refreshSongFolder(folder)} /> : null}
-        {/* A new or imported song goes into the library: in a folder's view,
-            where it would not show, neither is offered (Media's add, too). */}
-        {folder === null ? (
-          <Tooltip content={t("songs.newHint")}>
-            <IconButton aria-label={t("songs.new")} onClick={() => setEditing({ songId: null })} size="sm" variant="ghost">
-              <Icon name="add" />
-            </IconButton>
-          </Tooltip>
-        ) : null}
-        {/* Like Media's ✕ (owner, 2026-11-05) — but a song lives only here, so
-            this deletes it, asked first. Not in a folder's view, like Media's. */}
-        {folder === null ? (
-          <Tooltip content={t("songs.removeHint")}>
-            <IconButton
-              aria-label={t("songs.remove")}
-              disabled={!deletable}
-              onClick={() => deletable && void songDeleteTarget(deletable.id).then(setDeleting)}
-              size="sm"
-              variant="ghost"
-            >
-              <Icon name="close" />
-            </IconButton>
-          </Tooltip>
-        ) : null}
-        <Tooltip content={t("songs.editHint")}>
-          <IconButton
-            aria-label={t("songs.edit")}
-            disabled={!previewed}
-            onClick={() => previewed && setEditing({ songId: previewed.id })}
-            size="sm"
-            variant="ghost"
-          >
-            <Icon name="pencil" />
-          </IconButton>
-        </Tooltip>
-        {/* The tab's own tools are icons with a tooltip; only «Agregar», what
-            the footer is for, keeps its word (owner, 2026-11-05, reversing the
-            2026-11-04 redesign's P2: «me gustan solo los íconos»). */}
-        {/* One picker for every format (owner, 2026-11-05: no menu of programs). */}
-        {folder === null ? (
-          <Tooltip content={t("songs.importHint")}>
-            <IconButton aria-label={t("songs.import")} disabled={importing} onClick={runImport} size="sm" variant="ghost">
-              <Icon name="import" />
-            </IconButton>
-          </Tooltip>
-        ) : null}
-        <Tooltip content={t("songs.styleHint")}>
-          <IconButton aria-label={t("songs.styleTitle")} onClick={() => setThemesOpen(true)} size="sm" variant="ghost">
-            <Icon name="palette" />
-          </IconButton>
-        </Tooltip>
-        <Tooltip className="ml-auto" content={t("resources.addToScheduleHint")}>
-          <Button
-            aria-label={t("resources.addToSchedule")}
-            disabled={!previewed}
-            onClick={() => previewed && addItem({ kind: "song", songId: previewed.id, title: null })}
-            size="sm"
-            variant="outline"
-          >
-            <Icon name="addToSchedule" />
-            {t("resources.addToScheduleShort")}
-          </Button>
-        </Tooltip>
+        {selectMode ? (
+          <SelectDeleteFooter
+            count={selectedIds.size}
+            onCancel={() => {
+              setSelectMode(false);
+              setSelectedIds(new Set());
+            }}
+            onDelete={() => setConfirmBatchDeleteOpen(true)}
+            onToggleAll={() => {
+              const allIds = rows.map((r) => r.song.id);
+              setSelectedIds((prev) =>
+                prev.size === allIds.length && allIds.length > 0 ? new Set() : new Set(allIds),
+              );
+            }}
+            total={rows.length}
+          />
+        ) : (
+          <>
+            {folder !== null ? <FolderRefreshButton onRefresh={() => void refreshSongFolder(folder)} /> : null}
+            {/* A new or imported song goes into the library: in a folder's view,
+                where it would not show, neither is offered (Media's add, too). */}
+            {folder === null ? (
+              <Tooltip content={t("songs.newHint")}>
+                <IconButton aria-label={t("songs.new")} onClick={() => setEditing({ songId: null })} size="sm" variant="ghost">
+                  <Icon name="add" />
+                </IconButton>
+              </Tooltip>
+            ) : null}
+            <Tooltip content="Select songs to delete">
+              <IconButton
+                aria-label="Delete songs"
+                data-testid="songs-delete-mode"
+                disabled={rows.length === 0}
+                onClick={() => {
+                  const initial = new Set<number>();
+                  if (previewedId !== null && rows.some((r) => r.song.id === previewedId)) {
+                    initial.add(previewedId);
+                  }
+                  setSelectedIds(initial);
+                  setSelectMode(true);
+                }}
+                size="sm"
+                variant="ghost"
+              >
+                <Icon name="remove" />
+              </IconButton>
+            </Tooltip>
+            <Tooltip content={t("songs.editHint")}>
+              <IconButton
+                aria-label={t("songs.edit")}
+                disabled={!previewed}
+                onClick={() => previewed && setEditing({ songId: previewed.id })}
+                size="sm"
+                variant="ghost"
+              >
+                <Icon name="pencil" />
+              </IconButton>
+            </Tooltip>
+            {/* The tab's own tools are icons with a tooltip; only «Agregar», what
+                the footer is for, keeps its word (owner, 2026-11-05, reversing the
+                2026-11-04 redesign's P2: «me gustan solo los íconos»). */}
+            {/* One picker for every format (owner, 2026-11-05: no menu of programs). */}
+            {folder === null ? (
+              <Tooltip content={t("songs.importHint")}>
+                <IconButton aria-label={t("songs.import")} disabled={importing} onClick={runImport} size="sm" variant="ghost">
+                  <Icon name="import" />
+                </IconButton>
+              </Tooltip>
+            ) : null}
+            <Tooltip content={t("songs.styleHint")}>
+              <IconButton aria-label={t("songs.styleTitle")} onClick={() => setThemesOpen(true)} size="sm" variant="ghost">
+                <Icon name="palette" />
+              </IconButton>
+            </Tooltip>
+            <Tooltip className="ml-auto" content={t("resources.addToScheduleHint")}>
+              <Button
+                aria-label={t("resources.addToSchedule")}
+                disabled={!previewed}
+                onClick={() => previewed && addItem({ kind: "song", songId: previewed.id, title: null })}
+                size="sm"
+                variant="outline"
+              >
+                <Icon name="addToSchedule" />
+                {t("resources.addToScheduleShort")}
+              </Button>
+            </Tooltip>
+          </>
+        )}
       </PanelFooter>
 
       <ModalBoundary
@@ -366,11 +434,15 @@ export function SongsBrowser() {
         <SongStyleModal onOpenChange={setThemesOpen} open={themesOpen} />
       </ModalBoundary>
 
-      <DeleteSongConfirm
-        onOpenChange={(open) => {
-          if (!open) setDeleting(null);
+      <SimpleDeleteConfirm
+        count={selectedIds.size}
+        onConfirm={async () => {
+          await deleteSongsBatch([...selectedIds], folder);
+          setSelectMode(false);
+          setSelectedIds(new Set());
         }}
-        target={deleting}
+        onOpenChange={setConfirmBatchDeleteOpen}
+        open={confirmBatchDeleteOpen}
       />
 
       {/* Asked first, like Media's: the view the operator had open
