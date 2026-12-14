@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { BrandMark, Icon, Wordmark, type IconName } from "@renderer/components/ui";
+import { BrandMark, Wordmark } from "@renderer/components/ui";
 import { useT } from "@renderer/lib/i18n/i18n-provider";
 import { cn } from "@renderer/lib/utils";
 import { useSettingsStore } from "@renderer/stores/settings.store";
@@ -14,17 +14,10 @@ const STARTUP_STEPS = [
   "Ready for worship",
 ] as const;
 
-const CAPABILITY_BADGES: { icon: IconName; label: string }[] = [
-  { icon: "display", label: "Live Projection" },
-  { icon: "bible", label: "Scripture & Multi-Verse" },
-  { icon: "song", label: "Songs & Media" },
-  { icon: "broadcast", label: "Stage & NDI®" },
-];
-
 /**
  * Full-window startup loading overlay displayed for ~6 seconds on launch,
  * showcasing the AltPresenter mark, wordmark, version pill, stepped status,
- * core highlights, and the free-and-open-source line with the Jall Fiel attribution.
+ * and the free-and-open-source line with the Jall Fiel attribution.
  */
 export function StartupSplash({ onDone }: { onDone: () => void }) {
   const t = useT();
@@ -62,7 +55,7 @@ export function StartupSplash({ onDone }: { onDone: () => void }) {
       <div className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#ffa92d]/30 to-transparent" />
       <div className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-transparent via-white/10 to-transparent" />
 
-      <div className="relative flex max-w-xl flex-col items-center gap-6 px-8 text-center">
+      <div className="relative flex max-w-xl flex-col items-center gap-5 px-8 text-center">
         <div className="relative flex size-24 items-center justify-center rounded-3xl border border-[#ffa92d]/30 bg-[#1b2c41] shadow-2xl">
           <div className="pointer-events-none absolute inset-0 rounded-3xl ring-1 ring-inset ring-white/5" />
           <BrandMark className="size-14 text-[#ffa92d]" />
@@ -87,21 +80,9 @@ export function StartupSplash({ onDone }: { onDone: () => void }) {
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center justify-center gap-2">
-          {CAPABILITY_BADGES.map(({ icon, label }) => (
-            <span
-              className="inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/[0.04] px-3 py-1 text-[11px] font-medium text-[#d5dee8]"
-              key={label}
-            >
-              <Icon className="size-3.5 text-[#ffa92d]" name={icon} />
-              {label}
-            </span>
-          ))}
-        </div>
-
         <div
           className={cn(
-            "mt-1 flex w-full max-w-md flex-col items-center gap-1.5 rounded-2xl border border-white/10 bg-[#1b2c41]/70 px-5 py-3.5 transition-opacity duration-300",
+            "flex w-full max-w-md flex-col items-center gap-1.5 rounded-2xl border border-white/10 bg-[#1b2c41]/70 px-5 py-3.5 transition-opacity duration-300",
             settingsLoaded ? "opacity-100" : "opacity-0",
           )}
         >

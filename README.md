@@ -108,6 +108,12 @@ While a song is **LIVE**, press a key to jump directly to a section (or hold `Sh
 
 ## Changelog
 
+### `v1.0.16`
+
+**Cleaner Startup Splash**
+
+- **Startup Splash:** Removed the capability pill badges (`Live Projection`, `Scripture & Multi-Verse`, `Songs & Media`, `Stage & NDI®`) and moved the ministry attribution card cleanly upward underneath the loading progress bar.
+
 ### `v1.0.15`
 
 **Phone Remote Presentation Previews, Media Transfer & Desktop Drop-to-Copy**
@@ -366,11 +372,11 @@ npm.cmd run build
 
 Releases are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
-1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.15`).
+1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.16`).
 2. Commit and push to `main`, then push a matching tag:
    ```bash
-   git tag v1.0.15
-   git push origin v1.0.15
+   git tag v1.0.16
+   git push origin v1.0.16
    ```
 3. GitHub Actions validates that the tag matches `package.json`, builds Windows (`AltPresenter-win-x64.exe` + `latest.yml` + `.blockmap`) and macOS (`AltPresenter-mac-arm64.dmg` + `latest-mac.yml` + `.blockmap`) in parallel, and publishes the GitHub Release marked **Latest** so installed copies receive the in-app update notification.
 
