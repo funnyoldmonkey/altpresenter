@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://funnyoldmonkey.github.io/altpresenter/sitemap.xml

@@ -1,0 +1,21 @@
+{
+  "name": "AltPresenter",
+  "short_name": "AltPresenter",
+  "description": "Free, open-source church presentation software for Windows and Mac: song lyrics, Bible verses, PowerPoint and PDF slides with in-app editor, 50 templates and AI Builder, videos, countdown timers, phone remote, stage display and NDI.",
+  "start_url": "./",
+  "display": "browser",
+  "theme_color": "#162231",
+  "background_color": "#162231",
+  "icons": [
+    {
+      "src": "assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    },
+    {
+      "src": "assets/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
