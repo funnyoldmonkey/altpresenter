@@ -1,3 +1,4 @@
+import { EXTRA_DECK_TEMPLATES } from "./deck-templates-extra";
 import type {
   EditableBorder,
   EditableShapeElement,
@@ -160,7 +161,7 @@ function makeThreeSlides(
   return (width, height) => build({ w: width, h: height });
 }
 
-export const DECK_TEMPLATES: readonly DeckTemplate[] = [
+export const BASE_DECK_TEMPLATES: readonly DeckTemplate[] = [
   // 1. Obsidian (dark) — Charcoal-black, amber-gold bars, bold Montserrat
   {
     id: "obsidian",
@@ -2710,6 +2711,11 @@ export const DECK_TEMPLATES: readonly DeckTemplate[] = [
       ];
     }),
   },
+];
+
+export const DECK_TEMPLATES: readonly DeckTemplate[] = [
+  ...BASE_DECK_TEMPLATES,
+  ...EXTRA_DECK_TEMPLATES,
 ];
 
 export function createEmptyBaseModel(

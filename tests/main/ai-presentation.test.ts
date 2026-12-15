@@ -10,6 +10,7 @@ import { createEmptyBaseModel } from "@shared/deck-templates";
 import type { EditableSlide } from "@shared/types/deck-editor";
 import { getDefaultOpenRouterApiKey, resolveOpenRouterApiKey } from "../../src/main/ai/openrouter-key";
 import {
+  buildPresentationSystemPrompt,
   generatePresentationWithOpenRouter,
   testOpenRouterConnection,
   type FetchLike,
@@ -403,5 +404,14 @@ describe("OpenRouter presentation service", () => {
     expect(res.ok).toBe(true);
     expect(res.model).toBe("meta/muse-ember-1.1:free");
     expect(res.message).toContain("Meta: Muse Ember 1.1");
+  });
+
+  it("includes all 50 templates dynamically in the presentation system prompt", () => {
+    const prompt = buildPresentationSystemPrompt();
+    expect(prompt).toContain("50 BUILT-IN TEMPLATES");
+    expect(prompt).toContain("nativity (warm):");
+    expect(prompt).toContain("triumph (vibrant):");
+    expect(prompt).toContain("nocturne (dark):");
+    expect(prompt).toContain("alabaster (light):");
   });
 });

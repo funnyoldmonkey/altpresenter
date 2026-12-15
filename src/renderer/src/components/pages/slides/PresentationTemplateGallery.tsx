@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { Modal, ModalTitle } from "@renderer/components/shared/modal";
-import { Button, Icon, IconButton, Input } from "@renderer/components/ui";
+import { Button, Icon, IconButton } from "@renderer/components/ui";
 import { cn } from "@renderer/lib/utils";
 import {
   buildEditableSlideFromTemplate,
@@ -15,7 +15,7 @@ import { SlideCanvas } from "./SlideCanvas";
 type CategoryFilter = "all" | DeckTemplateCategory;
 
 const CATEGORY_LABELS: { id: CategoryFilter; label: string }[] = [
-  { id: "all", label: "All (20)" },
+  { id: "all", label: `All (${DECK_TEMPLATES.length})` },
   { id: "dark", label: "Dark" },
   { id: "light", label: "Light" },
   { id: "warm", label: "Warm" },
@@ -50,21 +50,12 @@ export function PresentationTemplateGallery({
   onInsertSingleSlide,
 }: PresentationTemplateGalleryProps) {
   const [category, setCategory] = useState<CategoryFilter>("all");
-  const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string>(DECK_TEMPLATES[0]?.id ?? "obsidian");
 
   const filtered = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    return DECK_TEMPLATES.filter((tpl) => {
-      if (category !== "all" && tpl.category !== category) return false;
-      if (!q) return true;
-      return (
-        tpl.name.toLowerCase().includes(q) ||
-        tpl.tagline.toLowerCase().includes(q) ||
-        tpl.category.toLowerCase().includes(q)
-      );
-    });
-  }, [category, search]);
+    if (category === "all") return DECK_TEMPLATES;
+    return DECK_TEMPLATES.filter((tpl) => tpl.category === category);
+  }, [category]);
 
   const selectedTemplate = useMemo(
     () =>
@@ -240,20 +231,15 @@ export function PresentationTemplateGallery({
               </Button>
             ))}
           </div>
-          <div className="w-56">
-            <Input
-              aria-label="Search templates"
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search templates…"
-              value={search}
-            />
-          </div>
+          <span className="text-2xs text-muted-foreground">
+            Scroll to compare all {filtered.length} templates
+          </span>
         </div>
 
         {/* Template Grid */}
         <div className="min-h-0 flex-1 overflow-y-auto bg-background p-4">
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4">
-            {mode === "startup" && onStartBlank && category === "all" && !search.trim() ? (
+            {mode === "startup" && onStartBlank && category === "all" ? (
               <button
                 className="flex flex-col rounded-md border border-dashed border-border bg-surface/40 p-2 text-left transition-colors hover:border-accent hover:bg-surface focus-ring"
                 data-testid="ppt-template-blank-card"

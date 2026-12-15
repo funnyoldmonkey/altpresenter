@@ -29,8 +29,8 @@ let uidSeq = 1;
 const nextUid = (prefix: string) => `${prefix}-${uidSeq++}`;
 
 describe("DECK_TEMPLATES", () => {
-  test("provides 20 unique one-word templates each with Intro, Body, and Conclusion slides", () => {
-    expect(DECK_TEMPLATES).toHaveLength(20);
+  test("provides 50 unique one-word templates each with Intro, Body, and Conclusion slides", () => {
+    expect(DECK_TEMPLATES).toHaveLength(50);
     const names = new Set<string>();
     const ids = new Set<string>();
 
@@ -48,7 +48,7 @@ describe("DECK_TEMPLATES", () => {
     }
   });
 
-  test("all 20 templates compile to valid OOXML .pptx packages with zero damaged slides", () => {
+  test("all 50 templates compile to valid OOXML .pptx packages with zero damaged slides", () => {
     const blank = buildBlankPptxBuffer();
 
     for (const tpl of DECK_TEMPLATES) {

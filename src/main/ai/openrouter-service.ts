@@ -38,7 +38,7 @@ COORDINATES & SIZING:
   - NEVER cram long passages or paragraphs into one text box where lines get cut off. Split long Scripture verses or dense sermon points across multiple consecutive slides (e.g., "(1/2)", "(2/2)"), or use smaller fontSize (e.g., 16–20pt) and generous box height h.
   - Keep strong text-to-background contrast and zero overlapping text or shapes.
 
-20 BUILT-IN TEMPLATES (each has 3 styled slides: "intro", "body", "conclusion"):
+${DECK_TEMPLATES.length} BUILT-IN TEMPLATES (each has 3 styled slides: "intro", "body", "conclusion"):
 ${buildTemplateCatalogSummary()}
 
 TOOLS ("op" actions executed sequentially; slideIndex & afterSlide are 1-based):

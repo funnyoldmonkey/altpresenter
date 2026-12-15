@@ -20,7 +20,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.21")).toBeVisible();
+  await expect(dialog.getByText("v1.0.22")).toBeVisible();
   await expect(dialog.getByText("Free and open-source, for every church.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -55,11 +55,11 @@ test.describe("Update checker", () => {
     "",
     "- **Even Faster Updates:** Upcoming improvement ready to download.",
     "",
-    "### `v1.0.21`",
+    "### `v1.0.22`",
     "",
-    "**Pro Presentation Design Tools & 20 Templates**",
+    "**50 Presentation Templates & Endless-Scroll Gallery**",
     "",
-    "- **Presentations:** Added 20 3-slide templates, shapes, lines, borders, gradients, layering, and App Media images.",
+    "- **Presentations:** Expanded to 50 built-in 3-slide templates with endless-scroll preview and full AI template matching.",
     "",
     "### `v1.0.0`",
     "",
@@ -115,7 +115,7 @@ test.describe("Update checker", () => {
       "new",
     );
     await expect(changelogPanel.locator('[data-changelog-version="9.9.9"]')).toContainText("New");
-    await expect(changelogPanel.locator('[data-changelog-version="1.0.21"]')).toHaveAttribute(
+    await expect(changelogPanel.locator('[data-changelog-version="1.0.22"]')).toHaveAttribute(
       "data-changelog-status",
       "current",
     );
@@ -242,7 +242,7 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-    await expect(splash.getByText("v1.0.21")).toBeVisible();
+    await expect(splash.getByText("v1.0.22")).toBeVisible();
     await expect(splash.getByText("Live Projection")).toHaveCount(0);
     await expect(splash.getByText("Stage & NDI®")).toHaveCount(0);
     await expect(splash.getByText("Free and open-source, for every church.")).toBeVisible();
@@ -2495,7 +2495,7 @@ test.describe("v1.0.20: Empty folder & empty subfolder drag-and-drop", () => {
   });
 });
 
-test.describe("v1.0.21: 20 Presentation Templates, Shapes, Lines, Gradients, Layering & App Media", () => {
+test.describe("v1.0.21 & v1.0.22: 50 Presentation Templates, Shapes, Lines, Gradients, Layering & App Media", () => {
   test("creates a 3-slide template deck, adds shape/line/image, updates gradient & layer order, inserts 1 template slide, and saves", async ({
     app,
   }) => {
@@ -2528,8 +2528,11 @@ test.describe("v1.0.21: 20 Presentation Templates, Shapes, Lines, Gradients, Lay
     const gallery = control.getByTestId("ppt-template-gallery");
     await expect(gallery).toBeVisible();
 
-    // Verify all 20 templates are shown and click Cathedral to preview its 3 slides
-    await expect(gallery.getByTestId("ppt-template-card")).toHaveCount(20);
+    // Verify all 50 templates are shown in endless scroll (no search bar) and preview Nativity before applying Cathedral
+    await expect(gallery.getByRole("textbox", { name: "Search templates" })).toHaveCount(0);
+    await expect(gallery.getByTestId("ppt-template-card")).toHaveCount(50);
+    await gallery.locator('[data-template-id="nativity"]').click();
+    await expect(gallery.getByTestId("ppt-template-selected-name")).toHaveText("Nativity");
     await gallery.locator('[data-template-id="cathedral"]').click();
     await expect(gallery.getByTestId("ppt-template-selected-name")).toHaveText("Cathedral");
 
