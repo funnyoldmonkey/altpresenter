@@ -25,12 +25,9 @@ import {
   Tooltip,
 } from "@renderer/components/ui";
 import { api } from "@renderer/lib/api";
-import { cn, describeError } from "@renderer/lib/utils";
+import { cn } from "@renderer/lib/utils";
 import { toast } from "@renderer/lib/toast";
-import { holdUnsavedEditor, useUiStore } from "@renderer/stores/ui.store";
-import { useSettingsStore } from "@renderer/stores/settings.store";
-import { getLlmModelMeta, OPENROUTER_DISPLAY_NAME } from "@shared/types/llm";
-import { applyPresentationAiOperations, summarizeDeckForAi } from "@shared/llm-presentation-ops";
+import { holdUnsavedEditor } from "@renderer/stores/ui.store";
 import type { DeckDTO } from "@shared/types/deck";
 import type {
   DeckEditorSlidePayload,
@@ -538,37 +535,6 @@ export function PresentationEditorModal({
   const [discardConfirmOpen, setDiscardConfirmOpen] = useState(false);
   const [dragSlideIdx, setDragSlideIdx] = useState<number | null>(null);
   const [dragOverSlideIdx, setDragOverSlideIdx] = useState<number | null>(null);
-  const [aiPanelOpen, setAiPanelOpen] = useState(true);
-  const [aiPrompt, setAiPrompt] = useState("");
-  const [aiRunning, setAiRunning] = useState(false);
-  const [aiFeedback, setAiFeedback] = useState<
-    | { kind: "applied"; message: string; changedCount: number }
-    | { kind: "refused"; message: string }
-    | { kind: "error"; message: string }
-    | null
-  >(null);
-
-  const llmProvider = useSettingsStore((s) => s.settings["llm.provider"]);
-  const llmApiKey = useSettingsStore((s) => s.settings["llm.apiKey"]);
-  const openrouterApiKey = useSettingsStore((s) => s.settings["llm.openrouterApiKey"]);
-  const llmModelId = useSettingsStore((s) => s.settings["llm.model"]);
-  const hasGeminiKey = Boolean(llmApiKey && llmApiKey.trim());
-  const hasOpenRouterKey = Boolean(openrouterApiKey && openrouterApiKey.trim());
-  const hasLlmKey = hasGeminiKey || hasOpenRouterKey;
-  const bothLlmProvidersConfigured = hasGeminiKey && hasOpenRouterKey;
-  const geminiModelMeta = getLlmModelMeta(llmModelId);
-  const primaryDisplayName =
-    llmProvider === "openrouter"
-      ? hasOpenRouterKey
-        ? OPENROUTER_DISPLAY_NAME
-        : geminiModelMeta.displayName
-      : hasGeminiKey
-        ? geminiModelMeta.displayName
-        : OPENROUTER_DISPLAY_NAME;
-  const fallbackDisplayName =
-    primaryDisplayName === OPENROUTER_DISPLAY_NAME ? geminiModelMeta.displayName : OPENROUTER_DISPLAY_NAME;
-  const openSettings = useUiStore((s) => s.openSettings);
-  const settingsOpen = useUiStore((s) => s.settingsSection !== null);
 
   const dragSnapshotRef = useRef<EditorSnapshot | null>(null);
   const textBatchTimerRef = useRef<number | null>(null);
@@ -610,10 +576,6 @@ export function PresentationEditorModal({
     setPast([]);
     setFuture([]);
     setDiscardConfirmOpen(false);
-    setAiPanelOpen(true);
-    setAiPrompt("");
-    setAiRunning(false);
-    setAiFeedback(null);
 
     if (assetId === null) {
       setLoading(false);
@@ -895,7 +857,7 @@ export function PresentationEditorModal({
 
   const performSave = useCallback(
     async (saveAsCopy = false): Promise<boolean> => {
-      if (stateRef.current.saving || aiRunning || loading || loadError) return false;
+      if (stateRef.current.saving || loading || loadError) return false;
       const wasNewOrCopy = currentAssetId === null || saveAsCopy;
       setSaving(true);
       try {
@@ -933,7 +895,7 @@ export function PresentationEditorModal({
         setSaving(false);
       }
     },
-    [aiRunning, currentAssetId, deckHeight, deckWidth, folderPath, loadError, loading, onSaved],
+    [currentAssetId, deckHeight, deckWidth, folderPath, loadError, loading, onSaved],
   );
 
   function requestClose() {
@@ -944,74 +906,9 @@ export function PresentationEditorModal({
     onOpenChange(false);
   }
 
-  async function handleAiGenerate(): Promise<void> {
-    const trimmed = aiPrompt.trim();
-    if (!trimmed || aiRunning || !hasLlmKey) return;
-    setAiRunning(true);
-    setAiFeedback(null);
-    setEditingTextId(null);
-
-    try {
-      const response = await api.llm.generatePresentation({
-        prompt: trimmed,
-        title: stateRef.current.title,
-        isNewDeck: currentAssetId === null,
-        activeSlideIndex: stateRef.current.activeSlideIdx,
-        slides: summarizeDeckForAi(stateRef.current.slides, deckWidth, deckHeight),
-      });
-
-      if (response.refused) {
-        setAiFeedback({ kind: "refused", message: response.message });
-        return;
-      }
-
-      if (response.operations.length === 0) {
-        setAiFeedback({ kind: "applied", message: response.message, changedCount: 0 });
-        return;
-      }
-
-      const applied = applyPresentationAiOperations({
-        title: stateRef.current.title,
-        slides: stateRef.current.slides,
-        activeSlideIdx: stateRef.current.activeSlideIdx,
-        deckWidth,
-        deckHeight,
-        isExistingDeck: currentAssetId !== null,
-        operations: response.operations,
-        makeUid: nextUid,
-      });
-
-      if (applied.changedCount > 0) {
-        pushHistory();
-        setTitle(applied.title);
-        setSlides(applied.slides);
-        setActiveSlideIdx(applied.activeSlideIdx);
-        setSelectedElId(null);
-        setEditingTextId(null);
-      }
-
-      setAiPrompt("");
-      const feedbackMsg = response.usedFallback
-        ? `${response.message} (Switched automatically to ${response.modelDisplayName})`
-        : response.message;
-      setAiFeedback({
-        kind: "applied",
-        message: feedbackMsg,
-        changedCount: applied.changedCount,
-      });
-    } catch (error) {
-      setAiFeedback({
-        kind: "error",
-        message: describeError(error, "Could not generate presentation changes."),
-      });
-    } finally {
-      setAiRunning(false);
-    }
-  }
-
   // Global keyboard shortcuts inside the editor
   useEffect(() => {
-    if (!open || settingsOpen) return;
+    if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
       const isTyping =
@@ -1046,7 +943,7 @@ export function PresentationEditorModal({
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleDeleteElement, handleRedo, handleUndo, open, performSave, settingsOpen]);
+  }, [handleDeleteElement, handleRedo, handleUndo, open, performSave]);
 
   const fontOptions = useMemo(() => {
     const fonts = new Set(FONT_OPTIONS);
@@ -1138,7 +1035,7 @@ export function PresentationEditorModal({
               </Button>
               <Button
                 data-testid="ppt-editor-add-image"
-                disabled={loading || !!loadError || !activeSlide || aiRunning}
+                disabled={loading || !!loadError || !activeSlide}
                 onClick={() => void handleAddImage()}
                 size="sm"
                 variant="outline"
@@ -1146,22 +1043,11 @@ export function PresentationEditorModal({
                 <Icon name="image" />
                 Add image
               </Button>
-              <Button
-                aria-pressed={aiPanelOpen}
-                data-testid="ppt-editor-ai-toggle"
-                disabled={loading || !!loadError}
-                onClick={() => setAiPanelOpen((v) => !v)}
-                size="sm"
-                variant={aiPanelOpen ? "primary" : "outline"}
-              >
-                <Icon name="sparkles" />
-                AI
-              </Button>
               <span aria-hidden="true" className="mx-1 h-5 w-px bg-border" />
               {currentAssetId !== null ? (
                 <Button
                   data-testid="ppt-editor-save-copy"
-                  disabled={saving || aiRunning || loading || !!loadError}
+                  disabled={saving || loading || !!loadError}
                   onClick={() => void performSave(true)}
                   size="sm"
                   variant="outline"
@@ -1172,7 +1058,7 @@ export function PresentationEditorModal({
               ) : null}
               <Button
                 data-testid="ppt-editor-save"
-                disabled={loading || !!loadError || aiRunning || (!dirty && currentAssetId !== null)}
+                disabled={loading || !!loadError || (!dirty && currentAssetId !== null)}
                 loading={saving}
                 onClick={() => void performSave(false)}
                 size="sm"
@@ -1337,192 +1223,71 @@ export function PresentationEditorModal({
                 </div>
               </aside>
 
-              {/* Center stage + AI slide builder bar */}
-              <div className="flex min-w-0 flex-1 flex-col overflow-hidden">
-                <main
-                  className="flex min-h-0 flex-1 items-center justify-center overflow-hidden bg-card p-6"
-                  onPointerDown={(e) => {
-                    if (e.target === e.currentTarget) {
-                      setSelectedElId(null);
-                      setEditingTextId(null);
-                    }
-                  }}
-                >
-                  {activeSlide ? (
-                    <div
-                      className="flex h-full w-full items-center justify-center"
-                      style={{ containerType: "size" }}
-                    >
-                      <div
-                        style={{
-                          width: `min(100cqw, ${deckWidth / deckHeight} * 100cqh)`,
-                        }}
-                      >
-                        <SlideCanvas
-                          deckHeight={deckHeight}
-                          deckId={deckId}
-                          deckWidth={deckWidth}
-                          editingTextId={editingTextId}
-                          interactive={!aiRunning}
-                          onBeginGeometryDrag={() => {
-                            dragSnapshotRef.current = {
-                              title: stateRef.current.title,
-                              slides: stateRef.current.slides,
-                            };
-                          }}
-                          onCommitGeometryDrag={() => {
-                            if (dragSnapshotRef.current) {
-                              pushHistory(dragSnapshotRef.current);
-                              dragSnapshotRef.current = null;
-                            }
-                          }}
-                          onLiveGeometryChange={(elId, frame) => {
-                            updateSelectedElement(
-                              elId,
-                              (el) => ({ ...el, ...frame, dirty: true }),
-                              { recordUndo: false },
-                            );
-                          }}
-                          onLiveTextChange={(elId, nextText) => {
-                            updateSelectedElement(
-                              elId,
-                              (el) =>
-                                el.kind === "text"
-                                  ? { ...el, text: nextText, dirty: true, textDirty: true }
-                                  : el,
-                              { coalesceText: true },
-                            );
-                          }}
-                          onSelectElement={setSelectedElId}
-                          onStartEditText={setEditingTextId}
-                          onStopEditText={() => setEditingTextId(null)}
-                          selectedElementId={selectedElId}
-                          slide={activeSlide}
-                        />
-                      </div>
-                    </div>
-                  ) : null}
-                </main>
-
-                {aiPanelOpen ? (
-                  <section
-                    aria-label="AI Slide Builder"
-                    className="shrink-0 border-t border-border bg-surface px-4 py-2.5"
-                    data-testid="ppt-editor-ai-bar"
+              {/* Center stage */}
+              <main
+                className="flex min-w-0 flex-1 items-center justify-center overflow-hidden bg-card p-6"
+                onPointerDown={(e) => {
+                  if (e.target === e.currentTarget) {
+                    setSelectedElId(null);
+                    setEditingTextId(null);
+                  }
+                }}
+              >
+                {activeSlide ? (
+                  <div
+                    className="flex h-full w-full items-center justify-center"
+                    style={{ containerType: "size" }}
                   >
-                    {aiRunning ? (
-                      <div
-                        className="mb-2 flex items-center gap-2 rounded-md border border-accent/40 bg-accent/10 px-3 py-1.5 text-xs text-foreground"
-                        data-testid="ppt-editor-ai-thinking"
-                      >
-                        <Icon className="size-3.5 animate-spin text-accent-ink" name="spinner" />
-                        <span>
-                          Thinking &amp; building slides with {primaryDisplayName}
-                          {bothLlmProvidersConfigured ? ` (${fallbackDisplayName} ready as backup)` : ""}…
-                        </span>
-                      </div>
-                    ) : aiFeedback ? (
-                      <div
-                        className={cn(
-                          "mb-2 flex items-center justify-between gap-2 rounded-md border px-3 py-1.5 text-xs",
-                          aiFeedback.kind === "error"
-                            ? "border-danger/40 bg-danger/10 text-danger-ink"
-                            : aiFeedback.kind === "refused"
-                              ? "border-amber-500/40 bg-amber-500/10 text-amber-200"
-                              : "border-accent/40 bg-accent/10 text-foreground",
-                        )}
-                        data-testid="ppt-editor-ai-feedback"
-                      >
-                        <span className="min-w-0 flex-1 truncate" title={aiFeedback.message}>
-                          {aiFeedback.message}
-                        </span>
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          {aiFeedback.kind === "applied" && aiFeedback.changedCount > 0 && past.length > 0 ? (
-                            <Button
-                              data-testid="ppt-editor-ai-undo"
-                              onClick={() => {
-                                handleUndo();
-                                setAiFeedback(null);
-                              }}
-                              size="xs"
-                              variant="outline"
-                            >
-                              Undo AI changes
-                            </Button>
-                          ) : null}
-                          <IconButton
-                            aria-label="Dismiss AI message"
-                            className="size-5"
-                            onClick={() => setAiFeedback(null)}
-                            size="xs"
-                            variant="ghost"
-                          >
-                            <Icon className="size-3" name="close" />
-                          </IconButton>
-                        </div>
-                      </div>
-                    ) : null}
-
-                    {hasLlmKey ? (
-                      <div className="flex items-center gap-2">
-                        <span
-                          className="inline-flex shrink-0 items-center gap-1 rounded border border-border bg-background px-2 py-1 text-2xs font-medium text-muted-foreground"
-                          title={
-                            bothLlmProvidersConfigured
-                              ? `Primary: ${primaryDisplayName} · Automatic backup: ${fallbackDisplayName}`
-                              : `Using ${primaryDisplayName}`
+                    <div
+                      style={{
+                        width: `min(100cqw, ${deckWidth / deckHeight} * 100cqh)`,
+                      }}
+                    >
+                      <SlideCanvas
+                        deckHeight={deckHeight}
+                        deckId={deckId}
+                        deckWidth={deckWidth}
+                        editingTextId={editingTextId}
+                        interactive
+                        onBeginGeometryDrag={() => {
+                          dragSnapshotRef.current = {
+                            title: stateRef.current.title,
+                            slides: stateRef.current.slides,
+                          };
+                        }}
+                        onCommitGeometryDrag={() => {
+                          if (dragSnapshotRef.current) {
+                            pushHistory(dragSnapshotRef.current);
+                            dragSnapshotRef.current = null;
                           }
-                        >
-                          <Icon className="size-3 text-accent-ink" name="sparkles" />
-                          {primaryDisplayName}
-                        </span>
-                        <Input
-                          aria-label="AI presentation prompt"
-                          className="h-8 flex-1 text-xs"
-                          data-testid="ppt-editor-ai-prompt"
-                          disabled={aiRunning}
-                          onChange={(e) => setAiPrompt(e.target.value)}
-                          onKeyDown={(e) => {
-                            if (e.key === "Enter" && !e.shiftKey && aiPrompt.trim()) {
-                              e.preventDefault();
-                              void handleAiGenerate();
-                            }
-                          }}
-                          placeholder="Describe slides to create or edit (e.g. 'Create a 4-slide Sunday welcome presentation')…"
-                          value={aiPrompt}
-                        />
-                        <Button
-                          data-testid="ppt-editor-ai-send"
-                          disabled={aiRunning || !aiPrompt.trim()}
-                          loading={aiRunning}
-                          loadingLabel="Working…"
-                          onClick={() => void handleAiGenerate()}
-                          size="sm"
-                          variant="primary"
-                        >
-                          <Icon name="sparkles" />
-                          Generate
-                        </Button>
-                      </div>
-                    ) : (
-                      <div className="flex items-center justify-between gap-3 text-xs text-muted-foreground">
-                        <span className="flex items-center gap-1.5">
-                          <Icon className="size-3.5 text-accent-ink" name="sparkles" />
-                          Add a Google AI Studio or OpenRouter API key to generate or edit slides with AI.
-                        </span>
-                        <Button
-                          data-testid="ppt-editor-ai-open-settings"
-                          onClick={() => openSettings("llm")}
-                          size="xs"
-                          variant="outline"
-                        >
-                          Open LLM API Settings
-                        </Button>
-                      </div>
-                    )}
-                  </section>
+                        }}
+                        onLiveGeometryChange={(elId, frame) => {
+                          updateSelectedElement(
+                            elId,
+                            (el) => ({ ...el, ...frame, dirty: true }),
+                            { recordUndo: false },
+                          );
+                        }}
+                        onLiveTextChange={(elId, nextText) => {
+                          updateSelectedElement(
+                            elId,
+                            (el) =>
+                              el.kind === "text"
+                                ? { ...el, text: nextText, dirty: true, textDirty: true }
+                                : el,
+                            { coalesceText: true },
+                          );
+                        }}
+                        onSelectElement={setSelectedElId}
+                        onStartEditText={setEditingTextId}
+                        onStopEditText={() => setEditingTextId(null)}
+                        selectedElementId={selectedElId}
+                        slide={activeSlide}
+                      />
+                    </div>
+                  </div>
                 ) : null}
-              </div>
+              </main>
 
               {/* Right inspector */}
               <Inspector id="presentation-editor" label="Presentation inspector">

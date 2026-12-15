@@ -36,14 +36,6 @@ import {
 } from "./stage";
 import { isRecord, isSceneBackground } from "../style-validators";
 import { isAudioOutputChoice, type AudioOutputChoice } from "./audio";
-import {
-  DEFAULT_LLM_MODEL,
-  DEFAULT_LLM_PROVIDER,
-  LLM_MODEL_IDS,
-  LLM_PROVIDER_IDS,
-  type LlmModelId,
-  type LlmProviderId,
-} from "./llm";
 import { LOGO_URL } from "../urls";
 import { PROJECTOR_FIT_MAX_SCREENS, PROJECTOR_FIT_MIN } from "./display";
 import {
@@ -254,14 +246,6 @@ export type SettingsMap = {
   "backgrounds.active": ActiveBackground;
   /** The operator's own Pixabay API key for Settings › Image Finder; kept only in this profile. */
   "images.pixabayKey": string | null;
-  /** Which configured AI provider runs first (`"gemini"` or `"openrouter"`). The other serves as seamless fallback. */
-  "llm.provider": LlmProviderId;
-  /** The operator's Google AI Studio API key for Settings › LLM API; kept only in this profile. */
-  "llm.apiKey": string | null;
-  /** The operator's OpenRouter API key (`openrouter/free`) for Settings › LLM API; kept only in this profile. */
-  "llm.openrouterApiKey": string | null;
-  /** Selected Gemini model ID used for in-app AI presentation generation. */
-  "llm.model": LlmModelId;
   /** The phone remote (Settings ▸ Remote): off until the operator turns it on. */
   "remote.enabled": boolean;
   /** The port the phone remote listens on, on every network of this computer. */
@@ -409,10 +393,6 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   "backgrounds.migrated": false,
   "backgrounds.active": DEFAULT_ACTIVE_BACKGROUND,
   "images.pixabayKey": null,
-  "llm.provider": DEFAULT_LLM_PROVIDER,
-  "llm.apiKey": null,
-  "llm.openrouterApiKey": null,
-  "llm.model": DEFAULT_LLM_MODEL,
   "remote.enabled": false,
   "remote.port": 9999,
   "remote.key": null,
@@ -589,10 +569,6 @@ export const SETTINGS_VALIDATORS: Record<keyof SettingsMap, (value: unknown) => 
   "backgrounds.migrated": isBoolean,
   "backgrounds.active": isActiveBackground,
   "images.pixabayKey": (v) => v === null || (typeof v === "string" && v.length <= 200),
-  "llm.provider": isOneOf(LLM_PROVIDER_IDS),
-  "llm.apiKey": (v) => v === null || (typeof v === "string" && v.length <= 300),
-  "llm.openrouterApiKey": (v) => v === null || (typeof v === "string" && v.length <= 300),
-  "llm.model": isOneOf(LLM_MODEL_IDS),
   "remote.enabled": isBoolean,
   "remote.port": (v) => typeof v === "number" && Number.isInteger(v) && v >= 1024 && v <= 65535,
   "remote.key": (v) => v === null || (typeof v === "string" && /^[0-9a-f]{32,128}$/.test(v)),
@@ -662,14 +638,6 @@ const normalizeAudioOutput = (v: unknown): AudioOutputChoice | null =>
 export const SETTINGS_NORMALIZERS: {
   [K in keyof SettingsMap]?: (value: unknown) => SettingsMap[K];
 } = {
-  "llm.provider": (v) =>
-    typeof v === "string" && (LLM_PROVIDER_IDS as readonly string[]).includes(v)
-      ? (v as LlmProviderId)
-      : DEFAULT_LLM_PROVIDER,
-  "llm.model": (v) =>
-    typeof v === "string" && (LLM_MODEL_IDS as readonly string[]).includes(v)
-      ? (v as LlmModelId)
-      : DEFAULT_LLM_MODEL,
   "bible.style": normalizeBibleStyle,
   "songs.style": normalizeSongTheme,
   "backgrounds.active": normalizeActiveBackground,

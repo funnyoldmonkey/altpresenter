@@ -78,7 +78,6 @@ import {
   SkipBack,
   SkipForward,
   SlidersHorizontal,
-  Sparkles,
   Speaker,
   Square,
   Star,
@@ -200,7 +199,6 @@ const icons = {
   youtube: Youtube,
   /** The phone remote (Settings ▸ Remote, the top bar's «connected» mark). */
   smartphone: Smartphone,
-  sparkles: Sparkles,
 } satisfies Record<string, LucideIcon>;
 
 export type IconName = keyof typeof icons;

@@ -20,7 +20,12 @@ type EmptyStateProps = HTMLAttributes<HTMLDivElement> & {
  *  way it does through a flex column. */
 export function EmptyState({ action, className, description, icon, title, tone = "neutral", ...props }: EmptyStateProps) {
   return (
-    <div className="absolute inset-0 flex items-center justify-center">
+    <div
+      className={cn(
+        "absolute inset-0 flex items-center justify-center",
+        !action && "pointer-events-none select-none",
+      )}
+    >
       <div
         className={cn(
           // No box: a dashed outline is what a drop zone looks like, and most

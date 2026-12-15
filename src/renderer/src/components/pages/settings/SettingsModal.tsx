@@ -12,7 +12,6 @@ import { ImagesSection } from "./sections/images-section";
 import { RemoteSection } from "./sections/remote-section";
 import { MotionSection } from "./sections/motion-section";
 import { YoutubeSection } from "./sections/youtube-section";
-import { LlmSection } from "./sections/llm-section";
 import { BackupsSection } from "./sections/backups-section";
 import { ScreensSection } from "./sections/screens-section";
 import { SoundSection } from "./sections/sound-section";
@@ -41,7 +40,6 @@ const SECTION_PAGES: Record<SettingsSection, (active: boolean) => ReactNode> = {
   images: () => <ImagesSection />,
   motion: () => <MotionSection />,
   youtube: () => <YoutubeSection />,
-  llm: () => <LlmSection />,
   backups: () => <BackupsSection />,
   about: () => <AboutSection />,
 };
@@ -90,7 +88,6 @@ export function SettingsModal() {
     { icon: "image", label: t("settings.sections.images"), value: "images" },
     { icon: "loop", label: t("settings.sections.motion"), value: "motion" },
     { icon: "youtube", label: t("settings.sections.youtube"), value: "youtube" },
-    { icon: "sparkles", label: "LLM API", value: "llm" },
     { icon: "backup", label: t("settings.sections.backups"), value: "backups" },
     { icon: "info", label: t("settings.sections.about"), value: "about" },
   ];

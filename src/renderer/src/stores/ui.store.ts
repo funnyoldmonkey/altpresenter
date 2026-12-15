@@ -15,7 +15,6 @@ export type SettingsSection =
   | "images"
   | "motion"
   | "youtube"
-  | "llm"
   | "backups"
   | "about";
 

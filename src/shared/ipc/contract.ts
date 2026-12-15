@@ -16,13 +16,6 @@ import type {
 } from "../types/lyrics";
 import type { ImageDestination, ImageDownloadRequest, ImageDownloadResult, ImageSearchResponse } from "../types/images";
 import type { MotionDownloadProgress, MotionDownloadRequest, MotionDownloadResult, MotionSearchResponse } from "../types/motion";
-import type {
-  LlmProviderId,
-  LlmTestKeyRequest,
-  LlmTestKeyResponse,
-  PresentationAiRequest,
-  PresentationAiResponse,
-} from "../types/llm";
 import type { RemoteRequest, RemoteResponse, RemoteState, RemoteStatus } from "../types/remote";
 import type { DisplayInfo, ProjectorFit } from "../types/display";
 import type {
@@ -592,11 +585,6 @@ export type IpcContract = {
   "deckEditor:save": { req: DeckEditorSaveRequest; res: DeckEditorSaveResponse };
   "deckEditor:convertPpt": { req: { assetId: number; folderPath: string | null }; res: DeckEditorSaveResponse };
   "deckEditor:pickImage": { req: void; res: DeckEditorPickedImage | null };
-
-  /** Settings › LLM API + AI Slide Builder inside the Presentation Editor. */
-  "llm:openKeyPage": { req: { provider?: LlmProviderId } | undefined; res: void };
-  "llm:testKey": { req: LlmTestKeyRequest; res: LlmTestKeyResponse };
-  "llm:generatePresentation": { req: PresentationAiRequest; res: PresentationAiResponse };
 };
 
 export type IpcChannel = keyof IpcContract;

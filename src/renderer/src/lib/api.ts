@@ -29,7 +29,6 @@ import type { ImageDestination, ImageDownloadRequest } from "@shared/types/image
 import type { MotionDownloadRequest } from "@shared/types/motion";
 import type { RemoteResponse, RemoteState } from "@shared/types/remote";
 import type { DeckEditorSaveRequest } from "@shared/types/deck-editor";
-import type { LlmProviderId, LlmTestKeyRequest, PresentationAiRequest } from "@shared/types/llm";
 
 /** Thin per-domain facade over `invoke` — pure readability sugar in the
  *  renderer, not a second definition of the contract: every method's types
@@ -290,11 +289,5 @@ export const api = {
     convertPpt: (assetId: number, folderPath: string | null) =>
       invoke("deckEditor:convertPpt", { assetId, folderPath }),
     pickImage: () => invoke("deckEditor:pickImage", undefined),
-  },
-  llm: {
-    openKeyPage: (provider?: LlmProviderId) =>
-      invoke("llm:openKeyPage", provider !== undefined ? { provider } : undefined),
-    testKey: (req: LlmTestKeyRequest = {}) => invoke("llm:testKey", req),
-    generatePresentation: (req: PresentationAiRequest) => invoke("llm:generatePresentation", req),
   },
 };

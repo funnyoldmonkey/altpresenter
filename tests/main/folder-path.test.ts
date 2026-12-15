@@ -9,20 +9,20 @@ describe("folder-path searchLocationLabel", () => {
     expect(searchLocationLabel("/Users/team/Videos", "/Users/team/Videos/intro.mp4")).toBe("Videos");
   });
 
-  test("returns full relative subfolder path for nested matches (Windows & POSIX)", () => {
+  test("returns immediate containing folder name for nested matches (Windows & POSIX)", () => {
     expect(
       searchLocationLabel(
         "C:\\Worship\\Presentations",
         "C:\\Worship\\Presentations\\2026\\December\\Week 2\\Sermon.pptx",
       ),
-    ).toBe("2026 / December / Week 2");
+    ).toBe("Week 2");
 
     expect(
       searchLocationLabel(
         "/Users/team/Images",
         "/Users/team/Images/Sunday/Youth/flyer.png",
       ),
-    ).toBe("Sunday / Youth");
+    ).toBe("Youth");
   });
 
   test("handles matched subfolders cleanly", () => {
@@ -38,7 +38,7 @@ describe("folder-path searchLocationLabel", () => {
     expect(relativeSubfolderLabel("C:\\Worship\\Media", "c:\\worship\\media")).toBe("");
   });
 
-  test("handles deeply nested numeric subfolders (5-6 levels deep) accurately", () => {
+  test("handles deeply nested numeric subfolders accurately", () => {
     expect(
       relativeSubfolderLabel(
         "C:\\Worship\\Videos",
@@ -50,6 +50,6 @@ describe("folder-path searchLocationLabel", () => {
         "C:\\Worship\\Videos",
         "C:\\Worship\\Videos\\1\\2\\3\\4\\5\\clip.mp4",
       ),
-    ).toBe("1 / 2 / 3 / 4 / 5");
+    ).toBe("5");
   });
 });

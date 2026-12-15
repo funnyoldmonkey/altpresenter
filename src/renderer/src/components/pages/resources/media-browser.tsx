@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useI18n, type MessageKey } from "@renderer/lib/i18n/i18n-provider";
 import {
   Button,
@@ -250,7 +250,10 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
   const [confirmRemoveFolder, setConfirmRemoveFolder] = useState<string | null>(null);
   /** Index range currently mounted by the virtualized grid (`end` exclusive). */
   const [visibleRange, setVisibleRange] = useState({ start: 0, end: 0 });
+  const dropZoneRef = useRef<HTMLDivElement>(null);
   const [isDragOver, setIsDragOver] = useState(false);
+  const isDragOverRef = useRef(false);
+  isDragOverRef.current = isDragOver;
   const [selectMode, setSelectMode] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
   const [confirmBatchDeleteOpen, setConfirmBatchDeleteOpen] = useState(false);
@@ -355,7 +358,7 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
   // Opening a folder reads it; its footer's refresh, and the window coming
   // back to the front, read it again (`FolderRefreshButton`).
   const refreshView = useCallback(() => {
-    if (currentFolder) void refreshFolder(kind, currentFolder);
+    if (currentFolder && !isDragOverRef.current) void refreshFolder(kind, currentFolder);
   }, [currentFolder, kind, refreshFolder]);
   useEffect(() => {
     if (isFolderView && currentFolder) refreshView();
@@ -576,80 +579,134 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
     };
   }, [isDragOver]);
 
-  function hasExternalFiles(e: DragEvent<HTMLDivElement>): boolean {
-    return Array.from(e.dataTransfer.types).includes("Files") || e.dataTransfer.files.length > 0;
+  const dndHandlerRef = useRef({
+    onDragEnter: (_e: globalThis.DragEvent) => {},
+    onDragOver: (_e: globalThis.DragEvent) => {},
+    onDragLeave: (_e: globalThis.DragEvent) => {},
+    onDrop: (_e: globalThis.DragEvent) => Promise.resolve(),
+  });
+
+  function hasExternalFiles(e: globalThis.DragEvent): boolean {
+    const dt = e.dataTransfer;
+    if (!dt) return false;
+    if (Array.from(dt.types).includes("Files")) return true;
+    if (dt.files.length > 0) return true;
+    return Array.from(dt.items).some((item) => item.kind === "file");
   }
 
-  function applyCopyDropEffect(e: DragEvent<HTMLDivElement>): void {
-    const allowed = e.dataTransfer.effectAllowed;
+  function applyCopyDropEffect(e: globalThis.DragEvent): void {
+    const dt = e.dataTransfer;
+    if (!dt) return;
+    const allowed = dt.effectAllowed;
     if (!allowed || allowed === "all" || allowed === "uninitialized" || allowed.toLowerCase().includes("copy")) {
-      e.dataTransfer.dropEffect = "copy";
+      dt.dropEffect = "copy";
     }
   }
 
-  function handleDragEnter(e: DragEvent<HTMLDivElement>) {
-    if (!hasExternalFiles(e)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    applyCopyDropEffect(e);
-    setIsDragOver(true);
-  }
+  dndHandlerRef.current = {
+    onDragEnter: (e) => {
+      if (!hasExternalFiles(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      applyCopyDropEffect(e);
+      setIsDragOver(true);
+    },
+    onDragOver: (e) => {
+      if (!hasExternalFiles(e)) return;
+      e.preventDefault();
+      e.stopPropagation();
+      applyCopyDropEffect(e);
+      if (!isDragOverRef.current) setIsDragOver(true);
+    },
+    onDragLeave: (e) => {
+      if (!hasExternalFiles(e)) return;
+      e.preventDefault();
+      const leavingTo = e.relatedTarget as Node | null;
+      if (leavingTo && dropZoneRef.current?.contains(leavingTo)) return;
+      setIsDragOver(false);
+    },
+    onDrop: async (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setIsDragOver(false);
+      if (!hasExternalFiles(e)) return;
 
-  function handleDragOver(e: DragEvent<HTMLDivElement>) {
-    if (!hasExternalFiles(e)) return;
-    e.preventDefault();
-    e.stopPropagation();
-    applyCopyDropEffect(e);
-    if (!isDragOver) setIsDragOver(true);
-  }
+      const dt = e.dataTransfer;
+      const droppedFiles: File[] = dt?.files && dt.files.length > 0
+        ? Array.from(dt.files)
+        : Array.from(dt?.items ?? [])
+            .filter((item) => item.kind === "file")
+            .map((item) => item.getAsFile())
+            .filter((file): file is File => file !== null);
 
-  function handleDragLeave(e: DragEvent<HTMLDivElement>) {
-    if (!hasExternalFiles(e)) return;
-    e.preventDefault();
-    // Ignore transitions across child elements (EmptyState, VirtualGrid rows, subfolder bar).
-    const leavingTo = e.relatedTarget as Node | null;
-    if (leavingTo && e.currentTarget.contains(leavingTo)) return;
-    setIsDragOver(false);
-  }
+      const paths = droppedFiles
+        .map((file) => {
+          try {
+            const resolved = window.worship.getPathForFile(file);
+            if (resolved) return resolved;
+          } catch {
+            // Ignore getPathForFile error for synthetic files
+          }
+          return (file as File & { path?: string }).path ?? "";
+        })
+        .filter(Boolean);
 
-  async function handleDrop(e: DragEvent<HTMLDivElement>) {
-    e.preventDefault();
-    e.stopPropagation();
-    setIsDragOver(false);
-    if (!hasExternalFiles(e)) return;
-
-    const paths = Array.from(e.dataTransfer.files, (file) => {
-      const resolved = window.worship.getPathForFile(file);
-      if (resolved) return resolved;
-      return (file as File & { path?: string }).path ?? "";
-    }).filter(Boolean);
-    if (paths.length === 0) return;
-
-    try {
-      const targetFolder = isFolderView ? currentFolder : null;
-      const result = await api.library.copyToFolder(kind, targetFolder, paths);
-      if (targetFolder) void refreshFolder(kind, targetFolder);
-      else void refresh(kind);
-      if (activeSearchKey) setSearchRefreshTick((n) => n + 1);
-      const count = result.copied.length;
-      if (count > 0) {
-        toast.success(
-          t("resources.dropCopied", {
-            count,
-            folder: targetFolder ? folderName(targetFolder) : t(`library.${kind}s`),
-          }),
-        );
-      } else if (result.skippedSameFolder > 0) {
-        toast.info("Already in this folder.");
-      } else if (result.skippedDirectories > 0) {
-        toast.warning("Only files can be dropped here.");
+      if (paths.length === 0) {
+        if (droppedFiles.length > 0) {
+          toast.warning("Could not read the dropped file path.");
+        }
+        return;
       }
-    } catch (error) {
-      toast.danger(error instanceof Error ? error.message : t("library.loadFailed"));
-    }
-  }
+
+      try {
+        const targetFolder = isFolderView ? currentFolder : null;
+        const result = await api.library.copyToFolder(kind, targetFolder, paths);
+        if (targetFolder) await refreshFolder(kind, targetFolder);
+        else await refresh(kind);
+        if (activeSearchKey) setSearchRefreshTick((n) => n + 1);
+        const count = result.copied.length;
+        if (count > 0) {
+          toast.success(
+            t("resources.dropCopied", {
+              count,
+              folder: targetFolder ? folderName(targetFolder) : t(`library.${kind}s`),
+            }),
+          );
+        } else if (result.skippedSameFolder > 0) {
+          toast.info("Already in this folder.");
+        } else if (result.skippedDirectories > 0) {
+          toast.warning("Only files can be dropped here.");
+        }
+      } catch (error) {
+        toast.danger(error instanceof Error ? error.message : t("library.loadFailed"));
+      }
+    },
+  };
+
+  useEffect(() => {
+    const el = dropZoneRef.current;
+    if (!el) return;
+    const onDragEnter = (e: globalThis.DragEvent) => dndHandlerRef.current.onDragEnter(e);
+    const onDragOver = (e: globalThis.DragEvent) => dndHandlerRef.current.onDragOver(e);
+    const onDragLeave = (e: globalThis.DragEvent) => dndHandlerRef.current.onDragLeave(e);
+    const onDrop = (e: globalThis.DragEvent) => {
+      void dndHandlerRef.current.onDrop(e);
+    };
+    el.addEventListener("dragenter", onDragEnter);
+    el.addEventListener("dragover", onDragOver);
+    el.addEventListener("dragleave", onDragLeave);
+    el.addEventListener("drop", onDrop);
+    return () => {
+      el.removeEventListener("dragenter", onDragEnter);
+      el.removeEventListener("dragover", onDragOver);
+      el.removeEventListener("dragleave", onDragLeave);
+      el.removeEventListener("drop", onDrop);
+    };
+  }, []);
 
   const destinationLabel = isFolderView && currentFolder ? folderName(currentFolder) : t(`library.${kind}s`);
+  const isInitialFolderLoad =
+    isFolderView && folderAssets === undefined && folderSubfolders === undefined;
   const hasAnyEntries = viewSubfolders.length > 0 || viewAssets.length > 0;
   const hasFilteredEntries = subfolders.length > 0 || assets.length > 0;
   const hasActiveProgress =
@@ -716,10 +773,7 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
       <div
         className="relative flex min-h-0 flex-1 flex-col"
         data-testid="media-drop-zone"
-        onDragEnter={handleDragEnter}
-        onDragLeave={handleDragLeave}
-        onDragOver={handleDragOver}
-        onDrop={(e) => void handleDrop(e)}
+        ref={dropZoneRef}
       >
         {isInSubfolder && currentFolder ? (
           <div
@@ -757,7 +811,7 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
           </div>
         ) : null}
         <PanelBody className="p-1.5" ref={bodyRef}>
-        {isWaitingForSearch || (!hasAnyEntries && status?.loading) ? (
+        {isWaitingForSearch || ((isInitialFolderLoad || (!isFolderView && !hasAnyEntries)) && status?.loading && !isDragOver) ? (
           <LoadingState progress={null} surface="panel" title={t("library.loading")} />
         ) : !activeSearchKey && !hasAnyEntries && status?.error ? (
           <LoadingState

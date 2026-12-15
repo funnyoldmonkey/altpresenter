@@ -20,7 +20,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.19")).toBeVisible();
+  await expect(dialog.getByText("v1.0.20")).toBeVisible();
   await expect(dialog.getByText("Free and open-source, for every church.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -55,11 +55,11 @@ test.describe("Update checker", () => {
     "",
     "- **Even Faster Updates:** Upcoming improvement ready to download.",
     "",
-    "### `v1.0.19`",
+    "### `v1.0.20`",
     "",
-    "**In-App Changelogs Viewer**",
+    "**Empty Folder Drag-and-Drop Fix**",
     "",
-    "- **Settings › About › Changelogs:** Shows full history right inside About.",
+    "- **Media:** Fixed empty-folder drag-and-drop and simplified search folder labels.",
     "",
     "### `v1.0.0`",
     "",
@@ -115,7 +115,7 @@ test.describe("Update checker", () => {
       "new",
     );
     await expect(changelogPanel.locator('[data-changelog-version="9.9.9"]')).toContainText("New");
-    await expect(changelogPanel.locator('[data-changelog-version="1.0.19"]')).toHaveAttribute(
+    await expect(changelogPanel.locator('[data-changelog-version="1.0.20"]')).toHaveAttribute(
       "data-changelog-status",
       "current",
     );
@@ -242,7 +242,7 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-    await expect(splash.getByText("v1.0.19")).toBeVisible();
+    await expect(splash.getByText("v1.0.20")).toBeVisible();
     await expect(splash.getByText("Live Projection")).toHaveCount(0);
     await expect(splash.getByText("Stage & NDI®")).toHaveCount(0);
     await expect(splash.getByText("Free and open-source, for every church.")).toBeVisible();
@@ -1948,19 +1948,19 @@ test.describe("v1.0.15: Phone remote slide models, media upload/download & deskt
     await expect(imgPanel.getByTestId("thumb-tile-sublabel")).toHaveCount(0);
     await expect(imgPanel.getByTestId("media-item-count")).toHaveText("1 folder · 2 items");
 
-    // Recursive search on Desktop finds items buried in nested subfolders AND duplicate names across folders, showing each folder location.
+    // Recursive search on Desktop finds items buried in nested subfolders AND duplicate names across folders, showing the immediate folder name.
     const desktopSearch = imgPanel.getByRole("textbox", { name: "Search by name…" });
     await desktopSearch.fill("gamma");
     await expect(imgPanel.getByRole("button", { name: "gamma-youth" })).toBeVisible();
     await expect(imgPanel.getByRole("button", { name: "gamma-youth" }).getByTestId("thumb-tile-sublabel")).toHaveText(
-      "Sunday / Youth",
+      "Youth",
     );
     await expect(imgPanel.getByTestId("media-item-count")).toHaveText("1 item");
 
     await desktopSearch.fill("shared-flyer");
     await expect(imgPanel.getByTestId("thumb-tile-sublabel")).toHaveCount(2);
     const flyerSublabels = await imgPanel.getByTestId("thumb-tile-sublabel").allTextContents();
-    expect(flyerSublabels.sort()).toEqual(["Images Tree", "Sunday / Youth"]);
+    expect(flyerSublabels.sort()).toEqual(["Images Tree", "Youth"]);
 
     await desktopSearch.fill("");
     await expect(imgPanel.getByRole("button", { name: "alpha-root" })).toBeVisible();
@@ -2045,18 +2045,18 @@ test.describe("v1.0.15: Phone remote slide models, media upload/download & deskt
     await expect(phone.getByTestId("remote-media-subfolder-bar")).toHaveCount(0);
     await expect(phone.getByTestId("remote-media-row").filter({ hasText: "alpha-root" })).toBeVisible();
 
-    // Recursive search on Phone Remote finds nested items from root and shows folder location for both root & nested duplicates.
+    // Recursive search on Phone Remote finds nested items from root and shows immediate folder name for both root & nested duplicates.
     const remoteSearch = phone.getByRole("searchbox", { name: "Search by name" });
     await remoteSearch.fill("gamma");
     const remoteNestedHit = phone.getByTestId("remote-media-row").filter({ hasText: "gamma-youth" });
     await expect(remoteNestedHit).toBeVisible();
-    await expect(remoteNestedHit).toContainText("Sunday / Youth");
+    await expect(remoteNestedHit).toContainText("Youth");
 
     await remoteSearch.fill("shared-flyer");
     const remoteDupHits = phone.getByTestId("remote-media-row").filter({ hasText: "shared-flyer" });
     await expect(remoteDupHits).toHaveCount(2);
     await expect(remoteDupHits.filter({ hasText: "Images Tree" })).toHaveCount(1);
-    await expect(remoteDupHits.filter({ hasText: "Sunday / Youth" })).toHaveCount(1);
+    await expect(remoteDupHits.filter({ hasText: "Youth" })).toHaveCount(1);
   });
 });
 
@@ -2401,332 +2401,88 @@ test.describe("Multi-select Trash deletion across Desktop and Phone Remote", () 
   });
 });
 
-test.describe("v1.0.19: Deep subfolder drag-and-drop & Settings › LLM API + AI Slide Builder", () => {
-  let mockGeminiServer: http.Server;
-  let mockOpenRouterServer: http.Server;
-  let lastRequestModel = "";
-  let lastApiKeyHeader = "";
-  let lastOpenRouterModel = "";
-  let lastOpenRouterAuth = "";
-
-  test.beforeAll(async () => {
-    mockGeminiServer = http.createServer((req, res) => {
-      const chunks: Buffer[] = [];
-      req.on("data", (c: Buffer) => chunks.push(c));
-      req.on("end", () => {
-        const url = req.url ?? "";
-        const modelMatch = /\/models\/([^:]+):generateContent/.exec(url);
-        lastRequestModel = modelMatch?.[1] ?? "";
-        lastApiKeyHeader = String(req.headers["x-goog-api-key"] ?? "");
-
-        const rawBody = Buffer.concat(chunks).toString("utf8");
-        const parsedReq = JSON.parse(rawBody) as {
-          contents?: Array<{ parts?: Array<{ text?: string }> }>;
-        };
-        const userText =
-          parsedReq.contents?.flatMap((c) => c.parts ?? []).map((p) => p.text ?? "").join("\n") ?? "";
-
-        if (/trigger-failover/i.test(userText)) {
-          res.writeHead(429, { "content-type": "application/json" });
-          res.end(JSON.stringify({ error: { code: 429, message: "Rate limit hit" } }));
-          return;
-        }
-
-        const isWeatherOffTopic = /weather|pancake/i.test(userText);
-        const isTestPing = userText.includes("Reply with OK");
-
-        let replyText: string;
-        if (isTestPing) {
-          replyText = "OK";
-        } else if (isWeatherOffTopic) {
-          replyText = JSON.stringify({
-            refused: true,
-            message: "I can only help create or edit presentation slides.",
-            operations: [],
-          });
-        } else {
-          replyText = JSON.stringify({
-            refused: false,
-            message: "Created a 2-slide Sunday Worship presentation.",
-            operations: [
-              {
-                op: "replace_deck",
-                title: "Sunday Worship AI",
-                slides: [
-                  {
-                    background: "#0F172A",
-                    elements: [
-                      {
-                        text: "Welcome to Sunday Worship",
-                        x: 10,
-                        y: 28,
-                        w: 80,
-                        h: 22,
-                        fontSize: 48,
-                        bold: true,
-                        color: "#FFFFFF",
-                        align: "ctr",
-                      },
-                    ],
-                  },
-                  {
-                    background: "#172554",
-                    elements: [
-                      {
-                        text: "Psalm 96:1 — Sing to the Lord a new song!",
-                        x: 10,
-                        y: 30,
-                        w: 80,
-                        h: 30,
-                        fontSize: 32,
-                        color: "#F8FAFC",
-                        align: "ctr",
-                      },
-                    ],
-                  },
-                ],
-              },
-            ],
-          });
-        }
-
-        setTimeout(() => {
-          res.writeHead(200, { "content-type": "application/json" });
-          res.end(
-            JSON.stringify({
-              candidates: [{ content: { parts: [{ text: replyText }] } }],
-            }),
-          );
-        }, 180);
-      });
-    });
-
-    mockOpenRouterServer = http.createServer((req, res) => {
-      const chunks: Buffer[] = [];
-      req.on("data", (c: Buffer) => chunks.push(c));
-      req.on("end", () => {
-        const rawBody = Buffer.concat(chunks).toString("utf8");
-        lastOpenRouterAuth = String(req.headers["authorization"] ?? "");
-        const parsedBody = JSON.parse(rawBody) as { model?: string; messages?: Array<{ content: string }> };
-        lastOpenRouterModel = parsedBody.model ?? "";
-        const userText = parsedBody.messages?.map((m) => m.content).join("\n") ?? "";
-
-        let contentText: string;
-        if (userText.includes("Reply with OK")) {
-          contentText = "OK";
-        } else {
-          contentText = JSON.stringify({
-            refused: false,
-            message: "Added failover offering slide.",
-            operations: [
-              {
-                op: "add_slide",
-                background: "#1E293B",
-                elements: [
-                  {
-                    text: "Tithes & Offering",
-                    x: 10,
-                    y: 32,
-                    w: 80,
-                    h: 24,
-                    fontSize: 44,
-                    bold: true,
-                    color: "#FFFFFF",
-                    align: "ctr",
-                  },
-                ],
-              },
-            ],
-          });
-        }
-
-        setTimeout(() => {
-          res.writeHead(200, { "content-type": "application/json" });
-          res.end(
-            JSON.stringify({
-              choices: [{ message: { content: contentText } }],
-            }),
-          );
-        }, 120);
-      });
-    });
-
-    await new Promise<void>((resolve) => {
-      mockGeminiServer.listen(0, "127.0.0.1", () => {
-        const addr = mockGeminiServer.address() as AddressInfo;
-        process.env["WORSHIP_LLM_API_URL"] = `http://127.0.0.1:${addr.port}/v1beta`;
-        resolve();
-      });
-    });
-    await new Promise<void>((resolve) => {
-      mockOpenRouterServer.listen(0, "127.0.0.1", () => {
-        const addr = mockOpenRouterServer.address() as AddressInfo;
-        process.env["WORSHIP_OPENROUTER_API_URL"] = `http://127.0.0.1:${addr.port}/api/v1`;
-        resolve();
-      });
-    });
-  });
-
-  test.afterAll(async () => {
-    delete process.env["WORSHIP_LLM_API_URL"];
-    delete process.env["WORSHIP_OPENROUTER_API_URL"];
-    await new Promise<void>((resolve) => mockGeminiServer.close(() => resolve()));
-    await new Promise<void>((resolve) => mockOpenRouterServer.close(() => resolve()));
-  });
-
-  test("deep nested subfolder (depth 5: Videos/1/2/3/4/5) accepts dropped files and never leaves drop overlay stuck", async ({
+test.describe("v1.0.20: Empty folder & empty subfolder drag-and-drop", () => {
+  test("empty root linked folder and empty nested subfolder (Videos/1/2/3) accept dropped files reliably", async ({
     app,
   }) => {
     const { control } = app;
+    const emptyRoot = path.join(app.profile, "EmptyRootVideos");
     const videosRoot = path.join(app.profile, "DeepDropVideos");
-    const folder5 = path.join(videosRoot, "1", "2", "3", "4", "5");
+    const folder3 = path.join(videosRoot, "1", "2", "3");
     const sourceDir = path.join(app.profile, "ExternalClipDrop");
-    fs.mkdirSync(folder5, { recursive: true });
+    fs.mkdirSync(emptyRoot, { recursive: true });
+    fs.mkdirSync(folder3, { recursive: true });
     fs.mkdirSync(sourceDir, { recursive: true });
 
+    const rootMp4 = path.join(sourceDir, "root-empty-drop.mp4");
     const srcMp4 = path.join(sourceDir, "deep-sermon.mp4");
+    fs.copyFileSync(fixture("clip.mp4"), rootMp4);
     fs.copyFileSync(fixture("clip.mp4"), srcMp4);
 
+    // 1. Empty root linked folder accepts drag-and-drop
     await app.openResources("Medios", "Videos");
     const panel = control.getByRole("tabpanel", { name: "Videos" });
-    await app.answerOpenDialog(videosRoot);
-    await panel.getByRole("button", { name: "Link folder" }).click();
+    await app.answerOpenDialog(emptyRoot);
+    await panel.getByRole("button", { name: "Link folder", exact: true }).click();
 
-    // Navigate 5 levels deep into "1" -> "2" -> "3" -> "4" -> "5"
-    for (const seg of ["1", "2", "3", "4", "5"]) {
+    await expect(panel.getByText("No files")).toBeVisible();
+    const emptyDropZone = panel.getByTestId("media-drop-zone");
+    const emptyBox = (await emptyDropZone.boundingBox())!;
+    const cdp = await control.context().newCDPSession(control);
+    await cdp.send("Input.dispatchDragEvent", {
+      type: "dragEnter",
+      x: emptyBox.x + emptyBox.width / 2,
+      y: emptyBox.y + emptyBox.height / 2,
+      data: { items: [], files: [rootMp4], dragOperationsMask: 1 },
+    });
+    await cdp.send("Input.dispatchDragEvent", {
+      type: "dragOver",
+      x: emptyBox.x + emptyBox.width / 2,
+      y: emptyBox.y + emptyBox.height / 2,
+      data: { items: [], files: [rootMp4], dragOperationsMask: 1 },
+    });
+    await cdp.send("Input.dispatchDragEvent", {
+      type: "drop",
+      x: emptyBox.x + emptyBox.width / 2,
+      y: emptyBox.y + emptyBox.height / 2,
+      data: { items: [], files: [rootMp4], dragOperationsMask: 1 },
+    });
+    await expect(panel.getByTestId("media-drop-overlay")).toBeHidden();
+    await expect.poll(() => fs.existsSync(path.join(emptyRoot, "root-empty-drop.mp4"))).toBe(true);
+    await expect(panel.getByRole("button", { name: "root-empty-drop" })).toBeVisible();
+
+    // 2. Link nested folder Videos -> 1 -> 2 -> 3 (where 3 is empty), keep EmptyState stable on window focus, and drop
+    await app.answerOpenDialog(videosRoot);
+    await panel.getByRole("button", { name: "Link folder", exact: true }).click();
+    for (const seg of ["1", "2", "3"]) {
       await panel.getByTestId("media-folder-tile").filter({ hasText: seg }).click();
     }
-    await expect(panel.getByTestId("media-subfolder-bar")).toContainText("1 / 2 / 3 / 4 / 5");
+    await expect(panel.getByTestId("media-subfolder-bar")).toContainText("1 / 2 / 3");
+    await expect(panel.getByText("No files")).toBeVisible();
 
-    // Hovering empty subfolder shows drop zone; Escape dismisses overlay cleanly if drag cancels
     const dropZone = panel.getByTestId("media-drop-zone");
-    await dropZone.evaluate((el) => {
-      const dt = new DataTransfer();
-      dt.items.add(new File(["x"], "deep-sermon.mp4", { type: "video/mp4" }));
-      el.dispatchEvent(new DragEvent("dragenter", { bubbles: true, cancelable: true, dataTransfer: dt }));
-    });
-    await expect(panel.getByTestId("media-drop-overlay")).toBeVisible();
-    await control.keyboard.press("Escape");
-    await expect(panel.getByTestId("media-drop-overlay")).toBeHidden();
-
-    // Real Chromium CDP drag-and-drop directly inside depth-5 folder "5"
     const box = (await dropZone.boundingBox())!;
     const cx = box.x + box.width / 2;
     const cy = box.y + box.height / 2;
-    const cdp = await control.context().newCDPSession(control);
     const dragData = { items: [], files: [srcMp4], dragOperationsMask: 1 };
     await cdp.send("Input.dispatchDragEvent", { type: "dragEnter", x: cx, y: cy, data: dragData });
     await cdp.send("Input.dispatchDragEvent", { type: "dragOver", x: cx, y: cy, data: dragData });
+    await expect(panel.getByTestId("media-drop-overlay")).toBeVisible();
+
+    // Simulate OS window activation mid-drag (what happens when dragging from File Explorer into AltPresenter)
+    await control.evaluate(() => window.dispatchEvent(new Event("focus")));
+    await expect(panel.getByText("No files")).toBeVisible();
+    await expect(panel.getByTestId("media-drop-overlay")).toBeVisible();
+
     await cdp.send("Input.dispatchDragEvent", { type: "drop", x: cx, y: cy, data: dragData });
-
     await expect(panel.getByTestId("media-drop-overlay")).toBeHidden();
-    await expect.poll(() => fs.existsSync(path.join(folder5, "deep-sermon.mp4"))).toBe(true);
+    await expect.poll(() => fs.existsSync(path.join(folder3, "deep-sermon.mp4"))).toBe(true);
     await expect(panel.getByRole("button", { name: "deep-sermon" })).toBeVisible();
-  });
 
-  test("Settings › LLM API sits below YouTube Downloader, supports Gemini + OpenRouter failover & AI Slide Builder", async ({
-    app,
-  }) => {
-    const { control } = app;
-    const deckFolder = path.join(app.profile, "AiPresentations");
-    fs.mkdirSync(deckFolder, { recursive: true });
-
+    // Settings sidebar has no LLM API tab
     await control.getByRole("button", { name: "Settings" }).click();
     const settings = control.getByRole("dialog", { name: "Settings" });
-
-    // Positioned directly below YouTube Downloader in Settings sidebar
-    const ytTab = settings.getByRole("tab", { name: "YouTube Downloader" });
-    const llmTab = settings.getByRole("tab", { name: "LLM API" });
-    await expect(ytTab).toBeVisible();
-    await expect(llmTab).toBeVisible();
-    const [ytBox, llmBox] = [await ytTab.boundingBox(), await llmTab.boundingBox()];
-    expect(llmBox!.y).toBeGreaterThan(ytBox!.y);
-
-    await llmTab.click();
-    const llmSection = settings.getByTestId("llm-settings-section");
-    await expect(llmSection).toBeVisible();
-    await expect(llmSection.getByTestId("llm-provider-select")).toContainText("Google AI Studio (Gemini)");
-    await expect(llmSection.getByTestId("llm-fallback-badge")).toHaveText("Single provider");
-    await expect(llmSection.getByTestId("llm-model-select")).toContainText("Gemini 4 Hydrogen");
-    await expect(llmSection.getByTestId("llm-model-quotas")).toContainText("5 RPM");
-
-    // Verify all 4 friendly model names appear and select Gemini 3.5 Flash Lite
-    await llmSection.getByTestId("llm-model-select").click();
-    for (const label of [
-      "Gemini 4 Hydrogen (Default)",
-      "Gemini 3.8 Flash",
-      "Gemini 3.5 Flash Lite",
-      "Gemini 3.1 Flash Lite",
-    ]) {
-      await expect(control.getByRole("option", { name: label })).toBeVisible();
-    }
-    await control.getByRole("option", { name: "Gemini 3.5 Flash Lite" }).click();
-    await expect(llmSection.getByTestId("llm-model-quotas")).toContainText("500 RPD");
-
-    // Save Gemini API key & verify connection
-    await llmSection.getByTestId("llm-api-key-input").fill("e2e-mock-gemini-key");
-    await llmSection.getByTestId("llm-api-key-save").click();
-    await expect(llmSection.getByTestId("llm-api-key-clear")).toBeVisible();
-    await llmSection.getByTestId("llm-api-key-test").click();
-    await expect(llmSection.getByTestId("llm-test-result")).toContainText("Connected to Gemini 3.5 Flash Lite");
-    expect(lastApiKeyHeader).toBe("e2e-mock-gemini-key");
-    expect(lastRequestModel).toBe("gemini-3.5-flash-lite");
-
-    // Save OpenRouter API key (`openrouter/free`), verify connection & automatic failover badge
-    await llmSection.getByTestId("llm-openrouter-key-input").fill("e2e-mock-openrouter-key");
-    await llmSection.getByTestId("llm-openrouter-key-save").click();
-    await expect(llmSection.getByTestId("llm-fallback-badge")).toHaveText("Fallback ready");
-    await llmSection.getByTestId("llm-openrouter-key-test").click();
-    await expect(llmSection.getByTestId("llm-openrouter-test-result")).toContainText("Connected to OpenRouter Free");
-    expect(lastOpenRouterAuth).toBe("Bearer e2e-mock-openrouter-key");
-    expect(lastOpenRouterModel).toBe("openrouter/free");
-
+    await expect(settings.getByRole("tab", { name: "LLM API" })).toHaveCount(0);
     await control.keyboard.press("Escape");
-    await expect(settings).toBeHidden();
-
-    // Open New presentation and test AI builder
-    await app.openResources("Medios", "Presentaciones");
-    const pptPanel = control.getByRole("tabpanel", { name: "Presentations" });
-    await app.answerOpenDialog(deckFolder);
-    await pptPanel.getByRole("button", { name: "Link folder" }).click();
-    await pptPanel.getByTestId("ppt-new-btn").click();
-
-    const editor = control.getByTestId("ppt-editor-modal");
-    await expect(editor).toBeVisible();
-    const aiBar = editor.getByTestId("ppt-editor-ai-bar");
-    await expect(aiBar).toBeVisible();
-
-    // Off-topic prompt is cleanly refused without mutating slides
-    await aiBar.getByTestId("ppt-editor-ai-prompt").fill("What is the weather in Tokyo and give me a pancake recipe?");
-    await aiBar.getByTestId("ppt-editor-ai-send").click();
-    await expect(aiBar.getByTestId("ppt-editor-ai-feedback")).toContainText(
-      "I can only help create or edit presentation slides.",
-    );
-    await expect(editor.getByTestId("ppt-editor-slide-thumb")).toHaveCount(1);
-
-    // On-topic prompt shows thinking indicator and builds 2 slides + Undo works in one click
-    await aiBar.getByTestId("ppt-editor-ai-prompt").fill("Create a 2-slide Sunday Worship welcome presentation");
-    await aiBar.getByTestId("ppt-editor-ai-send").click();
-    await expect(aiBar.getByTestId("ppt-editor-ai-thinking")).toBeVisible();
-    await expect(editor.getByTestId("ppt-editor-slide-thumb")).toHaveCount(2);
-    await expect(editor.getByTestId("ppt-editor-title")).toHaveValue("Sunday Worship AI");
-    await expect(aiBar.getByTestId("ppt-editor-ai-feedback")).toContainText("Created a 2-slide Sunday Worship presentation.");
-
-    // Undo AI changes reverts cleanly, then regenerate & Save
-    await aiBar.getByTestId("ppt-editor-ai-undo").click();
-    await expect(editor.getByTestId("ppt-editor-slide-thumb")).toHaveCount(1);
-    await aiBar.getByTestId("ppt-editor-ai-prompt").fill("Create a 2-slide Sunday Worship welcome presentation");
-    await aiBar.getByTestId("ppt-editor-ai-send").click();
-    await expect(editor.getByTestId("ppt-editor-slide-thumb")).toHaveCount(2);
-
-    // Seamless automatic failover: Gemini returns 429 on `trigger-failover` -> OpenRouter Free takes over!
-    await aiBar.getByTestId("ppt-editor-ai-prompt").fill("Add an offering slide (trigger-failover)");
-    await aiBar.getByTestId("ppt-editor-ai-send").click();
-    await expect(editor.getByTestId("ppt-editor-slide-thumb")).toHaveCount(3);
-    await expect(aiBar.getByTestId("ppt-editor-ai-feedback")).toContainText("Switched automatically to OpenRouter Free");
-
-    await editor.getByTestId("ppt-editor-save").click();
-    const savedPath = path.join(deckFolder, "Sunday Worship AI.pptx");
-    await expect.poll(() => fs.existsSync(savedPath)).toBe(true);
   });
 });

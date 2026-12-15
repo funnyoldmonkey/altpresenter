@@ -105,14 +105,12 @@ export function relativeSubfolderLabel(rootDir: string, currentDir: string): str
 }
 
 /**
- * Location label shown for a file or subfolder found under `searchRootDir`:
- * full relative parent path when inside a nested subfolder (e.g. `"2026 / December"`),
- * or the short name of `searchRootDir` when directly inside `searchRootDir`.
+ * Location label shown for a file or subfolder found during recursive search:
+ * returns only the immediate folder name containing `itemPath` (e.g. `"Youth"`,
+ * or `"2"` in `1 / 2`), keeping long folder names readable with ellipsis truncation.
  */
 export function searchLocationLabel(searchRootDir: string, itemPath: string): string {
   const parentDir = parentFolderOf(itemPath) ?? searchRootDir;
-  const rel = relativeSubfolderLabel(searchRootDir, parentDir);
-  if (rel) return rel;
-  const parsedRoot = parseDir(searchRootDir);
-  return parsedRoot.segments[parsedRoot.segments.length - 1] ?? (parsedRoot.root || searchRootDir);
+  const parsedParent = parseDir(parentDir);
+  return parsedParent.segments[parsedParent.segments.length - 1] ?? (parsedParent.root || parentDir);
 }
