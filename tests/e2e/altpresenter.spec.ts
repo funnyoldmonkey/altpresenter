@@ -20,7 +20,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.20")).toBeVisible();
+  await expect(dialog.getByText("v1.0.21")).toBeVisible();
   await expect(dialog.getByText("Free and open-source, for every church.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -55,11 +55,11 @@ test.describe("Update checker", () => {
     "",
     "- **Even Faster Updates:** Upcoming improvement ready to download.",
     "",
-    "### `v1.0.20`",
+    "### `v1.0.21`",
     "",
-    "**Empty Folder Drag-and-Drop Fix**",
+    "**Pro Presentation Design Tools & 20 Templates**",
     "",
-    "- **Media:** Fixed empty-folder drag-and-drop and simplified search folder labels.",
+    "- **Presentations:** Added 20 3-slide templates, shapes, lines, borders, gradients, layering, and App Media images.",
     "",
     "### `v1.0.0`",
     "",
@@ -115,7 +115,7 @@ test.describe("Update checker", () => {
       "new",
     );
     await expect(changelogPanel.locator('[data-changelog-version="9.9.9"]')).toContainText("New");
-    await expect(changelogPanel.locator('[data-changelog-version="1.0.20"]')).toHaveAttribute(
+    await expect(changelogPanel.locator('[data-changelog-version="1.0.21"]')).toHaveAttribute(
       "data-changelog-status",
       "current",
     );
@@ -242,7 +242,7 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-    await expect(splash.getByText("v1.0.20")).toBeVisible();
+    await expect(splash.getByText("v1.0.21")).toBeVisible();
     await expect(splash.getByText("Live Projection")).toHaveCount(0);
     await expect(splash.getByText("Stage & NDI®")).toHaveCount(0);
     await expect(splash.getByText("Free and open-source, for every church.")).toBeVisible();
@@ -998,14 +998,16 @@ test.describe("Image Finder (Pixabay)", () => {
     expect(names[lyricsAt + 1]).toContain("Image Finder");
     await settings.getByRole("tab", { name: "Image Finder" }).click();
 
-    // No key yet: searching is off and the panel says why.
-    await expect(settings.getByTestId("image-finder-key-required")).toBeVisible();
-    await expect(settings.getByTestId("image-finder-search-btn")).toBeDisabled();
+    // Built-in default key is active right away: searching is enabled with no key blocker.
+    await expect(settings.getByTestId("image-finder-key-badge")).toHaveText("Built-in default");
+    await expect(settings.getByTestId("image-finder-key-clear-btn")).toHaveCount(0);
+    await expect(settings.getByTestId("image-finder-query-input")).toBeEnabled();
 
     await settings.getByTestId("image-finder-key-input").fill(`  ${TEST_KEY}\n`);
     await settings.getByTestId("image-finder-key-save-btn").click();
     await expect(control.getByRole("status").filter({ hasText: "Pixabay API key saved" })).toBeVisible();
-    await expect(settings.getByTestId("image-finder-key-required")).toHaveCount(0);
+    await expect(settings.getByTestId("image-finder-key-badge")).toHaveText("Custom key");
+    await expect(settings.getByTestId("image-finder-key-clear-btn")).toBeVisible();
     await expect.poll(async () => (await app.invoke<Record<string, unknown>>("settings:get"))["images.pixabayKey"]).toBe(TEST_KEY);
 
     await settings.getByTestId("image-finder-query-input").fill("nothing here");
@@ -1048,10 +1050,12 @@ test.describe("Image Finder (Pixabay)", () => {
     expect(fs.readdirSync(bgFolder)).toEqual(["Ocean Waves - pixabay-103.jpg"]);
     expect(fs.readdirSync(imageFolder)).toHaveLength(2);
 
-    // Removing the key turns searching off again.
+    // Restoring default clears the custom key and returns to Built-in default while keeping search enabled.
     await settings.getByTestId("image-finder-key-clear-btn").click();
-    await expect(settings.getByTestId("image-finder-key-required")).toBeVisible();
-    await expect(settings.getByTestId("image-finder-search-btn")).toBeDisabled();
+    await expect(settings.getByTestId("image-finder-key-badge")).toHaveText("Built-in default");
+    await expect(settings.getByTestId("image-finder-key-clear-btn")).toHaveCount(0);
+    await expect(settings.getByTestId("image-finder-query-input")).toBeEnabled();
+    await expect.poll(async () => (await app.invoke<Record<string, unknown>>("settings:get"))["images.pixabayKey"]).toBeNull();
   });
 });
 
@@ -1166,12 +1170,10 @@ test.describe("Motion BG Finder (Pixabay videos)", () => {
     const imagesAt = names.findIndex((n) => n.includes("Image Finder"));
     expect(names[imagesAt + 1]).toContain("Motion BG Finder");
 
-    // No key: Motion BG Finder says so and leads to Image Finder, where the key lives.
+    // Motion BG Finder works out of the box with no key blocker; save TEST_KEY for the local mock server.
     await settings.getByRole("tab", { name: "Motion BG Finder" }).click();
-    await expect(settings.getByTestId("motion-finder-key-required")).toBeVisible();
-    await expect(settings.getByTestId("motion-finder-search-btn")).toBeDisabled();
-    await settings.getByRole("button", { name: "Open Image Finder" }).click();
-    await expect(settings.getByRole("tab", { name: "Image Finder" })).toHaveAttribute("aria-selected", "true");
+    await expect(settings.getByTestId("motion-finder-query-input")).toBeEnabled();
+    await settings.getByRole("tab", { name: "Image Finder" }).click();
     await settings.getByTestId("image-finder-key-input").fill(TEST_KEY);
     await settings.getByTestId("image-finder-key-save-btn").click();
     await expect(control.getByRole("status").filter({ hasText: "Pixabay API key saved" })).toBeVisible();
@@ -2345,8 +2347,12 @@ test.describe("Multi-select Trash deletion across Desktop and Phone Remote", () 
     await convertDialog.getByRole("button", { name: "Cancel" }).click();
     await expect(convertDialog).toBeHidden();
 
-    // New presentation -> create, edit Slide 1, duplicate, edit Slide 2, reorder, add text box, and Save
+    // New presentation -> dismiss startup gallery via Start Blank, edit Slide 1, duplicate, edit Slide 2, reorder, add text box, and Save
     await pptPanel.getByTestId("ppt-new-btn").click();
+    const startupGallery = control.getByTestId("ppt-template-gallery");
+    await expect(startupGallery).toBeVisible();
+    await startupGallery.getByTestId("ppt-template-start-blank").click();
+    await expect(startupGallery).toBeHidden();
     const editor = control.getByTestId("ppt-editor-modal");
     await expect(editor).toBeVisible();
 
@@ -2378,6 +2384,8 @@ test.describe("Multi-select Trash deletion across Desktop and Phone Remote", () 
 
     const copyPath = path.join(deckFolder, "Sunday Sermon (copy).pptx");
     await expect.poll(() => fs.existsSync(copyPath)).toBe(true);
+    await expect(editor.getByTestId("ppt-editor-title")).toHaveValue("Sunday Sermon (copy)");
+    await expect(editor.getByTestId("ppt-editor-save")).toBeDisabled();
     await editor.getByTestId("ppt-editor-close").click();
     await expect(editor).toBeHidden();
 
@@ -2484,5 +2492,178 @@ test.describe("v1.0.20: Empty folder & empty subfolder drag-and-drop", () => {
     const settings = control.getByRole("dialog", { name: "Settings" });
     await expect(settings.getByRole("tab", { name: "LLM API" })).toHaveCount(0);
     await control.keyboard.press("Escape");
+  });
+});
+
+test.describe("v1.0.21: 20 Presentation Templates, Shapes, Lines, Gradients, Layering & App Media", () => {
+  test("creates a 3-slide template deck, adds shape/line/image, updates gradient & layer order, inserts 1 template slide, and saves", async ({
+    app,
+  }) => {
+    const { control } = app;
+    const deckFolder = path.join(app.profile, "TemplateDecks");
+    const imageFolder = path.join(app.profile, "ChurchImages");
+    fs.mkdirSync(deckFolder, { recursive: true });
+    fs.mkdirSync(imageFolder, { recursive: true });
+
+    const samplePng = Buffer.from(
+      "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==",
+      "base64",
+    );
+    fs.writeFileSync(path.join(imageFolder, "CrossBanner.png"), samplePng);
+
+    // Link ChurchImages so the App Media picker finds CrossBanner.png
+    await app.openResources("Medios", "Imágenes");
+    const imgPanel = control.getByRole("tabpanel", { name: "Images" });
+    await app.answerOpenDialog(imageFolder);
+    await imgPanel.getByRole("button", { name: "Link folder", exact: true }).click();
+    await expect(imgPanel.getByRole("button", { name: /CrossBanner/ })).toBeVisible();
+
+    // Open Presentations and click New presentation -> Template Gallery opens
+    await app.openResources("Medios", "Presentaciones");
+    const pptPanel = control.getByRole("tabpanel", { name: "Presentations" });
+    await app.answerOpenDialog(deckFolder);
+    await pptPanel.getByRole("button", { name: "Link folder", exact: true }).click();
+
+    await pptPanel.getByTestId("ppt-new-btn").click();
+    const gallery = control.getByTestId("ppt-template-gallery");
+    await expect(gallery).toBeVisible();
+
+    // Verify all 20 templates are shown and click Cathedral to preview its 3 slides
+    await expect(gallery.getByTestId("ppt-template-card")).toHaveCount(20);
+    await gallery.locator('[data-template-id="cathedral"]').click();
+    await expect(gallery.getByTestId("ppt-template-selected-name")).toHaveText("Cathedral");
+
+    // Apply Cathedral template -> loads 3 slides into the editor
+    await gallery.getByTestId("ppt-template-apply").click();
+    await expect(gallery).toBeHidden();
+
+    const editor = control.getByTestId("ppt-editor-modal");
+    await expect(editor).toBeVisible();
+    await expect(editor.getByTestId("ppt-editor-slide-thumb")).toHaveCount(3);
+    await editor.getByTestId("ppt-editor-title").fill("Easter Worship");
+
+    // Add a Rounded Box and a Line on Slide 1
+    await editor.getByTestId("ppt-editor-add-shape").click();
+    await editor.getByTestId("ppt-add-shape-roundRect").click();
+    await expect(editor.getByTestId("ppt-canvas-el-shape-roundRect").last()).toBeVisible();
+
+    // Send the newly added Rounded Box to Back
+    await editor.getByTestId("ppt-arrange-back").click();
+
+    await editor.getByTestId("ppt-editor-add-shape").click();
+    await editor.getByTestId("ppt-add-shape-line").click();
+    await expect(editor.getByTestId("ppt-canvas-el-shape-line").last()).toBeVisible();
+
+    // Add CrossBanner.png via the App Media picker
+    await editor.getByTestId("ppt-editor-add-image").click();
+    await editor.getByTestId("ppt-add-image-media").click();
+    const mediaPicker = control.getByTestId("ppt-media-picker-modal");
+    await expect(mediaPicker).toBeVisible();
+    await mediaPicker.getByTestId("ppt-media-picker-item").filter({ hasText: "CrossBanner" }).click();
+    await expect(mediaPicker).toBeHidden();
+    await expect(editor.getByTestId("ppt-canvas-el-image")).toBeVisible();
+
+    // Verify App Media subfolder discovery, Rotate reset button geometry, AI Builder drawer, and Settings > AI Settings
+    const nestedDir = path.join(imageFolder, "Easter");
+    fs.mkdirSync(nestedDir, { recursive: true });
+    fs.writeFileSync(path.join(nestedDir, "NestedStar.png"), samplePng);
+
+    // Clear selection and switch Slide 1 background to Gradient
+    await editor.locator("main").click({ position: { x: 8, y: 8 } });
+    await editor.getByTestId("ppt-bg-mode-gradient").click();
+
+    // Add nested subfolder image via App Media picker and verify folder badge renders
+    await editor.getByTestId("ppt-editor-add-image").click();
+    await editor.getByTestId("ppt-add-image-media").click();
+    const nestedPicker = control.getByTestId("ppt-media-picker-modal");
+    await expect(nestedPicker).toBeVisible();
+    const nestedItem = nestedPicker.getByTestId("ppt-media-picker-item").filter({ hasText: "NestedStar" });
+    await expect(nestedItem).toBeVisible();
+    await expect(nestedItem.getByTestId("ppt-media-picker-subfolder")).toHaveText("Easter");
+    await nestedItem.click();
+    await expect(nestedPicker).toBeHidden();
+
+    // Verify Rotate slider + Reset 0° button fit inside the Inspector without clipping off the right edge
+    const rotateSlider = editor.getByRole("slider", { name: "Rotation degrees" });
+    await rotateSlider.fill("25");
+    await rotateSlider.dispatchEvent("change");
+    const resetRotBtn = editor.getByTestId("ppt-rotate-reset");
+    await expect(resetRotBtn).toBeVisible();
+    const [inspectorBox, resetBox] = await Promise.all([
+      editor.getByLabel("Presentation inspector").boundingBox(),
+      resetRotBtn.boundingBox(),
+    ]);
+    expect(inspectorBox).not.toBeNull();
+    expect(resetBox).not.toBeNull();
+    expect(resetBox!.x + resetBox!.width).toBeLessThanOrEqual(inspectorBox!.x + inspectorBox!.width + 1);
+    await resetRotBtn.click();
+    await expect(resetRotBtn).toHaveCount(0);
+
+    // Verify multi-line AI Presentation Builder drawer toggles, pre-prompt chips, and multi-line sermon outline input
+    await editor.getByTestId("ppt-editor-ai-btn").click();
+    const aiPanel = editor.getByTestId("ppt-ai-panel");
+    await expect(aiPanel).toBeVisible();
+    await expect(aiPanel.getByTestId("ppt-ai-chip-auto")).toHaveText("Outline (auto template)");
+    await expect(aiPanel.getByTestId("ppt-ai-chip-current")).toHaveText("Outline (current template)");
+    await expect(aiPanel.getByTestId("ppt-ai-chip-duplicate")).toHaveText("Duplicate & edit");
+    await expect(aiPanel.getByRole("button", { name: "Closing slide" })).toHaveCount(0);
+
+    const aiPromptBox = aiPanel.getByTestId("ppt-ai-prompt");
+    await expect(aiPromptBox).toHaveJSProperty("tagName", "TEXTAREA");
+    await aiPanel.getByTestId("ppt-ai-chip-current").click();
+    await expect(aiPromptBox).toHaveValue(/Keep the current Cathedral template design/);
+    await expect(aiPromptBox).toHaveValue(/no text is cut off or overflows its box/);
+    await aiPanel.getByTestId("ppt-ai-chip-auto").click();
+    await expect(aiPromptBox).toHaveValue(/Choose the best-fitting built-in template/);
+    await expect(aiPromptBox).toHaveValue(/no text is cut off or overflows its box/);
+    await aiPromptBox.fill("Line 1: Title\nLine 2: Point One\nLine 3: Closing");
+    await expect(aiPromptBox).toHaveValue("Line 1: Title\nLine 2: Point One\nLine 3: Closing");
+
+    // Open Templates inside the editor and insert 1 Conclusion slide from Obsidian -> 4 slides total
+    await editor.getByTestId("ppt-editor-templates-btn").click();
+    const insertGallery = control.getByTestId("ppt-template-gallery");
+    await expect(insertGallery).toBeVisible();
+    await insertGallery.locator('[data-template-id="obsidian"]').click();
+    await insertGallery.getByTestId("ppt-template-insert-conclusion").click();
+    await expect(insertGallery).toBeHidden();
+    await expect(editor.getByTestId("ppt-editor-slide-thumb")).toHaveCount(4);
+
+    // Save deck and verify 4 slides appear in Presentations & Preview
+    await editor.getByTestId("ppt-editor-save").click();
+    const savedPath = path.join(deckFolder, "Easter Worship.pptx");
+    await expect.poll(() => fs.existsSync(savedPath)).toBe(true);
+    await expect(editor.getByTestId("ppt-editor-save-copy")).toBeVisible();
+    await expect(editor.getByTestId("ppt-editor-save")).toBeDisabled();
+    await editor.getByTestId("ppt-editor-close").click();
+    await expect(editor).toBeHidden();
+
+    const deckTile = pptPanel.getByRole("button", { name: "Easter Worship", exact: true });
+    await expect(deckTile).toBeVisible();
+    await deckTile.click();
+    await expect(app.previewColumn()).toContainText("1/4");
+
+    // Settings › AI Settings verification (default model, built-in key badge, custom key override & Restore default)
+    await control.getByRole("button", { name: "Settings" }).click();
+    const settings = control.getByRole("dialog", { name: "Settings" });
+    const aiTab = settings.getByRole("tab", { name: "AI Settings" });
+    await expect(aiTab).toBeVisible();
+    await aiTab.click();
+    await expect(settings.getByTestId("ai-model-select")).toContainText("Meta: Muse Ember 1.1 (Free)");
+    await settings.getByTestId("ai-model-select").click();
+    await expect(control.getByRole("option", { name: "OpenRouter Free" })).toBeVisible();
+    await control.keyboard.press("Escape");
+    await expect(settings.getByTestId("ai-key-status-badge")).toHaveText("Built-in default");
+    await expect(settings.getByTestId("ai-key-input")).toHaveValue("");
+    await expect(settings.getByTestId("ai-key-restore")).toHaveCount(0);
+
+    await settings.getByTestId("ai-key-input").fill("custom-test-key-value");
+    await settings.getByTestId("ai-key-save").click();
+    await expect(settings.getByTestId("ai-key-status-badge")).toHaveText("Custom key");
+    await expect(settings.getByTestId("ai-key-restore")).toBeVisible();
+    await settings.getByTestId("ai-key-restore").click();
+    await expect(settings.getByTestId("ai-key-status-badge")).toHaveText("Built-in default");
+    await expect(settings.getByTestId("ai-key-restore")).toHaveCount(0);
+    await control.keyboard.press("Escape");
+    await expect(settings).toBeHidden();
   });
 });

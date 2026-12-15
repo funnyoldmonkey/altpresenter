@@ -5,12 +5,11 @@ import {
   useRef,
   useState,
   type DragEvent as ReactDragEvent,
-  type PointerEvent as ReactPointerEvent,
 } from "react";
 import { ConfirmModal, Modal, ModalTitle } from "@renderer/components/shared/modal";
 import { LiveIndicator } from "@renderer/components/shared/editor-screen/LiveIndicator";
-import { SlideView } from "@renderer/components/shared/slide-view/SlideView";
 import {
+  Badge,
   Button,
   ColorField,
   FieldRow,
@@ -21,26 +20,48 @@ import {
   InspectorSection,
   LoadingState,
   Select,
+  Slider,
   Textarea,
   Tooltip,
 } from "@renderer/components/ui";
 import { api } from "@renderer/lib/api";
-import { cn } from "@renderer/lib/utils";
+import { cn, describeError } from "@renderer/lib/utils";
 import { toast } from "@renderer/lib/toast";
 import { holdUnsavedEditor } from "@renderer/stores/ui.store";
+import { applyAiPresentationOps, summarizeDeckForAi } from "@shared/ai-presentation-ops";
+import { AI_MODELS, type AiModelId } from "@shared/types/ai";
+import {
+  buildEditableSlideFromTemplate,
+  createEmptyBaseModel,
+  DECK_TEMPLATES,
+  type DeckTemplate,
+  type DeckTemplateSlideSpec,
+} from "@shared/deck-templates";
 import type { DeckDTO } from "@shared/types/deck";
 import type {
+  DeckEditorPickedImage,
   DeckEditorSlidePayload,
   EditableDeck,
   EditableElement,
   EditableImageElement,
+  EditableShapeElement,
+  EditableShapeKind,
   EditableSlide,
   EditableSlideBackground,
   EditableTextElement,
 } from "@shared/types/deck-editor";
 import type { MediaAsset } from "@shared/types/media";
-import type { SlideModel } from "@shared/types/slide-model";
 import { deckPartUrl } from "@shared/urls";
+import {
+  ArrangeInspectorSection,
+  BorderInspectorSection,
+  EffectsInspectorSection,
+  type LayerDirection,
+  type SlideAlignAction,
+} from "./EditorInspectorSections";
+import { EditorMediaPickerModal } from "./EditorMediaPickerModal";
+import { PresentationTemplateGallery } from "./PresentationTemplateGallery";
+import { SlideCanvas } from "./SlideCanvas";
 
 const DEFAULT_WIDTH_EMU = 12192000;
 const DEFAULT_HEIGHT_EMU = 6858000;
@@ -48,42 +69,37 @@ const MIN_BOX_EMU = 300000;
 const MAX_UNDO = 50;
 
 const FONT_OPTIONS = [
+  "Montserrat",
+  "Montserrat Black",
+  "Montserrat SemiBold",
+  "Source Sans 3",
+  "Open Sans",
+  "Caladea",
+  "Carlito",
+  "Georgia",
   "Arial",
   "Calibri",
   "Segoe UI",
-  "Montserrat",
-  "Open Sans",
-  "Georgia",
   "Times New Roman",
   "Verdana",
   "Courier New",
 ];
 
-const BG_SWATCHES = ["#0F172A", "#000000", "#1E293B", "#172554", "#3F1D2B", "#FFFFFF"];
+const BG_SWATCHES = ["#0F172A", "#000000", "#1E293B", "#172554", "#3F1D2B", "#F8FAFC"];
+
+const GRADIENT_PRESETS: { label: string; color1: string; color2: string; angle: number }[] = [
+  { label: "Midnight Gold", color1: "#0B1938", color2: "#162C5E", angle: 135 },
+  { label: "Aurora Teal", color1: "#0F172A", color2: "#0D5C63", angle: 120 },
+  { label: "Dawn", color1: "#4C1D4B", color2: "#D97706", angle: 130 },
+  { label: "Sanctuary", color1: "#0B241B", color2: "#163B2D", angle: 160 },
+  { label: "Covenant", color1: "#3B0A20", color2: "#1F091A", angle: 145 },
+  { label: "Glacier", color1: "#F8FAFC", color2: "#DCEEFB", angle: 150 },
+];
 
 let uidCounter = 1;
 function nextUid(prefix: string): string {
   uidCounter += 1;
   return `${prefix}-${Date.now()}-${uidCounter}`;
-}
-
-function createEmptyBaseModel(width: number, height: number, bg: EditableSlideBackground): SlideModel {
-  return {
-    width,
-    height,
-    background:
-      bg.kind === "solid"
-        ? { kind: "solid", color: bg.color }
-        : bg.kind === "image"
-          ? {
-              kind: "image",
-              image: { part: bg.dataUrl, crop: null, fill: null, alpha: 1, effects: [] },
-              mode: "stretch",
-            }
-          : { kind: "solid", color: "#0F172A" },
-    elements: [],
-    fonts: [],
-  };
 }
 
 function createInitialBlankSlide(
@@ -102,6 +118,7 @@ function createInitialBlankSlide(
           dirty: true,
           textDirty: true,
           fillDirty: true,
+          styleDirty: true,
           x: Math.round(width * 0.1),
           y: Math.round(height * 0.16),
           w: Math.round(width * 0.8),
@@ -117,6 +134,13 @@ function createInitialBlankSlide(
           align: "ctr",
           valign: "ctr",
           fillColor: null,
+          fillOpacity: 100,
+          border: null,
+          cornerRadius: 0,
+          shadow: false,
+          allCaps: false,
+          letterSpacing: 0,
+          lineSpacing: 1.2,
         },
       ]
     : [];
@@ -130,16 +154,39 @@ function createInitialBlankSlide(
   };
 }
 
+function cloneBackground(bg: EditableSlideBackground): EditableSlideBackground {
+  return { ...bg };
+}
+
+function cloneElement(el: EditableElement): EditableElement {
+  if (el.kind === "text") {
+    return {
+      ...el,
+      id: nextUid("el"),
+      border: el.border ? { ...el.border } : null,
+    };
+  }
+  if (el.kind === "shape") {
+    return {
+      ...el,
+      id: nextUid("el"),
+      border: el.border ? { ...el.border } : null,
+    };
+  }
+  return {
+    ...el,
+    id: nextUid("el"),
+    border: el.border ? { ...el.border } : null,
+  };
+}
+
 function cloneSlide(slide: EditableSlide): EditableSlide {
   return {
     ...slide,
     uid: nextUid("slide"),
-    elements: slide.elements.map((el) => ({
-      ...el,
-      id: nextUid("el"),
-    })),
+    elements: slide.elements.map((el) => cloneElement(el)),
     deletedXmlIds: [...slide.deletedXmlIds],
-    backgroundOverride: { ...slide.backgroundOverride },
+    backgroundOverride: cloneBackground(slide.backgroundOverride),
   };
 }
 
@@ -150,6 +197,7 @@ function toSlidePayloads(slides: readonly EditableSlide[]): DeckEditorSlidePaylo
     elements: s.elements,
     deletedXmlIds: s.deletedXmlIds,
     backgroundOverride: s.backgroundOverride,
+    ...(s.orderDirty ? { orderDirty: true } : {}),
   }));
 }
 
@@ -158,346 +206,20 @@ type EditorSnapshot = {
   slides: EditableSlide[];
 };
 
-type ResizeHandle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
-
-const HANDLE_CURSORS: Record<ResizeHandle, string> = {
-  nw: "nwse-resize",
-  n: "ns-resize",
-  ne: "nesw-resize",
-  e: "ew-resize",
-  se: "nwse-resize",
-  s: "ns-resize",
-  sw: "nesw-resize",
-  w: "ew-resize",
-};
-
-const HANDLE_POSITIONS: Record<ResizeHandle, string> = {
-  nw: "-left-1.5 -top-1.5",
-  n: "left-1/2 -top-1.5 -translate-x-1/2",
-  ne: "-right-1.5 -top-1.5",
-  e: "-right-1.5 top-1/2 -translate-y-1/2",
-  se: "-bottom-1.5 -right-1.5",
-  s: "-bottom-1.5 left-1/2 -translate-x-1/2",
-  sw: "-bottom-1.5 -left-1.5",
-  w: "-left-1.5 top-1/2 -translate-y-1/2",
-};
-
-type SlideCanvasProps = {
-  deckId: number | null;
-  deckWidth: number;
-  deckHeight: number;
-  slide: EditableSlide;
-  interactive: boolean;
-  selectedElementId: string | null;
-  editingTextId: string | null;
-  onSelectElement?: (id: string | null) => void;
-  onStartEditText?: (id: string) => void;
-  onStopEditText?: () => void;
-  onLiveTextChange?: (id: string, text: string) => void;
-  onBeginGeometryDrag?: () => void;
-  onLiveGeometryChange?: (id: string, frame: { x: number; y: number; w: number; h: number }) => void;
-  onCommitGeometryDrag?: () => void;
-};
-
-function SlideCanvas({
-  deckId,
-  deckWidth,
-  deckHeight,
-  slide,
-  interactive,
-  selectedElementId,
-  editingTextId,
-  onSelectElement,
-  onStartEditText,
-  onStopEditText,
-  onLiveTextChange,
-  onBeginGeometryDrag,
-  onLiveGeometryChange,
-  onCommitGeometryDrag,
-}: SlideCanvasProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
-
-  const resolvePart = useCallback(
-    (part: string) => {
-      if (part.startsWith("data:") || part.startsWith("blob:")) return part;
-      return deckId ? deckPartUrl(deckId, part) : part;
-    },
-    [deckId],
-  );
-
-  // Build filtered SlideModel hiding deleted/dirty elements and applying background override
-  const computedModel = useMemo<SlideModel>(() => {
-    const hiddenIdx = new Set<number>();
-    for (const el of slide.elements) {
-      if (el.dirty && el.sourceElementIndex !== null) {
-        hiddenIdx.add(el.sourceElementIndex);
-      }
-    }
-    const deletedSet = new Set(slide.deletedXmlIds);
-    const filteredElements = slide.baseModel.elements.filter((el, idx) => {
-      if (hiddenIdx.has(idx)) return false;
-      if ((el.kind === "shape" || el.kind === "picture") && el.sourceId && deletedSet.has(el.sourceId)) {
-        return false;
-      }
-      return true;
-    });
-    const bg: SlideModel["background"] =
-      slide.backgroundOverride.kind === "solid"
-        ? { kind: "solid", color: slide.backgroundOverride.color }
-        : slide.backgroundOverride.kind === "image"
-          ? {
-              kind: "image",
-              image: {
-                part: slide.backgroundOverride.dataUrl,
-                crop: null,
-                fill: null,
-                alpha: 1,
-                effects: [],
-              },
-              mode: "stretch",
-            }
-          : slide.baseModel.background;
-
-    return {
-      ...slide.baseModel,
-      width: deckWidth,
-      height: deckHeight,
-      background: bg,
-      elements: filteredElements,
-    };
-  }, [deckHeight, deckWidth, slide.backgroundOverride, slide.baseModel, slide.deletedXmlIds, slide.elements]);
-
-  function startPointerOp(
-    e: ReactPointerEvent<HTMLElement>,
-    el: EditableElement,
-    mode: "move" | ResizeHandle,
-  ) {
-    if (!interactive) return;
-    e.stopPropagation();
-    onSelectElement?.(el.id);
-
-    const rect = containerRef.current?.getBoundingClientRect();
-    if (!rect || rect.width <= 0 || rect.height <= 0) return;
-
-    const startClientX = e.clientX;
-    const startClientY = e.clientY;
-    const orig = { x: el.x, y: el.y, w: el.w, h: el.h };
-    let moved = false;
-
-    const onPointerMove = (ev: PointerEvent) => {
-      const dxPx = ev.clientX - startClientX;
-      const dyPx = ev.clientY - startClientY;
-      if (!moved && Math.hypot(dxPx, dyPx) < 3) return;
-      if (!moved) {
-        moved = true;
-        onBeginGeometryDrag?.();
-      }
-      const dxEmu = Math.round((dxPx / rect.width) * deckWidth);
-      const dyEmu = Math.round((dyPx / rect.height) * deckHeight);
-
-      if (mode === "move") {
-        onLiveGeometryChange?.(el.id, {
-          x: orig.x + dxEmu,
-          y: orig.y + dyEmu,
-          w: orig.w,
-          h: orig.h,
-        });
-        return;
-      }
-
-      let { x, y, w, h } = orig;
-      if (mode.includes("w")) {
-        const nextW = Math.max(MIN_BOX_EMU, orig.w - dxEmu);
-        x = orig.x + (orig.w - nextW);
-        w = nextW;
-      } else if (mode.includes("e")) {
-        w = Math.max(MIN_BOX_EMU, orig.w + dxEmu);
-      }
-      if (mode.includes("n")) {
-        const nextH = Math.max(MIN_BOX_EMU, orig.h - dyEmu);
-        y = orig.y + (orig.h - nextH);
-        h = nextH;
-      } else if (mode.includes("s")) {
-        h = Math.max(MIN_BOX_EMU, orig.h + dyEmu);
-      }
-      onLiveGeometryChange?.(el.id, { x, y, w, h });
-    };
-
-    const onPointerUp = () => {
-      window.removeEventListener("pointermove", onPointerMove);
-      window.removeEventListener("pointerup", onPointerUp);
-      if (moved) onCommitGeometryDrag?.();
-    };
-
-    window.addEventListener("pointermove", onPointerMove);
-    window.addEventListener("pointerup", onPointerUp);
+function toHexColor(color: string | undefined, fallback: string): string {
+  if (!color) return fallback;
+  const trimmed = color.trim();
+  if (/^#[0-9a-f]{6}$/i.test(trimmed)) return trimmed.toUpperCase();
+  const rgb = /^rgba?\(\s*([\d.]+)\s*,\s*([\d.]+)\s*,\s*([\d.]+)/i.exec(trimmed);
+  if (rgb) {
+    const h = (s: string) =>
+      Math.max(0, Math.min(255, Math.round(Number(s))))
+        .toString(16)
+        .padStart(2, "0")
+        .toUpperCase();
+    return `#${h(rgb[1]!)}${h(rgb[2]!)}${h(rgb[3]!)}`;
   }
-
-  return (
-    <div
-      className="relative select-none overflow-hidden rounded-sm bg-black shadow-lg"
-      onPointerDown={(e) => {
-        if (!interactive) return;
-        if (e.target === e.currentTarget) {
-          onSelectElement?.(null);
-          onStopEditText?.();
-        }
-      }}
-      ref={containerRef}
-      style={{
-        position: "relative",
-        width: "100%",
-        aspectRatio: `${deckWidth} / ${deckHeight}`,
-        containerType: "size",
-      }}
-    >
-      <div className="pointer-events-none absolute inset-0">
-        <SlideView model={computedModel} resolve={resolvePart} />
-      </div>
-
-      {/* Overlay for dirty/new elements (even in thumbnails!) + interactive handles in main canvas */}
-      <div
-        className={cn("absolute inset-0", interactive ? "pointer-events-auto" : "pointer-events-none")}
-        onPointerDown={() => {
-          if (!interactive) return;
-          onSelectElement?.(null);
-          onStopEditText?.();
-        }}
-      >
-        {slide.elements.map((el) => {
-          const left = `${(el.x / deckWidth) * 100}%`;
-          const top = `${(el.y / deckHeight) * 100}%`;
-          const width = `${(el.w / deckWidth) * 100}%`;
-          const height = `${(el.h / deckHeight) * 100}%`;
-          const isSelected = interactive && selectedElementId === el.id;
-          const isEditingThisText = interactive && editingTextId === el.id && el.kind === "text";
-          const shouldRenderOverlayVisual = el.dirty || el.xmlId === null;
-
-          const textAlignCss = el.kind === "text" ? (el.align === "ctr" ? "center" : el.align === "r" ? "right" : "left") : "left";
-          const justifyCss = el.kind === "text" ? (el.valign === "ctr" ? "center" : el.valign === "b" ? "flex-end" : "flex-start") : "flex-start";
-          const fontCqw = el.kind === "text" ? `${((el.fontSize * 12700) / deckWidth) * 100}cqw` : undefined;
-
-          return (
-            <div
-              data-testid={interactive ? `ppt-canvas-el-${el.kind}` : undefined}
-              key={el.id}
-              onDoubleClick={(e) => {
-                if (!interactive || el.kind !== "text") return;
-                e.stopPropagation();
-                onSelectElement?.(el.id);
-                onStartEditText?.(el.id);
-              }}
-              onPointerDown={(e) => {
-                if (!interactive || isEditingThisText) return;
-                startPointerOp(e, el, "move");
-              }}
-              style={{
-                position: "absolute",
-                left,
-                top,
-                width,
-                height,
-                transform: el.rot ? `rotate(${el.rot}deg)` : undefined,
-                cursor: interactive ? (isEditingThisText ? "text" : "move") : "default",
-              }}
-              className={cn(
-                "group box-border",
-                interactive &&
-                  !isSelected &&
-                  "hover:outline hover:outline-1 hover:outline-dashed hover:outline-sky-400/70",
-                isSelected && "outline outline-2 outline-accent ring-1 ring-white/40",
-              )}
-            >
-              {shouldRenderOverlayVisual && el.kind === "text" ? (
-                <div
-                  style={{
-                    width: "100%",
-                    height: "100%",
-                    backgroundColor: el.fillColor ?? "transparent",
-                    display: "flex",
-                    flexDirection: "column",
-                    justifyContent: justifyCss,
-                    padding: `${(45720 / deckWidth) * 100}cqw ${(91440 / deckWidth) * 100}cqw`,
-                    overflow: "hidden",
-                  }}
-                >
-                  {isEditingThisText ? (
-                    <textarea
-                      className="h-full w-full resize-none border-0 bg-transparent p-0 outline-none"
-                      onBlur={() => onStopEditText?.()}
-                      onChange={(e) => onLiveTextChange?.(el.id, e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Escape") {
-                          e.stopPropagation();
-                          onStopEditText?.();
-                        }
-                      }}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      ref={(node) => {
-                        if (node && document.activeElement !== node) {
-                          node.focus();
-                        }
-                      }}
-                      style={{
-                        fontFamily: el.fontFamily,
-                        fontSize: fontCqw,
-                        fontWeight: el.bold ? 700 : 400,
-                        fontStyle: el.italic ? "italic" : "normal",
-                        textDecoration: el.underline ? "underline" : "none",
-                        color: el.color,
-                        textAlign: textAlignCss,
-                        lineHeight: 1.2,
-                      }}
-                      value={el.text}
-                    />
-                  ) : (
-                    <div
-                      style={{
-                        fontFamily: el.fontFamily,
-                        fontSize: fontCqw,
-                        fontWeight: el.bold ? 700 : 400,
-                        fontStyle: el.italic ? "italic" : "normal",
-                        textDecoration: el.underline ? "underline" : "none",
-                        color: el.color,
-                        textAlign: textAlignCss,
-                        lineHeight: 1.2,
-                        whiteSpace: "pre-wrap",
-                        wordBreak: "break-word",
-                      }}
-                    >
-                      {el.text}
-                    </div>
-                  )}
-                </div>
-              ) : null}
-
-              {shouldRenderOverlayVisual && el.kind === "image" ? (
-                <img
-                  alt=""
-                  className="pointer-events-none h-full w-full object-fill"
-                  src={el.dataUrl ?? (el.part ? resolvePart(el.part) : "")}
-                />
-              ) : null}
-
-              {isSelected && !isEditingThisText
-                ? (Object.keys(HANDLE_POSITIONS) as ResizeHandle[]).map((handle) => (
-                    <div
-                      key={handle}
-                      onPointerDown={(e) => startPointerOp(e, el, handle)}
-                      style={{ cursor: HANDLE_CURSORS[handle] }}
-                      className={cn(
-                        "absolute z-10 size-2.5 rounded-xs border border-slate-900 bg-white shadow",
-                        HANDLE_POSITIONS[handle],
-                      )}
-                    />
-                  ))
-                : null}
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
+  return fallback;
 }
 
 export type PresentationEditorModalProps = {
@@ -536,6 +258,23 @@ export function PresentationEditorModal({
   const [dragSlideIdx, setDragSlideIdx] = useState<number | null>(null);
   const [dragOverSlideIdx, setDragOverSlideIdx] = useState<number | null>(null);
 
+  // Template gallery & dropdown menus & media picker & AI Builder state
+  const [templateGalleryMode, setTemplateGalleryMode] = useState<"startup" | "insert" | null>(null);
+  const [mediaPickerTarget, setMediaPickerTarget] = useState<"element" | "background" | null>(null);
+  const [shapeMenuOpen, setShapeMenuOpen] = useState(false);
+  const [imageMenuOpen, setImageMenuOpen] = useState(false);
+  const [aiPanelOpen, setAiPanelOpen] = useState(false);
+  const [aiPrompt, setAiPrompt] = useState("");
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiModelId, setAiModelId] = useState<AiModelId>("meta/muse-ember-1.1:free");
+  const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
+  const [aiFeedback, setAiFeedback] = useState<{
+    tone: "success" | "warning" | "danger";
+    text: string;
+  } | null>(null);
+
+  const shapeMenuRef = useRef<HTMLDivElement>(null);
+  const imageMenuRef = useRef<HTMLDivElement>(null);
   const dragSnapshotRef = useRef<EditorSnapshot | null>(null);
   const textBatchTimerRef = useRef<number | null>(null);
   const lastTextUndoAtRef = useRef<number>(0);
@@ -551,6 +290,10 @@ export function PresentationEditorModal({
     saving,
     past,
     future,
+    deckWidth,
+    deckHeight,
+    templateGalleryMode,
+    mediaPickerTarget,
   });
   stateRef.current = {
     title,
@@ -562,13 +305,59 @@ export function PresentationEditorModal({
     saving,
     past,
     future,
+    deckWidth,
+    deckHeight,
+    templateGalleryMode,
+    mediaPickerTarget,
   };
 
   useEffect(() => (open && dirty ? holdUnsavedEditor() : undefined), [dirty, open]);
 
-  // Load or initialize new presentation when opened
+  // Refresh active AI model badge when editor opens or AI Builder panel opens
   useEffect(() => {
     if (!open) return;
+    let alive = true;
+    void api.ai
+      .status()
+      .then((status) => {
+        if (alive) setAiModelId(status.model);
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [open, aiPanelOpen]);
+
+  // Close toolbar dropdowns on click-outside
+  useEffect(() => {
+    if (!shapeMenuOpen && !imageMenuOpen) return;
+    const onPointerDown = (e: PointerEvent) => {
+      const target = e.target as Node | null;
+      if (shapeMenuOpen && shapeMenuRef.current && !shapeMenuRef.current.contains(target)) {
+        setShapeMenuOpen(false);
+      }
+      if (imageMenuOpen && imageMenuRef.current && !imageMenuRef.current.contains(target)) {
+        setImageMenuOpen(false);
+      }
+    };
+    window.addEventListener("pointerdown", onPointerDown);
+    return () => window.removeEventListener("pointerdown", onPointerDown);
+  }, [imageMenuOpen, shapeMenuOpen]);
+
+  // Load or initialize new presentation when opened
+  useEffect(() => {
+    if (!open) {
+      setTemplateGalleryMode(null);
+      setMediaPickerTarget(null);
+      setShapeMenuOpen(false);
+      setImageMenuOpen(false);
+      setAiPanelOpen(false);
+      setAiPrompt("");
+      setAiFeedback(null);
+      setAiBusy(false);
+      setActiveTemplateId(null);
+      return;
+    }
     let canceled = false;
     setLoadError(null);
     setSelectedElId(null);
@@ -576,6 +365,10 @@ export function PresentationEditorModal({
     setPast([]);
     setFuture([]);
     setDiscardConfirmOpen(false);
+    setShapeMenuOpen(false);
+    setImageMenuOpen(false);
+    setMediaPickerTarget(null);
+    setActiveTemplateId(null);
 
     if (assetId === null) {
       setLoading(false);
@@ -589,9 +382,12 @@ export function PresentationEditorModal({
       setActiveSlideIdx(0);
       setSelectedElId(firstSlide.elements[0]?.id ?? null);
       setDirty(true);
+      setTemplateGalleryMode("startup");
       return;
     }
 
+    setTemplateGalleryMode(null);
+    setAiFeedback(null);
     setLoading(true);
     setCurrentAssetId(assetId);
     void api.deckEditor
@@ -623,8 +419,11 @@ export function PresentationEditorModal({
   }, [assetId, open]);
 
   const activeSlide = slides[activeSlideIdx] ?? slides[0] ?? null;
-  const selectedEl =
-    activeSlide?.elements.find((e) => e.id === selectedElId) ?? null;
+  const selectedElIndex =
+    activeSlide && selectedElId
+      ? activeSlide.elements.findIndex((e) => e.id === selectedElId)
+      : -1;
+  const selectedEl = selectedElIndex >= 0 ? activeSlide!.elements[selectedElIndex]! : null;
 
   const pushHistory = useCallback((snapshot?: EditorSnapshot) => {
     const snap = snapshot ?? {
@@ -712,10 +511,115 @@ export function PresentationEditorModal({
     [pushHistory],
   );
 
+  const handleLayerChange = useCallback(
+    (elId: string, dir: LayerDirection) => {
+      const slide = stateRef.current.slides[stateRef.current.activeSlideIdx];
+      if (!slide) return;
+      const idx = slide.elements.findIndex((e) => e.id === elId);
+      if (idx < 0) return;
+      const count = slide.elements.length;
+      const targetIdx =
+        dir === "front"
+          ? count - 1
+          : dir === "back"
+            ? 0
+            : dir === "forward"
+              ? Math.min(count - 1, idx + 1)
+              : Math.max(0, idx - 1);
+      if (targetIdx === idx) return;
+
+      updateActiveSlide((s) => {
+        const nextEls = [...s.elements];
+        const [moved] = nextEls.splice(idx, 1);
+        if (!moved) return s;
+        nextEls.splice(targetIdx, 0, { ...moved, dirty: true });
+        return { ...s, elements: nextEls, orderDirty: true };
+      });
+    },
+    [updateActiveSlide],
+  );
+
+  const handleAlignElement = useCallback(
+    (elId: string, align: SlideAlignAction) => {
+      const w = stateRef.current.deckWidth;
+      const h = stateRef.current.deckHeight;
+      const marginX = Math.round(w * 0.05);
+      const marginY = Math.round(h * 0.05);
+      updateSelectedElement(elId, (el) => {
+        let nextX = el.x;
+        let nextY = el.y;
+        if (align === "left") nextX = marginX;
+        else if (align === "center") nextX = Math.round((w - el.w) / 2);
+        else if (align === "right") nextX = Math.round(w - marginX - el.w);
+        else if (align === "top") nextY = marginY;
+        else if (align === "middle") nextY = Math.round((h - el.h) / 2);
+        else if (align === "bottom") nextY = Math.round(h - marginY - el.h);
+        return { ...el, x: nextX, y: nextY, dirty: true };
+      });
+    },
+    [updateSelectedElement],
+  );
+
+  const handleDuplicateElement = useCallback(
+    (elId: string) => {
+      const slide = stateRef.current.slides[stateRef.current.activeSlideIdx];
+      const source = slide?.elements.find((e) => e.id === elId);
+      if (!source) return;
+      const offsetX = Math.round(stateRef.current.deckWidth * 0.02);
+      const offsetY = Math.round(stateRef.current.deckHeight * 0.025);
+
+      let copy: EditableElement;
+      if (source.kind === "text") {
+        copy = {
+          ...source,
+          id: nextUid("el"),
+          xmlId: null,
+          sourceElementIndex: null,
+          dirty: true,
+          textDirty: true,
+          fillDirty: true,
+          styleDirty: true,
+          x: source.x + offsetX,
+          y: source.y + offsetY,
+          border: source.border ? { ...source.border } : null,
+        };
+      } else if (source.kind === "shape") {
+        copy = {
+          ...source,
+          id: nextUid("el"),
+          xmlId: null,
+          sourceElementIndex: null,
+          dirty: true,
+          styleDirty: true,
+          x: source.x + offsetX,
+          y: source.y + offsetY,
+          border: source.border ? { ...source.border } : null,
+        };
+      } else {
+        copy = {
+          ...source,
+          id: nextUid("el"),
+          xmlId: null,
+          sourceElementIndex: null,
+          dirty: true,
+          styleDirty: true,
+          x: source.x + offsetX,
+          y: source.y + offsetY,
+          border: source.border ? { ...source.border } : null,
+        };
+      }
+      updateActiveSlide((s) => ({ ...s, elements: [...s.elements, copy] }));
+      setSelectedElId(copy.id);
+      setEditingTextId(null);
+    },
+    [updateActiveSlide],
+  );
+
   function handleAddSlide() {
     if (!activeSlide) return;
     const bg: EditableSlideBackground =
-      activeSlide.backgroundOverride.kind === "solid"
+      activeSlide.backgroundOverride.kind === "solid" ||
+      activeSlide.backgroundOverride.kind === "gradient"
         ? { ...activeSlide.backgroundOverride }
         : currentAssetId === null
           ? { kind: "solid", color: "#0F172A" }
@@ -782,13 +686,14 @@ export function PresentationEditorModal({
       dirty: true,
       textDirty: true,
       fillDirty: true,
+      styleDirty: true,
       x: Math.round(deckWidth * 0.15),
       y: Math.round(deckHeight * (0.54 + (activeSlide.elements.length % 3) * 0.05)),
       w: Math.round(deckWidth * 0.7),
       h: Math.round(deckHeight * 0.22),
       rot: 0,
       text: "New Text",
-      fontFamily: "Arial",
+      fontFamily: "Montserrat",
       fontSize: 32,
       bold: false,
       italic: false,
@@ -797,45 +702,224 @@ export function PresentationEditorModal({
       align: "ctr",
       valign: "ctr",
       fillColor: null,
+      fillOpacity: 100,
+      border: null,
+      cornerRadius: 0,
+      shadow: false,
+      allCaps: false,
+      letterSpacing: 0,
+      lineSpacing: 1.2,
     };
     updateActiveSlide((s) => ({ ...s, elements: [...s.elements, newEl] }));
     setSelectedElId(newEl.id);
     setEditingTextId(null);
   }
 
-  async function handleAddImage() {
-    const picked = await api.deckEditor.pickImage();
-    if (!picked) return;
-    const targetW = Math.round(deckWidth * 0.45);
-    const ratio = picked.width > 0 && picked.height > 0 ? picked.height / picked.width : 0.75;
-    const targetH = Math.min(Math.round(deckHeight * 0.8), Math.max(MIN_BOX_EMU, Math.round(targetW * ratio)));
-    const newEl: EditableImageElement = {
-      id: nextUid("el"),
-      kind: "image",
-      xmlId: null,
-      sourceElementIndex: null,
-      dirty: true,
-      x: Math.round((deckWidth - targetW) / 2),
-      y: Math.round((deckHeight - targetH) / 2),
-      w: targetW,
-      h: targetH,
-      rot: 0,
-      part: null,
-      dataUrl: picked.dataUrl,
-      mimeExt: picked.mimeExt,
-    };
+  function handleAddShape(shapeKind: EditableShapeKind) {
+    if (!activeSlide) return;
+    setShapeMenuOpen(false);
+    const isLine = shapeKind === "line";
+    const newEl: EditableShapeElement = isLine
+      ? {
+          id: nextUid("el"),
+          kind: "shape",
+          shapeKind: "line",
+          xmlId: null,
+          sourceElementIndex: null,
+          dirty: true,
+          styleDirty: true,
+          x: Math.round(deckWidth * 0.2),
+          y: Math.round(deckHeight * 0.485),
+          w: Math.round(deckWidth * 0.6),
+          h: Math.round(deckHeight * 0.03),
+          rot: 0,
+          fillColor: null,
+          fillOpacity: 100,
+          border: { color: "#FFFFFF", widthPt: 3, dash: "solid", opacity: 100 },
+          cornerRadius: 0,
+          shadow: false,
+        }
+      : {
+          id: nextUid("el"),
+          kind: "shape",
+          shapeKind,
+          xmlId: null,
+          sourceElementIndex: null,
+          dirty: true,
+          styleDirty: true,
+          x: Math.round(deckWidth * 0.25),
+          y: Math.round(deckHeight * 0.25),
+          w: shapeKind === "ellipse" ? Math.round(deckWidth * 0.25) : Math.round(deckWidth * 0.5),
+          h: shapeKind === "ellipse" ? Math.round(deckWidth * 0.25) : Math.round(deckHeight * 0.45),
+          rot: 0,
+          fillColor: "#1E293B",
+          fillOpacity: 90,
+          border: { color: "#60A5FA", widthPt: 1.5, dash: "solid", opacity: 100 },
+          cornerRadius: shapeKind === "roundRect" ? 12 : 0,
+          shadow: false,
+        };
     updateActiveSlide((s) => ({ ...s, elements: [...s.elements, newEl] }));
     setSelectedElId(newEl.id);
     setEditingTextId(null);
   }
 
-  async function handlePickBackgroundImage() {
+  const applyPickedImage = useCallback(
+    (picked: DeckEditorPickedImage, target: "element" | "background") => {
+      if (target === "background") {
+        updateActiveSlide((s) => ({
+          ...s,
+          backgroundOverride: {
+            kind: "image",
+            dataUrl: picked.dataUrl,
+            mimeExt: picked.mimeExt,
+          },
+        }));
+        return;
+      }
+      const w = stateRef.current.deckWidth;
+      const h = stateRef.current.deckHeight;
+      const targetW = Math.round(w * 0.45);
+      const ratio = picked.width > 0 && picked.height > 0 ? picked.height / picked.width : 0.75;
+      const targetH = Math.min(Math.round(h * 0.8), Math.max(MIN_BOX_EMU, Math.round(targetW * ratio)));
+      const newEl: EditableImageElement = {
+        id: nextUid("el"),
+        kind: "image",
+        xmlId: null,
+        sourceElementIndex: null,
+        dirty: true,
+        styleDirty: true,
+        x: Math.round((w - targetW) / 2),
+        y: Math.round((h - targetH) / 2),
+        w: targetW,
+        h: targetH,
+        rot: 0,
+        part: null,
+        dataUrl: picked.dataUrl,
+        mimeExt: picked.mimeExt,
+        opacity: 100,
+        border: null,
+        cornerRadius: 0,
+        shadow: false,
+      };
+      updateActiveSlide((s) => ({ ...s, elements: [...s.elements, newEl] }));
+      setSelectedElId(newEl.id);
+      setEditingTextId(null);
+    },
+    [updateActiveSlide],
+  );
+
+  async function handleBrowseComputerImage(target: "element" | "background") {
     const picked = await api.deckEditor.pickImage();
     if (!picked) return;
+    applyPickedImage(picked, target);
+  }
+
+  async function handleSelectMediaPath(filePath: string, target: "element" | "background") {
+    setMediaPickerTarget(null);
+    const picked = await api.deckEditor.loadImageFromPath(filePath);
+    if (!picked) {
+      toast.danger("Could not load the selected image.");
+      return;
+    }
+    applyPickedImage(picked, target);
+  }
+
+  const handleDropImageFiles = useCallback(
+    (paths: string[]) => {
+      void (async () => {
+        for (const p of paths) {
+          const picked = await api.deckEditor.loadImageFromPath(p);
+          if (picked) {
+            applyPickedImage(picked, "element");
+          }
+        }
+      })();
+    },
+    [applyPickedImage],
+  );
+
+  async function handleUseImageAsBackground(el: EditableImageElement) {
+    let dataUrl = el.dataUrl;
+    let mimeExt = el.mimeExt ?? "png";
+    if (!dataUrl && el.part && deckId) {
+      try {
+        const res = await fetch(deckPartUrl(deckId, el.part));
+        const blob = await res.blob();
+        dataUrl = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onloadend = () =>
+            resolve(typeof reader.result === "string" ? reader.result : "");
+          reader.onerror = () =>
+            reject(reader.error ?? new Error("Failed to read image data."));
+          reader.readAsDataURL(blob);
+        });
+        if (blob.type.includes("jpeg")) mimeExt = "jpg";
+        else if (blob.type.includes("webp")) mimeExt = "webp";
+        else if (blob.type.includes("gif")) mimeExt = "gif";
+      } catch {
+        toast.danger("Could not convert image to slide background.");
+        return;
+      }
+    }
+    if (!dataUrl) return;
     updateActiveSlide((s) => ({
       ...s,
-      backgroundOverride: { kind: "image", dataUrl: picked.dataUrl, mimeExt: picked.mimeExt },
+      elements: s.elements.filter((item) => item.id !== el.id),
+      deletedXmlIds: el.xmlId ? [...s.deletedXmlIds, el.xmlId] : s.deletedXmlIds,
+      backgroundOverride: { kind: "image", dataUrl, mimeExt },
     }));
+    setSelectedElId(null);
+  }
+
+  function handleApplyBackgroundToAll() {
+    if (!activeSlide) return;
+    const bg = activeSlide.backgroundOverride;
+    if (bg.kind === "original") {
+      toast.info("Pick a Color, Gradient, or Image background first.");
+      return;
+    }
+    pushHistory();
+    setSlides((prev) =>
+      prev.map((s) => ({
+        ...s,
+        backgroundOverride: cloneBackground(bg),
+      })),
+    );
+    toast.success("Applied background to all slides.");
+  }
+
+  function handleApplyTemplateStartup(
+    tpl: DeckTemplate,
+    specs: [DeckTemplateSlideSpec, DeckTemplateSlideSpec, DeckTemplateSlideSpec],
+  ) {
+    const built = specs.map((spec) =>
+      buildEditableSlideFromTemplate(spec, deckWidth, deckHeight, nextUid),
+    );
+    setActiveTemplateId(tpl.id);
+    setSlides(built);
+    setActiveSlideIdx(0);
+    setSelectedElId(built[0]?.elements.find((e) => e.kind === "text")?.id ?? null);
+    setEditingTextId(null);
+    setPast([]);
+    setFuture([]);
+    setDirty(true);
+    setTemplateGalleryMode(null);
+  }
+
+  function handleInsertTemplateSlides(
+    _tpl: DeckTemplate,
+    specs: readonly DeckTemplateSlideSpec[],
+  ) {
+    const built = specs.map((spec) =>
+      buildEditableSlideFromTemplate(spec, deckWidth, deckHeight, nextUid),
+    );
+    pushHistory();
+    const insertAt = Math.min(slides.length, activeSlideIdx + 1);
+    setSlides((prev) => [...prev.slice(0, insertAt), ...built, ...prev.slice(insertAt)]);
+    setActiveSlideIdx(insertAt);
+    setSelectedElId(built[0]?.elements.find((e) => e.kind === "text")?.id ?? null);
+    setEditingTextId(null);
+    setTemplateGalleryMode(null);
   }
 
   const handleDeleteElement = useCallback(
@@ -854,6 +938,62 @@ export function PresentationEditorModal({
     },
     [updateActiveSlide],
   );
+
+  const handleAiGenerate = useCallback(async () => {
+    const prompt = aiPrompt.trim();
+    if (!prompt || aiBusy || loading || loadError) return;
+    setAiBusy(true);
+    setAiFeedback(null);
+    try {
+      const snapSlides = stateRef.current.slides;
+      const snapTitle = stateRef.current.title;
+      const snapW = stateRef.current.deckWidth;
+      const snapH = stateRef.current.deckHeight;
+      const res = await api.ai.generatePresentation({
+        prompt,
+        deckTitle: snapTitle,
+        activeSlideIndex: stateRef.current.activeSlideIdx + 1,
+        activeTemplateId,
+        slidesSummary: summarizeDeckForAi(snapTitle, snapSlides, stateRef.current.activeSlideIdx, snapW, snapH),
+      });
+
+      if (res.refused) {
+        setAiFeedback({ tone: "warning", text: res.message });
+        return;
+      }
+
+      const applied = applyAiPresentationOps(snapSlides, snapTitle, snapW, snapH, res.ops, nextUid);
+      if (applied.appliedCount === 0) {
+        setAiFeedback({
+          tone: "warning",
+          text: "AI could not apply any slide changes for that request. Try rephrasing with specific slide instructions.",
+        });
+        return;
+      }
+
+      pushHistory({ title: snapTitle, slides: snapSlides });
+      if (currentAssetId === null && applied.title.trim()) {
+        setTitle(applied.title);
+      }
+      setSlides(applied.slides);
+      setActiveSlideIdx(applied.activeSlideIndex);
+      setSelectedElId(null);
+      setEditingTextId(null);
+      setDirty(true);
+
+      const viaBackup = res.usedFallback ? " (via backup model)" : "";
+      const summary = `${res.message}${viaBackup}`;
+      setAiFeedback({ tone: "success", text: summary });
+      toast.success(summary);
+    } catch (err) {
+      setAiFeedback({
+        tone: "danger",
+        text: describeError(err, "AI Builder could not complete this request."),
+      });
+    } finally {
+      setAiBusy(false);
+    }
+  }, [activeTemplateId, aiBusy, aiPrompt, currentAssetId, loadError, loading, pushHistory]);
 
   const performSave = useCallback(
     async (saveAsCopy = false): Promise<boolean> => {
@@ -910,6 +1050,9 @@ export function PresentationEditorModal({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
+      // Do not steal shortcuts when a sub-modal (template gallery / media picker) is open
+      if (stateRef.current.templateGalleryMode || stateRef.current.mediaPickerTarget) return;
+
       const target = e.target as HTMLElement | null;
       const isTyping =
         target instanceof HTMLInputElement ||
@@ -936,14 +1079,64 @@ export function PresentationEditorModal({
         }
         return;
       }
-      if ((e.key === "Delete" || e.key === "Backspace") && !isTyping && stateRef.current.selectedElId) {
+
+      const selId = stateRef.current.selectedElId;
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d" && !isTyping && selId) {
         e.preventDefault();
-        handleDeleteElement(stateRef.current.selectedElId);
+        handleDuplicateElement(selId);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && (e.key === "]" || e.key === "[") && !isTyping && selId) {
+        e.preventDefault();
+        const dir: LayerDirection =
+          e.key === "]"
+            ? e.shiftKey
+              ? "front"
+              : "forward"
+            : e.shiftKey
+              ? "back"
+              : "backward";
+        handleLayerChange(selId, dir);
+        return;
+      }
+      if (
+        (e.key === "ArrowLeft" ||
+          e.key === "ArrowRight" ||
+          e.key === "ArrowUp" ||
+          e.key === "ArrowDown") &&
+        !isTyping &&
+        selId
+      ) {
+        e.preventDefault();
+        const stepX = Math.round(stateRef.current.deckWidth * (e.shiftKey ? 0.025 : 0.005));
+        const stepY = Math.round(stateRef.current.deckHeight * (e.shiftKey ? 0.025 : 0.005));
+        const dx = e.key === "ArrowLeft" ? -stepX : e.key === "ArrowRight" ? stepX : 0;
+        const dy = e.key === "ArrowUp" ? -stepY : e.key === "ArrowDown" ? stepY : 0;
+        updateSelectedElement(selId, (el) => ({
+          ...el,
+          x: el.x + dx,
+          y: el.y + dy,
+          dirty: true,
+        }));
+        return;
+      }
+      if ((e.key === "Delete" || e.key === "Backspace") && !isTyping && selId) {
+        e.preventDefault();
+        handleDeleteElement(selId);
       }
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [handleDeleteElement, handleRedo, handleUndo, open, performSave]);
+  }, [
+    handleDeleteElement,
+    handleDuplicateElement,
+    handleLayerChange,
+    handleRedo,
+    handleUndo,
+    open,
+    performSave,
+    updateSelectedElement,
+  ]);
 
   const fontOptions = useMemo(() => {
     const fonts = new Set(FONT_OPTIONS);
@@ -952,6 +1145,26 @@ export function PresentationEditorModal({
     }
     return [...fonts].map((f) => ({ label: f, value: f }));
   }, [selectedEl]);
+
+  const initialGradientForSlide = useMemo(() => {
+    if (!activeSlide) return { color1: "#0B1938", color2: "#162C5E", angle: 135 };
+    if (activeSlide.backgroundOverride.kind === "gradient") {
+      return {
+        color1: activeSlide.backgroundOverride.color1,
+        color2: activeSlide.backgroundOverride.color2,
+        angle: activeSlide.backgroundOverride.angle,
+      };
+    }
+    if (activeSlide.baseModel.background?.kind === "linear") {
+      const stops = activeSlide.baseModel.background.stops;
+      return {
+        color1: toHexColor(stops[0]?.color, "#0B1938"),
+        color2: toHexColor(stops[stops.length - 1]?.color, "#162C5E"),
+        angle: Math.round(activeSlide.baseModel.background.angle),
+      };
+    }
+    return { color1: "#0B1938", color2: "#162C5E", angle: 135 };
+  }, [activeSlide]);
 
   return (
     <>
@@ -1033,16 +1246,128 @@ export function PresentationEditorModal({
                 <Icon name="text" />
                 Add text
               </Button>
+
+              {/* Shape menu */}
+              <div className="relative" ref={shapeMenuRef}>
+                <Button
+                  aria-expanded={shapeMenuOpen}
+                  data-testid="ppt-editor-add-shape"
+                  disabled={loading || !!loadError || !activeSlide}
+                  onClick={() => {
+                    setShapeMenuOpen((v) => !v);
+                    setImageMenuOpen(false);
+                  }}
+                  size="sm"
+                  variant="outline"
+                >
+                  <Icon name="shapes" />
+                  Shape
+                  <Icon className="size-3.5 opacity-70" name="chevronDown" />
+                </Button>
+                {shapeMenuOpen ? (
+                  <div
+                    className="absolute left-0 top-full z-40 mt-1 w-44 rounded-md border border-border bg-surface p-1 shadow-xl"
+                    role="menu"
+                  >
+                    {(
+                      [
+                        ["rect", "stop", "Box"],
+                        ["roundRect", "rectangle", "Rounded box"],
+                        ["ellipse", "circle", "Circle"],
+                        ["line", "line", "Line"],
+                      ] as const
+                    ).map(([kind, icon, label]) => (
+                      <button
+                        className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs text-foreground hover:bg-card focus-ring"
+                        data-testid={`ppt-add-shape-${kind}`}
+                        key={kind}
+                        onClick={() => handleAddShape(kind)}
+                        role="menuitem"
+                        type="button"
+                      >
+                        <Icon className="size-3.5 text-muted-foreground" name={icon} />
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                ) : null}
+              </div>
+
+              {/* Image menu */}
+              <div className="relative" ref={imageMenuRef}>
+                <Button
+                  aria-expanded={imageMenuOpen}
+                  data-testid="ppt-editor-add-image"
+                  disabled={loading || !!loadError || !activeSlide}
+                  onClick={() => {
+                    setImageMenuOpen((v) => !v);
+                    setShapeMenuOpen(false);
+                  }}
+                  size="sm"
+                  variant="outline"
+                >
+                  <Icon name="image" />
+                  Add image
+                  <Icon className="size-3.5 opacity-70" name="chevronDown" />
+                </Button>
+                {imageMenuOpen ? (
+                  <div
+                    className="absolute right-0 top-full z-40 mt-1 w-48 rounded-md border border-border bg-surface p-1 shadow-xl"
+                    role="menu"
+                  >
+                    <button
+                      className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs text-foreground hover:bg-card focus-ring"
+                      data-testid="ppt-add-image-media"
+                      onClick={() => {
+                        setImageMenuOpen(false);
+                        setMediaPickerTarget("element");
+                      }}
+                      role="menuitem"
+                      type="button"
+                    >
+                      <Icon className="size-3.5 text-muted-foreground" name="image" />
+                      From App Media…
+                    </button>
+                    <button
+                      className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs text-foreground hover:bg-card focus-ring"
+                      data-testid="ppt-add-image-file"
+                      onClick={() => {
+                        setImageMenuOpen(false);
+                        void handleBrowseComputerImage("element");
+                      }}
+                      role="menuitem"
+                      type="button"
+                    >
+                      <Icon className="size-3.5 text-muted-foreground" name="folderOpen" />
+                      From Computer…
+                    </button>
+                  </div>
+                ) : null}
+              </div>
+
               <Button
-                data-testid="ppt-editor-add-image"
+                data-testid="ppt-editor-templates-btn"
                 disabled={loading || !!loadError || !activeSlide}
-                onClick={() => void handleAddImage()}
+                onClick={() => setTemplateGalleryMode("insert")}
                 size="sm"
                 variant="outline"
               >
-                <Icon name="image" />
-                Add image
+                <Icon name="layoutGrid" />
+                Templates
               </Button>
+
+              <Button
+                aria-expanded={aiPanelOpen}
+                data-testid="ppt-editor-ai-btn"
+                disabled={loading || !!loadError || !activeSlide}
+                onClick={() => setAiPanelOpen((v) => !v)}
+                size="sm"
+                variant={aiPanelOpen ? "primary" : "outline"}
+              >
+                <Icon name="sparkles" />
+                AI Builder
+              </Button>
+
               <span aria-hidden="true" className="mx-1 h-5 w-px bg-border" />
               {currentAssetId !== null ? (
                 <Button
@@ -1199,7 +1524,7 @@ export function PresentationEditorModal({
                         </div>
                         <button
                           aria-label={`Select slide ${idx + 1}`}
-                          className="block w-full cursor-pointer text-left focus-ring rounded-xs"
+                          className="block w-full cursor-pointer rounded-xs text-left focus-ring"
                           onClick={() => {
                             setActiveSlideIdx(idx);
                             setSelectedElId(null);
@@ -1223,71 +1548,213 @@ export function PresentationEditorModal({
                 </div>
               </aside>
 
-              {/* Center stage */}
-              <main
-                className="flex min-w-0 flex-1 items-center justify-center overflow-hidden bg-card p-6"
-                onPointerDown={(e) => {
-                  if (e.target === e.currentTarget) {
-                    setSelectedElId(null);
-                    setEditingTextId(null);
-                  }
-                }}
-              >
-                {activeSlide ? (
-                  <div
-                    className="flex h-full w-full items-center justify-center"
-                    style={{ containerType: "size" }}
-                  >
+              {/* Center stage + optional AI Presentation Builder drawer */}
+              <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-card">
+                <main
+                  className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-6"
+                  onPointerDown={(e) => {
+                    if (e.target === e.currentTarget) {
+                      setSelectedElId(null);
+                      setEditingTextId(null);
+                    }
+                  }}
+                >
+                  {activeSlide ? (
                     <div
-                      style={{
-                        width: `min(100cqw, ${deckWidth / deckHeight} * 100cqh)`,
-                      }}
+                      className="flex h-full w-full items-center justify-center"
+                      style={{ containerType: "size" }}
                     >
-                      <SlideCanvas
-                        deckHeight={deckHeight}
-                        deckId={deckId}
-                        deckWidth={deckWidth}
-                        editingTextId={editingTextId}
-                        interactive
-                        onBeginGeometryDrag={() => {
-                          dragSnapshotRef.current = {
-                            title: stateRef.current.title,
-                            slides: stateRef.current.slides,
-                          };
+                      <div
+                        style={{
+                          width: `min(100cqw, ${deckWidth / deckHeight} * 100cqh)`,
                         }}
-                        onCommitGeometryDrag={() => {
-                          if (dragSnapshotRef.current) {
-                            pushHistory(dragSnapshotRef.current);
-                            dragSnapshotRef.current = null;
-                          }
-                        }}
-                        onLiveGeometryChange={(elId, frame) => {
-                          updateSelectedElement(
-                            elId,
-                            (el) => ({ ...el, ...frame, dirty: true }),
-                            { recordUndo: false },
-                          );
-                        }}
-                        onLiveTextChange={(elId, nextText) => {
-                          updateSelectedElement(
-                            elId,
-                            (el) =>
-                              el.kind === "text"
-                                ? { ...el, text: nextText, dirty: true, textDirty: true }
-                                : el,
-                            { coalesceText: true },
-                          );
-                        }}
-                        onSelectElement={setSelectedElId}
-                        onStartEditText={setEditingTextId}
-                        onStopEditText={() => setEditingTextId(null)}
-                        selectedElementId={selectedElId}
-                        slide={activeSlide}
-                      />
+                      >
+                        <SlideCanvas
+                          deckHeight={deckHeight}
+                          deckId={deckId}
+                          deckWidth={deckWidth}
+                          editingTextId={editingTextId}
+                          interactive
+                          onBeginGeometryDrag={() => {
+                            dragSnapshotRef.current = {
+                              title: stateRef.current.title,
+                              slides: stateRef.current.slides,
+                            };
+                          }}
+                          onCommitGeometryDrag={() => {
+                            if (dragSnapshotRef.current) {
+                              pushHistory(dragSnapshotRef.current);
+                              dragSnapshotRef.current = null;
+                            }
+                          }}
+                          onDropImageFiles={handleDropImageFiles}
+                          onLiveGeometryChange={(elId, frame) => {
+                            updateSelectedElement(
+                              elId,
+                              (el) => ({ ...el, ...frame, dirty: true }),
+                              { recordUndo: false },
+                            );
+                          }}
+                          onLiveTextChange={(elId, nextText) => {
+                            updateSelectedElement(
+                              elId,
+                              (el) =>
+                                el.kind === "text"
+                                  ? { ...el, text: nextText, dirty: true, textDirty: true }
+                                  : el,
+                              { coalesceText: true },
+                            );
+                          }}
+                          onSelectElement={setSelectedElId}
+                          onStartEditText={setEditingTextId}
+                          onStopEditText={() => setEditingTextId(null)}
+                          selectedElementId={selectedElId}
+                          slide={activeSlide}
+                        />
+                      </div>
                     </div>
-                  </div>
+                  ) : null}
+                </main>
+
+                {aiPanelOpen ? (
+                  <section
+                    aria-label="AI Presentation Builder"
+                    className="shrink-0 border-t border-border bg-background px-4 py-3"
+                    data-testid="ppt-ai-panel"
+                  >
+                    <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Icon className="size-4 text-accent" name="sparkles" />
+                        <span className="text-xs font-semibold text-foreground">
+                          AI Presentation Builder
+                        </span>
+                        <Badge variant="neutral">
+                          {AI_MODELS.find((m) => m.id === aiModelId)?.label ?? aiModelId}
+                        </Badge>
+                      </div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <Button
+                          data-testid="ppt-ai-chip-auto"
+                          onClick={() =>
+                            setAiPrompt(
+                              "Choose the best-fitting built-in template and build a complete multi-slide presentation from the outline below. Keep every slide clean, scannable, and well-aligned: split long scripture passages or dense sections across multiple slides, keep bullet points concise, reduce font sizes whenever needed so no text is cut off or overflows its box, and avoid any overlapping elements.\n\nOutline:\n",
+                            )
+                          }
+                          size="xs"
+                          variant="ghost"
+                        >
+                          Outline (auto template)
+                        </Button>
+                        <Button
+                          data-testid="ppt-ai-chip-current"
+                          onClick={() => {
+                            const activeTplName = activeTemplateId
+                              ? DECK_TEMPLATES.find((t) => t.id === activeTemplateId)?.name
+                              : undefined;
+                            const introLine = activeTplName
+                              ? `Keep the current ${activeTplName} template design and build a complete multi-slide presentation from the outline below.`
+                              : "Keep the current presentation's slide design, colors, and layout (duplicate existing slides as needed) and build a complete multi-slide presentation from the outline below.";
+                            setAiPrompt(
+                              `${introLine} Keep every slide clean, scannable, and well-aligned: split long scripture passages or dense sections across multiple slides, keep bullet points concise, reduce font sizes whenever needed so no text is cut off or overflows its box, and avoid any overlapping elements.\n\nOutline:\n`,
+                            );
+                          }}
+                          size="xs"
+                          variant="ghost"
+                        >
+                          Outline (current template)
+                        </Button>
+                        <Button
+                          data-testid="ppt-ai-chip-duplicate"
+                          onClick={() =>
+                            setAiPrompt(
+                              `Duplicate slide ${activeSlideIdx + 1} to keep its exact design, and update the duplicated slide with `,
+                            )
+                          }
+                          size="xs"
+                          variant="ghost"
+                        >
+                          Duplicate & edit
+                        </Button>
+                        <IconButton
+                          aria-label="Close AI Builder"
+                          onClick={() => setAiPanelOpen(false)}
+                          size="xs"
+                          variant="ghost"
+                        >
+                          <Icon name="close" />
+                        </IconButton>
+                      </div>
+                    </div>
+
+                    <Textarea
+                      aria-label="AI presentation prompt"
+                      className="max-h-56 min-h-24 resize-y text-xs leading-relaxed"
+                      data-testid="ppt-ai-prompt"
+                      disabled={aiBusy}
+                      onChange={(e) => setAiPrompt(e.target.value)}
+                      onKeyDown={(e) => {
+                        if ((e.ctrlKey || e.metaKey) && e.key === "Enter") {
+                          e.preventDefault();
+                          void handleAiGenerate();
+                        }
+                      }}
+                      placeholder="Describe the presentation or paste a full sermon outline, scripture references, or slide edit instructions…"
+                      rows={4}
+                      value={aiPrompt}
+                    />
+
+                    {aiFeedback ? (
+                      <div
+                        className={cn(
+                          "mt-2 rounded-md border px-2.5 py-1.5 text-xs",
+                          aiFeedback.tone === "success"
+                            ? "border-accent/40 bg-accent/10 text-foreground"
+                            : aiFeedback.tone === "warning"
+                              ? "border-amber-500/40 bg-amber-500/10 text-foreground"
+                              : "border-danger/40 bg-danger/10 text-danger-ink",
+                        )}
+                        data-testid="ppt-ai-feedback"
+                        role="status"
+                      >
+                        {aiFeedback.text}
+                      </div>
+                    ) : null}
+
+                    <div className="mt-2 flex items-center justify-between gap-2">
+                      <span className="text-2xs text-subtle">
+                        Presentations only · Ctrl+Enter to build · Ctrl+Z undoes AI edits
+                      </span>
+                      <div className="flex items-center gap-2">
+                        {aiPrompt.length > 0 ? (
+                          <Button
+                            disabled={aiBusy}
+                            onClick={() => {
+                              setAiPrompt("");
+                              setAiFeedback(null);
+                            }}
+                            size="xs"
+                            variant="ghost"
+                          >
+                            Clear
+                          </Button>
+                        ) : null}
+                        <Button
+                          data-testid="ppt-ai-submit"
+                          disabled={aiBusy || !aiPrompt.trim()}
+                          loading={aiBusy}
+                          loadingLabel="Thinking…"
+                          onClick={() => void handleAiGenerate()}
+                          size="sm"
+                          variant="primary"
+                        >
+                          <Icon name="sparkles" />
+                          Generate slides
+                        </Button>
+                      </div>
+                    </div>
+                  </section>
                 ) : null}
-              </main>
+              </div>
 
               {/* Right inspector */}
               <Inspector id="presentation-editor" label="Presentation inspector">
@@ -1430,7 +1897,12 @@ export function PresentationEditorModal({
                             onClick={() =>
                               updateSelectedElement(selectedEl.id, (el) =>
                                 el.kind === "text"
-                                  ? { ...el, underline: !el.underline, dirty: true, textDirty: true }
+                                  ? {
+                                      ...el,
+                                      underline: !el.underline,
+                                      dirty: true,
+                                      textDirty: true,
+                                    }
                                   : el,
                               )
                             }
@@ -1440,6 +1912,29 @@ export function PresentationEditorModal({
                           >
                             <Icon name="underline" />
                           </IconButton>
+                          <Tooltip content="All caps">
+                            <IconButton
+                              aria-label="All caps"
+                              data-testid="ppt-text-allcaps"
+                              onClick={() =>
+                                updateSelectedElement(selectedEl.id, (el) =>
+                                  el.kind === "text"
+                                    ? {
+                                        ...el,
+                                        allCaps: !el.allCaps,
+                                        dirty: true,
+                                        textDirty: true,
+                                      }
+                                    : el,
+                                )
+                              }
+                              size="sm"
+                              toggled={Boolean(selectedEl.allCaps)}
+                              variant="outline"
+                            >
+                              <Icon name="caseUpper" />
+                            </IconButton>
+                          </Tooltip>
                         </div>
                       </FieldRow>
                       <FieldRow label="Text color">
@@ -1510,6 +2005,39 @@ export function PresentationEditorModal({
                           ))}
                         </div>
                       </FieldRow>
+                      <FieldRow label="Line height">
+                        <Slider
+                          label="Line height"
+                          max={2.2}
+                          min={0.9}
+                          onChange={(lineSpacing) =>
+                            updateSelectedElement(selectedEl.id, (el) =>
+                              el.kind === "text"
+                                ? { ...el, lineSpacing, dirty: true, textDirty: true }
+                                : el,
+                            )
+                          }
+                          step={0.05}
+                          value={selectedEl.lineSpacing ?? 1.2}
+                        />
+                      </FieldRow>
+                      <FieldRow label="Tracking">
+                        <Slider
+                          label="Letter spacing"
+                          max={12}
+                          min={0}
+                          onChange={(letterSpacing) =>
+                            updateSelectedElement(selectedEl.id, (el) =>
+                              el.kind === "text"
+                                ? { ...el, letterSpacing, dirty: true, textDirty: true }
+                                : el,
+                            )
+                          }
+                          step={0.5}
+                          unit=" pt"
+                          value={selectedEl.letterSpacing ?? 0}
+                        />
+                      </FieldRow>
                       <FieldRow label="Box fill">
                         <div className="flex items-center gap-1.5">
                           <Button
@@ -1545,9 +2073,83 @@ export function PresentationEditorModal({
                           ) : null}
                         </div>
                       </FieldRow>
+                      {selectedEl.fillColor !== null ? (
+                        <FieldRow label="Fill opacity">
+                          <Slider
+                            label="Box fill opacity"
+                            max={100}
+                            min={10}
+                            onChange={(fillOpacity) =>
+                              updateSelectedElement(selectedEl.id, (el) =>
+                                el.kind === "text"
+                                  ? { ...el, fillOpacity, dirty: true, fillDirty: true }
+                                  : el,
+                              )
+                            }
+                            step={5}
+                            unit="%"
+                            value={selectedEl.fillOpacity ?? 100}
+                          />
+                        </FieldRow>
+                      ) : null}
                     </InspectorSection>
 
-                    <div className="p-4">
+                    <BorderInspectorSection
+                      border={selectedEl.border ?? null}
+                      onChange={(border) =>
+                        updateSelectedElement(selectedEl.id, (el) =>
+                          el.kind === "text"
+                            ? { ...el, border, dirty: true, styleDirty: true }
+                            : el,
+                        )
+                      }
+                    />
+
+                    <EffectsInspectorSection
+                      cornerRadius={selectedEl.cornerRadius ?? 0}
+                      onCornerRadiusChange={(cornerRadius) =>
+                        updateSelectedElement(selectedEl.id, (el) =>
+                          el.kind === "text"
+                            ? { ...el, cornerRadius, dirty: true, styleDirty: true }
+                            : el,
+                        )
+                      }
+                      onShadowChange={(shadow) =>
+                        updateSelectedElement(selectedEl.id, (el) =>
+                          el.kind === "text"
+                            ? { ...el, shadow, dirty: true, styleDirty: true }
+                            : el,
+                        )
+                      }
+                      shadow={Boolean(selectedEl.shadow)}
+                    />
+
+                    <ArrangeInspectorSection
+                      count={activeSlide?.elements.length ?? 0}
+                      index={selectedElIndex}
+                      onAlign={(align) => handleAlignElement(selectedEl.id, align)}
+                      onLayer={(dir) => handleLayerChange(selectedEl.id, dir)}
+                      onRotate={(rot) =>
+                        updateSelectedElement(selectedEl.id, (el) => ({
+                          ...el,
+                          rot,
+                          dirty: true,
+                        }))
+                      }
+                      rot={selectedEl.rot}
+                    />
+
+                    <div className="space-y-1.5 p-4">
+                      <Button
+                        className="w-full"
+                        data-testid="ppt-editor-duplicate-el"
+                        onClick={() => handleDuplicateElement(selectedEl.id)}
+                        size="sm"
+                        variant="outline"
+                      >
+                        <Icon name="copy" />
+                        Duplicate text box
+                      </Button>
                       <Button
                         className="w-full"
                         data-testid="ppt-editor-delete-el"
@@ -1557,6 +2159,153 @@ export function PresentationEditorModal({
                       >
                         <Icon name="remove" />
                         Delete text box
+                      </Button>
+                    </div>
+                  </>
+                ) : selectedEl?.kind === "shape" ? (
+                  <>
+                    {selectedEl.shapeKind !== "line" ? (
+                      <InspectorSection id="shape-fill" title="Shape fill">
+                        <div className="space-y-2 py-1">
+                          <FieldRow label="Fill">
+                            <div className="flex items-center gap-1.5">
+                              <Button
+                                data-testid="ppt-shape-fill-toggle"
+                                onClick={() =>
+                                  updateSelectedElement(selectedEl.id, (el) =>
+                                    el.kind === "shape"
+                                      ? {
+                                          ...el,
+                                          fillColor: el.fillColor === null ? "#1E293B" : null,
+                                          dirty: true,
+                                          styleDirty: true,
+                                        }
+                                      : el,
+                                  )
+                                }
+                                size="xs"
+                                variant={selectedEl.fillColor === null ? "outline" : "primary"}
+                              >
+                                {selectedEl.fillColor === null ? "None" : "Solid"}
+                              </Button>
+                              {selectedEl.fillColor !== null ? (
+                                <ColorField
+                                  label="Shape fill color"
+                                  onChange={(fillColor) =>
+                                    updateSelectedElement(selectedEl.id, (el) =>
+                                      el.kind === "shape"
+                                        ? { ...el, fillColor, dirty: true, styleDirty: true }
+                                        : el,
+                                    )
+                                  }
+                                  value={selectedEl.fillColor}
+                                />
+                              ) : null}
+                            </div>
+                          </FieldRow>
+                          {selectedEl.fillColor !== null ? (
+                            <FieldRow label="Opacity">
+                              <Slider
+                                label="Fill opacity"
+                                max={100}
+                                min={5}
+                                onChange={(fillOpacity) =>
+                                  updateSelectedElement(selectedEl.id, (el) =>
+                                    el.kind === "shape"
+                                      ? { ...el, fillOpacity, dirty: true, styleDirty: true }
+                                      : el,
+                                  )
+                                }
+                                step={5}
+                                unit="%"
+                                value={selectedEl.fillOpacity}
+                              />
+                            </FieldRow>
+                          ) : null}
+                        </div>
+                      </InspectorSection>
+                    ) : null}
+
+                    <BorderInspectorSection
+                      border={selectedEl.border}
+                      forcedEnabled={selectedEl.shapeKind === "line"}
+                      onChange={(border) =>
+                        updateSelectedElement(selectedEl.id, (el) =>
+                          el.kind === "shape"
+                            ? { ...el, border, dirty: true, styleDirty: true }
+                            : el,
+                        )
+                      }
+                    />
+
+                    <EffectsInspectorSection
+                      cornerRadius={selectedEl.cornerRadius}
+                      onCornerRadiusChange={(cornerRadius) =>
+                        updateSelectedElement(selectedEl.id, (el) =>
+                          el.kind === "shape"
+                            ? {
+                                ...el,
+                                cornerRadius,
+                                shapeKind:
+                                  cornerRadius > 0 && el.shapeKind === "rect"
+                                    ? "roundRect"
+                                    : cornerRadius === 0 && el.shapeKind === "roundRect"
+                                      ? "rect"
+                                      : el.shapeKind,
+                                dirty: true,
+                                styleDirty: true,
+                              }
+                            : el,
+                        )
+                      }
+                      onShadowChange={(shadow) =>
+                        updateSelectedElement(selectedEl.id, (el) =>
+                          el.kind === "shape"
+                            ? { ...el, shadow, dirty: true, styleDirty: true }
+                            : el,
+                        )
+                      }
+                      shadow={selectedEl.shadow}
+                      showRadius={
+                        selectedEl.shapeKind === "rect" || selectedEl.shapeKind === "roundRect"
+                      }
+                    />
+
+                    <ArrangeInspectorSection
+                      count={activeSlide?.elements.length ?? 0}
+                      index={selectedElIndex}
+                      onAlign={(align) => handleAlignElement(selectedEl.id, align)}
+                      onLayer={(dir) => handleLayerChange(selectedEl.id, dir)}
+                      onRotate={(rot) =>
+                        updateSelectedElement(selectedEl.id, (el) => ({
+                          ...el,
+                          rot,
+                          dirty: true,
+                        }))
+                      }
+                      rot={selectedEl.rot}
+                    />
+
+                    <div className="space-y-1.5 p-4">
+                      <Button
+                        className="w-full"
+                        data-testid="ppt-editor-duplicate-el"
+                        onClick={() => handleDuplicateElement(selectedEl.id)}
+                        size="sm"
+                        variant="outline"
+                      >
+                        <Icon name="copy" />
+                        Duplicate {selectedEl.shapeKind === "line" ? "line" : "shape"}
+                      </Button>
+                      <Button
+                        className="w-full"
+                        data-testid="ppt-editor-delete-el"
+                        onClick={() => handleDeleteElement(selectedEl.id)}
+                        size="sm"
+                        variant="danger"
+                      >
+                        <Icon name="remove" />
+                        Delete {selectedEl.shapeKind === "line" ? "line" : "shape"}
                       </Button>
                     </div>
                   </>
@@ -1580,9 +2329,92 @@ export function PresentationEditorModal({
                             {Math.round((selectedEl.h / deckHeight) * 100)}%
                           </span>
                         </FieldRow>
+                        <FieldRow label="Opacity">
+                          <Slider
+                            label="Image opacity"
+                            max={100}
+                            min={10}
+                            onChange={(opacity) =>
+                              updateSelectedElement(selectedEl.id, (el) =>
+                                el.kind === "image"
+                                  ? { ...el, opacity, dirty: true, styleDirty: true }
+                                  : el,
+                              )
+                            }
+                            step={5}
+                            unit="%"
+                            value={selectedEl.opacity ?? 100}
+                          />
+                        </FieldRow>
+                        <Button
+                          className="w-full"
+                          data-testid="ppt-image-as-bg"
+                          onClick={() => void handleUseImageAsBackground(selectedEl)}
+                          size="xs"
+                          variant="outline"
+                        >
+                          <Icon name="palette" />
+                          Use as slide background
+                        </Button>
                       </div>
                     </InspectorSection>
-                    <div className="p-4">
+
+                    <BorderInspectorSection
+                      border={selectedEl.border ?? null}
+                      onChange={(border) =>
+                        updateSelectedElement(selectedEl.id, (el) =>
+                          el.kind === "image"
+                            ? { ...el, border, dirty: true, styleDirty: true }
+                            : el,
+                        )
+                      }
+                    />
+
+                    <EffectsInspectorSection
+                      cornerRadius={selectedEl.cornerRadius ?? 0}
+                      onCornerRadiusChange={(cornerRadius) =>
+                        updateSelectedElement(selectedEl.id, (el) =>
+                          el.kind === "image"
+                            ? { ...el, cornerRadius, dirty: true, styleDirty: true }
+                            : el,
+                        )
+                      }
+                      onShadowChange={(shadow) =>
+                        updateSelectedElement(selectedEl.id, (el) =>
+                          el.kind === "image"
+                            ? { ...el, shadow, dirty: true, styleDirty: true }
+                            : el,
+                        )
+                      }
+                      shadow={Boolean(selectedEl.shadow)}
+                    />
+
+                    <ArrangeInspectorSection
+                      count={activeSlide?.elements.length ?? 0}
+                      index={selectedElIndex}
+                      onAlign={(align) => handleAlignElement(selectedEl.id, align)}
+                      onLayer={(dir) => handleLayerChange(selectedEl.id, dir)}
+                      onRotate={(rot) =>
+                        updateSelectedElement(selectedEl.id, (el) => ({
+                          ...el,
+                          rot,
+                          dirty: true,
+                        }))
+                      }
+                      rot={selectedEl.rot}
+                    />
+
+                    <div className="space-y-1.5 p-4">
+                      <Button
+                        className="w-full"
+                        data-testid="ppt-editor-duplicate-el"
+                        onClick={() => handleDuplicateElement(selectedEl.id)}
+                        size="sm"
+                        variant="outline"
+                      >
+                        <Icon name="copy" />
+                        Duplicate image
+                      </Button>
                       <Button
                         className="w-full"
                         data-testid="ppt-editor-delete-el"
@@ -1599,23 +2431,27 @@ export function PresentationEditorModal({
                   <>
                     <InspectorSection id="slide-background" title="Slide background">
                       <div className="space-y-3 py-1" data-testid="ppt-editor-bg-section">
-                        <div className="grid grid-cols-3 gap-1">
+                        <div className="grid grid-cols-2 gap-1">
+                          {activeSlide.sourcePart !== null ? (
+                            <Button
+                              onClick={() =>
+                                updateActiveSlide((s) => ({
+                                  ...s,
+                                  backgroundOverride: { kind: "original" },
+                                }))
+                              }
+                              size="xs"
+                              variant={
+                                activeSlide.backgroundOverride.kind === "original"
+                                  ? "primary"
+                                  : "outline"
+                              }
+                            >
+                              Original
+                            </Button>
+                          ) : null}
                           <Button
-                            disabled={activeSlide.sourcePart === null}
-                            onClick={() =>
-                              updateActiveSlide((s) => ({
-                                ...s,
-                                backgroundOverride: { kind: "original" },
-                              }))
-                            }
-                            size="xs"
-                            variant={
-                              activeSlide.backgroundOverride.kind === "original" ? "primary" : "outline"
-                            }
-                          >
-                            Original
-                          </Button>
-                          <Button
+                            data-testid="ppt-bg-mode-solid"
                             onClick={() =>
                               updateActiveSlide((s) => ({
                                 ...s,
@@ -1630,16 +2466,43 @@ export function PresentationEditorModal({
                             }
                             size="xs"
                             variant={
-                              activeSlide.backgroundOverride.kind === "solid" ? "primary" : "outline"
+                              activeSlide.backgroundOverride.kind === "solid"
+                                ? "primary"
+                                : "outline"
                             }
                           >
                             Color
                           </Button>
                           <Button
-                            onClick={() => void handlePickBackgroundImage()}
+                            data-testid="ppt-bg-mode-gradient"
+                            onClick={() =>
+                              updateActiveSlide((s) => ({
+                                ...s,
+                                backgroundOverride: {
+                                  kind: "gradient",
+                                  color1: initialGradientForSlide.color1,
+                                  color2: initialGradientForSlide.color2,
+                                  angle: initialGradientForSlide.angle,
+                                },
+                              }))
+                            }
                             size="xs"
                             variant={
-                              activeSlide.backgroundOverride.kind === "image" ? "primary" : "outline"
+                              activeSlide.backgroundOverride.kind === "gradient"
+                                ? "primary"
+                                : "outline"
+                            }
+                          >
+                            Gradient
+                          </Button>
+                          <Button
+                            data-testid="ppt-bg-mode-image"
+                            onClick={() => setMediaPickerTarget("background")}
+                            size="xs"
+                            variant={
+                              activeSlide.backgroundOverride.kind === "image"
+                                ? "primary"
+                                : "outline"
                             }
                           >
                             Image…
@@ -1680,15 +2543,203 @@ export function PresentationEditorModal({
                           </>
                         ) : null}
 
+                        {activeSlide.backgroundOverride.kind === "gradient" ? (
+                          <>
+                            <FieldRow label="Color 1">
+                              <ColorField
+                                label="Gradient start color"
+                                onChange={(color1) =>
+                                  updateActiveSlide((s) =>
+                                    s.backgroundOverride.kind === "gradient"
+                                      ? {
+                                          ...s,
+                                          backgroundOverride: {
+                                            ...s.backgroundOverride,
+                                            color1,
+                                          },
+                                        }
+                                      : s,
+                                  )
+                                }
+                                value={activeSlide.backgroundOverride.color1}
+                              />
+                            </FieldRow>
+                            <FieldRow label="Color 2">
+                              <ColorField
+                                label="Gradient end color"
+                                onChange={(color2) =>
+                                  updateActiveSlide((s) =>
+                                    s.backgroundOverride.kind === "gradient"
+                                      ? {
+                                          ...s,
+                                          backgroundOverride: {
+                                            ...s.backgroundOverride,
+                                            color2,
+                                          },
+                                        }
+                                      : s,
+                                  )
+                                }
+                                value={activeSlide.backgroundOverride.color2}
+                              />
+                            </FieldRow>
+                            <FieldRow label="Angle">
+                              <Slider
+                                label="Gradient angle"
+                                max={360}
+                                min={0}
+                                onChange={(angle) =>
+                                  updateActiveSlide((s) =>
+                                    s.backgroundOverride.kind === "gradient"
+                                      ? {
+                                          ...s,
+                                          backgroundOverride: {
+                                            ...s.backgroundOverride,
+                                            angle,
+                                          },
+                                        }
+                                      : s,
+                                  )
+                                }
+                                step={15}
+                                unit="°"
+                                value={activeSlide.backgroundOverride.angle}
+                              />
+                            </FieldRow>
+                            <div className="flex flex-wrap gap-1.5">
+                              {GRADIENT_PRESETS.map((preset) => (
+                                <button
+                                  aria-label={`Gradient preset ${preset.label}`}
+                                  className="size-6 rounded border border-border transition-transform hover:scale-110"
+                                  key={preset.label}
+                                  onClick={() =>
+                                    updateActiveSlide((s) => ({
+                                      ...s,
+                                      backgroundOverride: {
+                                        kind: "gradient",
+                                        color1: preset.color1,
+                                        color2: preset.color2,
+                                        angle: preset.angle,
+                                      },
+                                    }))
+                                  }
+                                  style={{
+                                    background: `linear-gradient(${(preset.angle + 90) % 360}deg, ${preset.color1}, ${preset.color2})`,
+                                  }}
+                                  title={preset.label}
+                                  type="button"
+                                />
+                              ))}
+                            </div>
+                          </>
+                        ) : null}
+
                         {activeSlide.backgroundOverride.kind === "image" ? (
+                          <div className="space-y-2">
+                            <div className="grid grid-cols-2 gap-1.5">
+                              <Button
+                                onClick={() => setMediaPickerTarget("background")}
+                                size="xs"
+                                variant="outline"
+                              >
+                                <Icon name="image" />
+                                App Media…
+                              </Button>
+                              <Button
+                                onClick={() => void handleBrowseComputerImage("background")}
+                                size="xs"
+                                variant="outline"
+                              >
+                                <Icon name="folderOpen" />
+                                Computer…
+                              </Button>
+                            </div>
+                            <FieldRow label="Tint overlay">
+                              <div className="flex items-center gap-1.5">
+                                <Button
+                                  onClick={() =>
+                                    updateActiveSlide((s) =>
+                                      s.backgroundOverride.kind === "image"
+                                        ? {
+                                            ...s,
+                                            backgroundOverride: {
+                                              ...s.backgroundOverride,
+                                              overlayColor: s.backgroundOverride.overlayColor
+                                                ? null
+                                                : "#000000",
+                                              overlayOpacity: s.backgroundOverride.overlayColor
+                                                ? 0
+                                                : 40,
+                                            },
+                                          }
+                                        : s,
+                                    )
+                                  }
+                                  size="xs"
+                                  variant={
+                                    activeSlide.backgroundOverride.overlayColor ? "primary" : "outline"
+                                  }
+                                >
+                                  {activeSlide.backgroundOverride.overlayColor ? "On" : "Off"}
+                                </Button>
+                                {activeSlide.backgroundOverride.overlayColor ? (
+                                  <ColorField
+                                    label="Overlay tint color"
+                                    onChange={(overlayColor) =>
+                                      updateActiveSlide((s) =>
+                                        s.backgroundOverride.kind === "image"
+                                          ? {
+                                              ...s,
+                                              backgroundOverride: {
+                                                ...s.backgroundOverride,
+                                                overlayColor,
+                                              },
+                                            }
+                                          : s,
+                                      )
+                                    }
+                                    value={activeSlide.backgroundOverride.overlayColor}
+                                  />
+                                ) : null}
+                              </div>
+                            </FieldRow>
+                            {activeSlide.backgroundOverride.overlayColor ? (
+                              <FieldRow label="Tint opacity">
+                                <Slider
+                                  label="Tint opacity"
+                                  max={85}
+                                  min={10}
+                                  onChange={(overlayOpacity) =>
+                                    updateActiveSlide((s) =>
+                                      s.backgroundOverride.kind === "image"
+                                        ? {
+                                            ...s,
+                                            backgroundOverride: {
+                                              ...s.backgroundOverride,
+                                              overlayOpacity,
+                                            },
+                                          }
+                                        : s,
+                                    )
+                                  }
+                                  step={5}
+                                  unit="%"
+                                  value={activeSlide.backgroundOverride.overlayOpacity ?? 40}
+                                />
+                              </FieldRow>
+                            ) : null}
+                          </div>
+                        ) : null}
+
+                        {slides.length > 1 && activeSlide.backgroundOverride.kind !== "original" ? (
                           <Button
                             className="w-full"
-                            onClick={() => void handlePickBackgroundImage()}
-                            size="sm"
+                            data-testid="ppt-bg-apply-all"
+                            onClick={handleApplyBackgroundToAll}
+                            size="xs"
                             variant="outline"
                           >
-                            <Icon name="image" />
-                            Change background image
+                            Apply background to all slides
                           </Button>
                         ) : null}
                       </div>
@@ -1700,9 +2751,29 @@ export function PresentationEditorModal({
                           <Icon name="text" />
                           Add text box
                         </Button>
-                        <Button onClick={() => void handleAddImage()} size="sm" variant="outline">
+                        <Button onClick={() => handleAddShape("roundRect")} size="sm" variant="outline">
+                          <Icon name="shapes" />
+                          Add box
+                        </Button>
+                        <Button onClick={() => handleAddShape("line")} size="sm" variant="outline">
+                          <Icon name="line" />
+                          Add line
+                        </Button>
+                        <Button
+                          onClick={() => setMediaPickerTarget("element")}
+                          size="sm"
+                          variant="outline"
+                        >
                           <Icon name="image" />
                           Add image
+                        </Button>
+                        <Button
+                          onClick={() => setTemplateGalleryMode("insert")}
+                          size="sm"
+                          variant="outline"
+                        >
+                          <Icon name="layoutGrid" />
+                          Insert template slides
                         </Button>
                         <Button onClick={() => handleDuplicateSlide()} size="sm" variant="outline">
                           <Icon name="copy" />
@@ -1726,6 +2797,44 @@ export function PresentationEditorModal({
           )}
         </div>
       </Modal>
+
+      <PresentationTemplateGallery
+        deckHeight={deckHeight}
+        deckWidth={deckWidth}
+        mode={templateGalleryMode ?? "insert"}
+        onClose={() => setTemplateGalleryMode(null)}
+        onInsertSingleSlide={(tpl, spec) => handleInsertTemplateSlides(tpl, [spec])}
+        onStartBlank={() => {
+          setActiveTemplateId(null);
+          setTemplateGalleryMode(null);
+        }}
+        onUseTemplate={(tpl, specs) => {
+          if (templateGalleryMode === "startup") {
+            handleApplyTemplateStartup(tpl, specs);
+          } else {
+            handleInsertTemplateSlides(tpl, specs);
+          }
+        }}
+        open={templateGalleryMode !== null}
+      />
+
+      <EditorMediaPickerModal
+        onBrowseComputer={() => {
+          if (mediaPickerTarget) {
+            void handleBrowseComputerImage(mediaPickerTarget);
+          }
+        }}
+        onClose={() => setMediaPickerTarget(null)}
+        onSelectPath={(filePath) => {
+          if (mediaPickerTarget) {
+            void handleSelectMediaPath(filePath, mediaPickerTarget);
+          }
+        }}
+        open={mediaPickerTarget !== null}
+        title={
+          mediaPickerTarget === "background" ? "Choose Slide Background Image" : "Insert Image"
+        }
+      />
 
       <ConfirmModal
         confirmLabel="Discard changes"

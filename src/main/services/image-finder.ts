@@ -15,7 +15,6 @@ import {
   IMAGE_SEARCH_LIMIT,
   imageFileStem,
   mapPixabayResults,
-  normalizePixabayKey,
   PIXABAY_KEY_PAGE,
 } from "@shared/image-finder-utils";
 import { IpcError } from "@shared/ipc/result";
@@ -24,6 +23,7 @@ import { systemMediaFolder } from "../paths";
 import { defaultBackgroundsFolder } from "./backgrounds";
 import { broadcast } from "./broadcast";
 import { importPaths } from "./library-import";
+import { resolvePixabayApiKey } from "./pixabay-key";
 import { getSettingsRepo } from "./repos";
 import { notifyMediaChanged } from "../media/engine-assets";
 
@@ -46,9 +46,7 @@ export function pixabayBaseUrl(): string {
 }
 
 export function savedPixabayKey(): string {
-  const key = normalizePixabayKey(getSettingsRepo().get("images.pixabayKey") ?? "");
-  if (!key) throw new IpcError({ code: "IMAGES_KEY_MISSING", message: mt("images.keyMissing") });
-  return key;
+  return resolvePixabayApiKey(getSettingsRepo().get("images.pixabayKey")).apiKey;
 }
 
 export function resolveImageDestinationFolder(destination: ImageDestination): string {

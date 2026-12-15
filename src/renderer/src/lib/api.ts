@@ -28,6 +28,7 @@ import type { LyricsOpenSearchRequest } from "@shared/types/lyrics";
 import type { ImageDestination, ImageDownloadRequest } from "@shared/types/images";
 import type { MotionDownloadRequest } from "@shared/types/motion";
 import type { RemoteResponse, RemoteState } from "@shared/types/remote";
+import type { AiModelId, AiPresentationRequest } from "@shared/types/ai";
 import type { DeckEditorSaveRequest } from "@shared/types/deck-editor";
 
 /** Thin per-domain facade over `invoke` — pure readability sugar in the
@@ -289,5 +290,14 @@ export const api = {
     convertPpt: (assetId: number, folderPath: string | null) =>
       invoke("deckEditor:convertPpt", { assetId, folderPath }),
     pickImage: () => invoke("deckEditor:pickImage", undefined),
+    loadImageFromPath: (filePath: string) => invoke("deckEditor:loadImageFromPath", { filePath }),
+    listAppImages: () => invoke("deckEditor:listAppImages", undefined),
+  },
+  ai: {
+    status: () => invoke("ai:status", undefined),
+    testConnection: (req?: { model?: AiModelId; customKeyOverride?: string | null }) =>
+      invoke("ai:testConnection", req ?? {}),
+    openKeyPage: () => invoke("ai:openKeyPage", undefined),
+    generatePresentation: (req: AiPresentationRequest) => invoke("ai:generatePresentation", req),
   },
 };

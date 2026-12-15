@@ -4,10 +4,28 @@ import type { SlideModel } from "./slide-model";
 
 export type DeckEditorImageExt = "png" | "jpg" | "webp" | "gif";
 
+export type EditableDashStyle = "solid" | "dash" | "dot";
+
+export type EditableBorder = {
+  color: string;
+  widthPt: number;
+  dash: EditableDashStyle;
+  opacity?: number;
+};
+
+export type EditableShapeKind = "rect" | "roundRect" | "ellipse" | "line";
+
 export type EditableSlideBackground =
   | { kind: "original" }
   | { kind: "solid"; color: string }
-  | { kind: "image"; dataUrl: string; mimeExt: DeckEditorImageExt };
+  | { kind: "gradient"; color1: string; color2: string; angle: number }
+  | {
+      kind: "image";
+      dataUrl: string;
+      mimeExt: DeckEditorImageExt;
+      overlayColor?: string | null;
+      overlayOpacity?: number;
+    };
 
 export type EditableTextElement = {
   id: string;
@@ -17,6 +35,7 @@ export type EditableTextElement = {
   dirty: boolean;
   textDirty: boolean;
   fillDirty: boolean;
+  styleDirty?: boolean;
   x: number;
   y: number;
   w: number;
@@ -32,6 +51,33 @@ export type EditableTextElement = {
   align: "l" | "ctr" | "r";
   valign: "t" | "ctr" | "b";
   fillColor: string | null;
+  fillOpacity?: number;
+  border?: EditableBorder | null;
+  cornerRadius?: number;
+  shadow?: boolean;
+  allCaps?: boolean;
+  letterSpacing?: number;
+  lineSpacing?: number;
+};
+
+export type EditableShapeElement = {
+  id: string;
+  kind: "shape";
+  shapeKind: EditableShapeKind;
+  xmlId: string | null;
+  sourceElementIndex: number | null;
+  dirty: boolean;
+  styleDirty?: boolean;
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+  rot: number;
+  fillColor: string | null;
+  fillOpacity: number;
+  border: EditableBorder | null;
+  cornerRadius: number;
+  shadow: boolean;
 };
 
 export type EditableImageElement = {
@@ -40,6 +86,7 @@ export type EditableImageElement = {
   xmlId: string | null;
   sourceElementIndex: number | null;
   dirty: boolean;
+  styleDirty?: boolean;
   x: number;
   y: number;
   w: number;
@@ -48,9 +95,13 @@ export type EditableImageElement = {
   part: string | null;
   dataUrl: string | null;
   mimeExt: DeckEditorImageExt | null;
+  opacity?: number;
+  border?: EditableBorder | null;
+  cornerRadius?: number;
+  shadow?: boolean;
 };
 
-export type EditableElement = EditableTextElement | EditableImageElement;
+export type EditableElement = EditableTextElement | EditableShapeElement | EditableImageElement;
 
 export type EditableSlide = {
   uid: string;
@@ -59,6 +110,8 @@ export type EditableSlide = {
   elements: EditableElement[];
   deletedXmlIds: string[];
   backgroundOverride: EditableSlideBackground;
+  orderDirty?: boolean;
+  bgOverlayXmlId?: string | null;
 };
 
 export type EditableDeck = {
@@ -94,4 +147,17 @@ export type DeckEditorPickedImage = {
   width: number;
   height: number;
   name: string;
+};
+
+export type DeckEditorMediaImage = {
+  assetId: number;
+  name: string;
+  path: string;
+  thumbVersion: string;
+  subfolder: string | null;
+};
+
+export type DeckEditorAppImages = {
+  images: DeckEditorMediaImage[];
+  backgrounds: DeckEditorMediaImage[];
 };

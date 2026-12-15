@@ -1,9 +1,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { nativeImage } from "electron";
+import { ASSET_EXTENSIONS } from "@shared/constants";
 import { IpcError } from "@shared/ipc/result";
 import { sanitizeUploadedFileName, uniqueCopyPath } from "@shared/media-copy-utils";
-import type { DeckEditorImageExt } from "@shared/types/deck-editor";
+import type { DeckEditorImageExt, DeckEditorMediaImage } from "@shared/types/deck-editor";
+import { assetThumbVersion } from "@shared/urls";
 import { ooxmlDir } from "../../paths";
 import { prepareDeck } from "../../slides/deck-service";
 import {
@@ -13,10 +15,11 @@ import {
   loadEditablePptx,
   type RasterizeImageFn,
 } from "../../slides/pptx-editor";
+import { defaultBackgroundsFolder } from "../../services/backgrounds";
 import { broadcast } from "../../services/broadcast";
 import { importPaths } from "../../services/library-import";
 import { resolveTargetMediaFolder } from "../../services/media-copy";
-import { getMediaRepo } from "../../services/repos";
+import { getMediaRepo, getSettingsRepo } from "../../services/repos";
 import { showOpenDialogFor } from "../open-dialog";
 import type { Handlers } from "../register";
 
@@ -71,9 +74,79 @@ function stripPptxExt(title: string): string {
   return trimmed || "Untitled Presentation";
 }
 
+const SUPPORTED_IMAGE_EXTS = new Set(["png", "jpg", "jpeg", "jpe", "webp", "gif"]);
+const ALL_IMAGE_EXTS = new Set<string>(ASSET_EXTENSIONS.image);
+const PICKER_MAX_DEPTH = 12;
+const PICKER_MAX_FILES = 1000;
+
+function pathKey(p: string): string {
+  const resolved = path.resolve(p);
+  return process.platform === "win32" ? resolved.toLowerCase() : resolved;
+}
+
+async function collectImagesRecursive(
+  rootDir: string,
+  maxDepth = PICKER_MAX_DEPTH,
+  maxFiles = PICKER_MAX_FILES,
+): Promise<{ filePath: string; subfolder: string | null }[]> {
+  const collected: { filePath: string; subfolder: string | null }[] = [];
+  const queue: { dir: string; depth: number }[] = [{ dir: rootDir, depth: 0 }];
+
+  while (queue.length > 0 && collected.length < maxFiles) {
+    const { dir, depth } = queue.shift()!;
+    let entries: fs.Dirent[];
+    try {
+      entries = await fs.promises.readdir(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+
+    for (const entry of entries) {
+      if (entry.name.startsWith(".")) continue;
+      const fullPath = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        if (depth < maxDepth) {
+          queue.push({ dir: fullPath, depth: depth + 1 });
+        }
+      } else if (entry.isFile() && collected.length < maxFiles) {
+        const ext = path.extname(entry.name).slice(1).toLowerCase();
+        if (!ALL_IMAGE_EXTS.has(ext)) continue;
+        collected.push({
+          filePath: fullPath,
+          subfolder: depth === 0 ? null : path.basename(dir),
+        });
+      }
+    }
+  }
+
+  return collected;
+}
+
+function readPickedImageFile(filePath: string) {
+  if (!fs.existsSync(filePath)) return null;
+  const rawExt = path.extname(filePath).slice(1).toLowerCase();
+  if (!SUPPORTED_IMAGE_EXTS.has(rawExt)) return null;
+  const bytes = fs.readFileSync(filePath);
+  const mimeExt = normalizeImageExt(filePath);
+  const dataUrl = `data:${MIME_BY_EXT[mimeExt]};base64,${bytes.toString("base64")}`;
+  const size = nativeImage.createFromBuffer(bytes).getSize();
+  return {
+    dataUrl,
+    mimeExt,
+    width: size.width > 0 ? size.width : 1280,
+    height: size.height > 0 ? size.height : 720,
+    name: path.basename(filePath),
+  };
+}
+
 export const deckEditorHandlers: Pick<
   Handlers,
-  "deckEditor:load" | "deckEditor:save" | "deckEditor:convertPpt" | "deckEditor:pickImage"
+  | "deckEditor:load"
+  | "deckEditor:save"
+  | "deckEditor:convertPpt"
+  | "deckEditor:pickImage"
+  | "deckEditor:loadImageFromPath"
+  | "deckEditor:listAppImages"
 > = {
   "deckEditor:load": async ({ assetId }) => {
     const asset = getMediaRepo().getById(assetId);
@@ -210,19 +283,84 @@ export const deckEditorHandlers: Pick<
       filters: [{ name: "Images", extensions: ["png", "jpg", "jpeg", "webp", "gif"] }],
     });
     if (result.canceled || result.filePaths.length === 0) return null;
-    const chosen = result.filePaths[0]!;
-    if (!fs.existsSync(chosen)) return null;
+    return readPickedImageFile(result.filePaths[0]!);
+  },
 
-    const bytes = fs.readFileSync(chosen);
-    const mimeExt = normalizeImageExt(chosen);
-    const dataUrl = `data:${MIME_BY_EXT[mimeExt]};base64,${bytes.toString("base64")}`;
-    const size = nativeImage.createFromBuffer(bytes).getSize();
-    return {
-      dataUrl,
-      mimeExt,
-      width: size.width > 0 ? size.width : 1280,
-      height: size.height > 0 ? size.height : 720,
-      name: path.basename(chosen),
-    };
+  "deckEditor:loadImageFromPath": ({ filePath }) => {
+    if (typeof filePath !== "string" || !filePath.trim()) return null;
+    return readPickedImageFile(filePath);
+  },
+
+  "deckEditor:listAppImages": async () => {
+    const settings = getSettingsRepo();
+    const libAssets = getMediaRepo().list("image");
+    const linkedFolders = settings.get("library.linkedFolders")?.image ?? [];
+
+    const imageSubfolderByPath = new Map<string, string | null>();
+    const discoveredImagePaths: string[] = [];
+    for (const folder of linkedFolders) {
+      const hits = await collectImagesRecursive(folder);
+      for (const hit of hits) {
+        const key = pathKey(hit.filePath);
+        if (!imageSubfolderByPath.has(key)) {
+          imageSubfolderByPath.set(key, hit.subfolder);
+          discoveredImagePaths.push(hit.filePath);
+        }
+      }
+    }
+
+    const folderImageAssets =
+      discoveredImagePaths.length > 0
+        ? await importPaths(discoveredImagePaths, "image", { inLibrary: false, emitChanged: false })
+        : [];
+
+    const seenImages = new Set<string>();
+    const images: DeckEditorMediaImage[] = [];
+    for (const asset of [...libAssets, ...folderImageAssets]) {
+      const key = pathKey(asset.path);
+      if (seenImages.has(key)) continue;
+      seenImages.add(key);
+      images.push({
+        assetId: asset.id,
+        name: asset.name,
+        path: asset.path,
+        thumbVersion: assetThumbVersion(asset),
+        subfolder: imageSubfolderByPath.get(key) ?? null,
+      });
+    }
+    images.sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base", numeric: true }));
+
+    const bgFolder = settings.get("backgrounds.folder") ?? defaultBackgroundsFolder();
+    const bgHits = bgFolder ? await collectImagesRecursive(bgFolder) : [];
+    const bgSubfolderByPath = new Map<string, string | null>();
+    const bgPaths: string[] = [];
+    for (const hit of bgHits) {
+      const key = pathKey(hit.filePath);
+      if (!bgSubfolderByPath.has(key)) {
+        bgSubfolderByPath.set(key, hit.subfolder);
+        bgPaths.push(hit.filePath);
+      }
+    }
+    const bgAssets =
+      bgPaths.length > 0
+        ? await importPaths(bgPaths, "image", { inLibrary: false, emitChanged: false })
+        : [];
+    const seenBg = new Set<string>();
+    const backgrounds: DeckEditorMediaImage[] = [];
+    for (const asset of bgAssets) {
+      const key = pathKey(asset.path);
+      if (seenBg.has(key)) continue;
+      seenBg.add(key);
+      backgrounds.push({
+        assetId: asset.id,
+        name: asset.name,
+        path: asset.path,
+        thumbVersion: assetThumbVersion(asset),
+        subfolder: bgSubfolderByPath.get(key) ?? null,
+      });
+    }
+    backgrounds.sort((a, b) => a.name.localeCompare(b.name, "en", { sensitivity: "base", numeric: true }));
+
+    return { images, backgrounds };
   },
 };

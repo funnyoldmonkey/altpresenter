@@ -19,13 +19,13 @@ describe("changelog parser", () => {
   test("extracts and parses the real repository README.md changelogs down to v1.0.0", () => {
     const readme = fs.readFileSync(path.resolve("README.md"), "utf8");
     const sliced = extractChangelogMarkdown(readme);
-    expect(sliced).toContain("### `v1.0.20`");
+    expect(sliced).toContain("### `v1.0.21`");
     expect(sliced).toContain("### `v1.0.0`");
     expect(sliced).not.toContain("## Updates & Data Safety");
 
     const entries = parseChangelogMarkdown(readme);
-    expect(entries.length).toBeGreaterThanOrEqual(21);
-    expect(entries[0]?.version).toBe("1.0.20");
+    expect(entries.length).toBeGreaterThanOrEqual(22);
+    expect(entries[0]?.version).toBe("1.0.21");
     expect(entries[0]?.headline).toBeTruthy();
     expect(entries[0]?.items.length).toBeGreaterThan(0);
     expect(entries[entries.length - 1]?.version).toBe("1.0.0");

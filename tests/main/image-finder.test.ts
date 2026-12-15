@@ -1,4 +1,7 @@
+import fs from "node:fs";
+import path from "node:path";
 import { describe, expect, test } from "vitest";
+import { getDefaultPixabayApiKey, resolvePixabayApiKey } from "../../src/main/services/pixabay-key";
 import {
   buildPixabaySearchUrl,
   extensionFromMimeOrUrl,
@@ -103,5 +106,22 @@ describe("Image Finder (Pixabay)", () => {
     expect(SETTINGS_VALIDATORS["images.pixabayKey"](null)).toBe(true);
     expect(SETTINGS_VALIDATORS["images.pixabayKey"](42)).toBe(false);
     expect(SETTINGS_VALIDATORS["images.pixabayKey"]("x".repeat(500))).toBe(false);
+  });
+
+  test("reconstructs the built-in default Pixabay key without storing a plaintext secret in source", () => {
+    const src = fs.readFileSync(
+      path.resolve(__dirname, "../../src/main/services/pixabay-key.ts"),
+      "utf8",
+    );
+    expect(src).not.toContain("59106437-");
+
+    const decoded = getDefaultPixabayApiKey();
+    expect(decoded.length).toBe(34);
+    expect(resolvePixabayApiKey(null)).toEqual({ apiKey: decoded, source: "default" });
+    expect(resolvePixabayApiKey("   ")).toEqual({ apiKey: decoded, source: "default" });
+    expect(resolvePixabayApiKey("  custom-pix-key\n")).toEqual({
+      apiKey: "custom-pix-key",
+      source: "custom",
+    });
   });
 });

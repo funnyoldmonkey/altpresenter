@@ -30,7 +30,7 @@ export function ImagesSection() {
   const [downloading, setDownloading] = useState(false);
   const [downloadResult, setDownloadResult] = useState<ImageDownloadResult | null>(null);
 
-  const hasKey = Boolean(savedKey && savedKey.trim());
+  const hasCustomKey = Boolean(savedKey && savedKey.trim());
 
   useEffect(() => {
     let alive = true;
@@ -67,7 +67,9 @@ export function ImagesSection() {
     try {
       await updateSettings({ "images.pixabayKey": next });
       setKeyDraft("");
-      toast.success(t(next ? "imageFinder.keySaved" : "imageFinder.keyRemoved"));
+      toast.success(
+        next ? t("imageFinder.keySaved") : "Restored built-in default Pixabay API key.",
+      );
     } catch (error) {
       toast.danger(describeError(error, t("imageFinder.searchFailed")));
     } finally {
@@ -77,7 +79,7 @@ export function ImagesSection() {
 
   async function handleSearch(): Promise<void> {
     const trimmed = query.trim();
-    if (!trimmed || !hasKey) return;
+    if (!trimmed) return;
     setSearching(true);
     setSearchError(null);
     setDownloadResult(null);
@@ -151,66 +153,77 @@ export function ImagesSection() {
   return (
     <div className="flex flex-col gap-8">
       <FieldGroup description={t("imageFinder.sectionDesc")} title={t("imageFinder.groupTitle")}>
-        <FieldRow
-          description={t("imageFinder.keyDesc")}
-          label={
-            <span className="flex items-center gap-2">
-              <span>{t("imageFinder.keyLabel")}</span>
-              {hasKey ? <Badge variant="neutral">{t("imageFinder.keySavedBadge")}</Badge> : null}
-            </span>
-          }
-        >
-          {hasKey ? (
-            <Button
-              data-testid="image-finder-key-clear-btn"
-              disabled={savingKey || busy}
-              onClick={() => void saveKey(null)}
-              size="sm"
-              variant="outline"
-            >
-              {t("imageFinder.keyClear")}
-            </Button>
-          ) : (
-            <>
-              <Input
-                aria-label={t("imageFinder.keyLabel")}
-                autoComplete="off"
-                className="w-64"
-                data-testid="image-finder-key-input"
-                disabled={savingKey}
-                onChange={(e) => setKeyDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && draftKey) {
-                    e.preventDefault();
-                    void saveKey(draftKey);
-                  }
-                }}
-                placeholder={t("imageFinder.keyPlaceholder")}
-                spellCheck={false}
-                type="password"
-                value={keyDraft}
-              />
-              <Button
-                data-testid="image-finder-key-save-btn"
-                disabled={savingKey || !draftKey}
-                onClick={() => void saveKey(draftKey)}
-                size="sm"
-                variant="primary"
-              >
-                {t("imageFinder.keySave")}
-              </Button>
+        <div className="flex flex-col gap-3 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <span className="text-sm font-medium text-foreground">{t("imageFinder.keyLabel")}</span>
+              <Badge data-testid="image-finder-key-badge" variant={hasCustomKey ? "blue" : "neutral"}>
+                {hasCustomKey ? "Custom key" : "Built-in default"}
+              </Badge>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {hasCustomKey ? (
+                <Button
+                  data-testid="image-finder-key-clear-btn"
+                  disabled={savingKey || busy}
+                  onClick={() => void saveKey(null)}
+                  size="sm"
+                  variant="outline"
+                >
+                  <Icon name="restart" />
+                  Restore default
+                </Button>
+              ) : null}
               <Button
                 onClick={() =>
                   void api.images.openKeyPage().catch((error: unknown) => console.warn("[images] key page", error))
                 }
                 size="sm"
-                variant="outline"
+                variant="ghost"
               >
                 {t("imageFinder.keyGet")}
               </Button>
-            </>
-          )}
-        </FieldRow>
+            </div>
+          </div>
+
+          <p className="text-xs text-muted-foreground">
+            AltPresenter includes a built-in default Pixabay key so search works right away, or you can save your own free key.
+          </p>
+
+          <div className="flex items-center gap-2">
+            <Input
+              aria-label={t("imageFinder.keyLabel")}
+              autoComplete="off"
+              className="flex-1"
+              data-testid="image-finder-key-input"
+              disabled={savingKey}
+              onChange={(e) => setKeyDraft(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && draftKey) {
+                  e.preventDefault();
+                  void saveKey(draftKey);
+                }
+              }}
+              placeholder={
+                hasCustomKey
+                  ? "Custom key active (enter a new key to replace it)"
+                  : "Using built-in default key (optional: paste your own Pixabay key)"
+              }
+              spellCheck={false}
+              type="password"
+              value={keyDraft}
+            />
+            <Button
+              data-testid="image-finder-key-save-btn"
+              disabled={savingKey || !draftKey}
+              onClick={() => void saveKey(draftKey)}
+              size="sm"
+              variant="primary"
+            >
+              {t("imageFinder.keySave")}
+            </Button>
+          </div>
+        </div>
 
         <div className="flex flex-col gap-3 p-4">
           <div className="flex items-center gap-2">
@@ -218,7 +231,7 @@ export function ImagesSection() {
               aria-label={t("imageFinder.queryLabel")}
               className="flex-1"
               data-testid="image-finder-query-input"
-              disabled={busy || !hasKey}
+              disabled={busy}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && query.trim()) {
@@ -231,7 +244,7 @@ export function ImagesSection() {
             />
             <Button
               data-testid="image-finder-search-btn"
-              disabled={busy || !hasKey || !query.trim()}
+              disabled={busy || !query.trim()}
               loading={searching}
               loadingLabel={t("imageFinder.searching")}
               onClick={() => void handleSearch()}
@@ -252,7 +265,6 @@ export function ImagesSection() {
             </Button>
           </div>
           {searchError ? <p className="text-xs text-danger-ink">{searchError}</p> : null}
-          {!hasKey ? <Caption data-testid="image-finder-key-required">{t("imageFinder.keyRequired")}</Caption> : null}
         </div>
 
         <FieldRow description={saveHint} label={t("imageFinder.destinationLabel")}>

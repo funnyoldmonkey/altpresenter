@@ -284,4 +284,180 @@ describe("pptx-editor", () => {
     expect(slidePlainText(parsed.slides[0]!.model)).toContain("Converted From Legacy PPT");
     expect(parsed.slides[0]?.model.elements.some((e) => e.kind === "picture")).toBe(true);
   });
+
+  test("round-trips shapes (rect/roundRect/ellipse/line), borders, opacity, gradients, image tint, typography & z-order", () => {
+    const blank = buildBlankPptxBuffer();
+    const firstBytes = applyEditsToPptxBuffer(blank, [
+      {
+        uid: "s1",
+        sourcePart: null,
+        backgroundOverride: {
+          kind: "gradient",
+          color1: "#0B1938",
+          color2: "#162C5E",
+          angle: 135,
+        },
+        deletedXmlIds: [],
+        elements: [
+          {
+            id: "sh-rect",
+            kind: "shape",
+            shapeKind: "roundRect",
+            xmlId: null,
+            sourceElementIndex: null,
+            dirty: true,
+            styleDirty: true,
+            x: 1000000,
+            y: 1000000,
+            w: 6000000,
+            h: 3000000,
+            rot: 0,
+            fillColor: "#1E293B",
+            fillOpacity: 60,
+            border: { color: "#F59E0B", widthPt: 2.5, dash: "dash", opacity: 80 },
+            cornerRadius: 15,
+            shadow: true,
+          },
+          {
+            id: "sh-ellipse",
+            kind: "shape",
+            shapeKind: "ellipse",
+            xmlId: null,
+            sourceElementIndex: null,
+            dirty: true,
+            styleDirty: true,
+            x: 7500000,
+            y: 1000000,
+            w: 1800000,
+            h: 1800000,
+            rot: 15,
+            fillColor: "#E11D48",
+            fillOpacity: 90,
+            border: null,
+            cornerRadius: 0,
+            shadow: false,
+          },
+          {
+            id: "sh-line",
+            kind: "shape",
+            shapeKind: "line",
+            xmlId: null,
+            sourceElementIndex: null,
+            dirty: true,
+            styleDirty: true,
+            x: 1000000,
+            y: 4400000,
+            w: 8000000,
+            h: 200000,
+            rot: 0,
+            fillColor: null,
+            fillOpacity: 100,
+            border: { color: "#22D3EE", widthPt: 3, dash: "dot" },
+            cornerRadius: 0,
+            shadow: false,
+          },
+          {
+            id: "txt-rich",
+            kind: "text",
+            xmlId: null,
+            sourceElementIndex: null,
+            dirty: true,
+            textDirty: true,
+            fillDirty: true,
+            styleDirty: true,
+            x: 1200000,
+            y: 1400000,
+            w: 5000000,
+            h: 1400000,
+            rot: 0,
+            text: "Grace Alone",
+            fontFamily: "Montserrat",
+            fontSize: 36,
+            bold: true,
+            italic: false,
+            underline: false,
+            color: "#FFFFFF",
+            align: "ctr",
+            valign: "ctr",
+            fillColor: "#0F172A",
+            fillOpacity: 75,
+            border: { color: "#FFFFFF", widthPt: 1, dash: "solid", opacity: 50 },
+            cornerRadius: 8,
+            shadow: true,
+            allCaps: true,
+            letterSpacing: 3,
+            lineSpacing: 1.5,
+          },
+        ],
+      },
+      {
+        uid: "s2",
+        sourcePart: null,
+        backgroundOverride: {
+          kind: "image",
+          dataUrl: PNG_1X1_DATA_URL,
+          mimeExt: "png",
+          overlayColor: "#000000",
+          overlayOpacity: 45,
+        },
+        deletedXmlIds: [],
+        elements: [],
+      },
+    ]);
+
+    const outPath = path.join(tmpDir, "rich-elements.pptx");
+    fs.writeFileSync(outPath, firstBytes);
+
+    const readBack = readPptxDeck(outPath, resources);
+    expect(readBack.slides).toHaveLength(2);
+    expect(readBack.slides[0]?.model.background?.kind).toBe("linear");
+    expect(readBack.slides[1]?.model.background?.kind).toBe("image");
+
+    const loaded = loadEditablePptx(outPath, 1, 1, ooxmlDir);
+    const s1 = loaded.slides[0]!;
+    expect(s1.elements).toHaveLength(4);
+    const rr = s1.elements[0]!;
+    expect(rr.kind === "shape" && rr.shapeKind).toBe("roundRect");
+    expect(rr.kind === "shape" && rr.fillOpacity).toBe(60);
+    expect(rr.kind === "shape" && rr.cornerRadius).toBe(15);
+    expect(rr.kind === "shape" && rr.border?.dash).toBe("dash");
+    expect(rr.kind === "shape" && rr.shadow).toBe(true);
+
+    const elEllipse = s1.elements[1]!;
+    expect(elEllipse.kind === "shape" && elEllipse.shapeKind).toBe("ellipse");
+    expect(elEllipse.rot).toBe(15);
+
+    const elLine = s1.elements[2]!;
+    expect(elLine.kind === "shape" && elLine.shapeKind).toBe("line");
+    expect(elLine.kind === "shape" && elLine.border?.dash).toBe("dot");
+    expect(elLine.kind === "shape" && elLine.border?.widthPt).toBe(3);
+
+    const elTxt = s1.elements[3]!;
+    expect(elTxt.kind === "text" && elTxt.allCaps).toBe(true);
+    expect(elTxt.kind === "text" && elTxt.letterSpacing).toBe(3);
+    expect(elTxt.kind === "text" && elTxt.lineSpacing).toBeCloseTo(1.5, 1);
+    expect(elTxt.kind === "text" && elTxt.fillOpacity).toBe(75);
+
+    // Background overlay shape on slide 2 should be hidden from editable foreground elements
+    expect(loaded.slides[1]!.elements).toHaveLength(0);
+    expect(loaded.slides[1]!.bgOverlayXmlId).toBeTruthy();
+
+    // Reverse element Z-order and save with orderDirty = true
+    const reversedBytes = applyEditsToPptxBuffer(firstBytes, [
+      {
+        uid: s1.uid,
+        sourcePart: s1.sourcePart,
+        backgroundOverride: { kind: "original" },
+        deletedXmlIds: [],
+        orderDirty: true,
+        elements: [...s1.elements].reverse(),
+      },
+    ]);
+    const reorderedPath = path.join(tmpDir, "reordered.pptx");
+    fs.writeFileSync(reorderedPath, reversedBytes);
+    const reloaded = loadEditablePptx(reorderedPath, 2, 2, ooxmlDir);
+    expect(reloaded.slides[0]!.elements.map((e) => e.xmlId)).toEqual(
+      [...s1.elements].reverse().map((e) => e.xmlId),
+    );
+  });
 });

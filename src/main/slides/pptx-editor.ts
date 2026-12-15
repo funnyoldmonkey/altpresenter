@@ -4,14 +4,19 @@ import { unzipSync, zipSync } from "fflate";
 import type {
   DeckEditorImageExt,
   DeckEditorSlidePayload,
+  EditableBorder,
+  EditableDashStyle,
   EditableElement,
   EditableImageElement,
+  EditableShapeElement,
+  EditableShapeKind,
   EditableSlide,
   EditableSlideBackground,
   EditableTextElement,
 } from "@shared/types/deck-editor";
 import type {
   Fill,
+  Line,
   ShapeElement,
   SlideElement,
   SlideModel,
@@ -24,6 +29,7 @@ import { parsePresetDefinitions, type PresetTable } from "./pptx/geometry";
 import { openPptx, relTarget, resolvePart } from "./pptx/package";
 import { readPptxDeck, type PptxResources } from "./pptx/reader";
 import { parseTableStyles, type TableStyleTable } from "./pptx/table-style";
+import { attr, child, path as xmlPath, type XmlElement } from "./pptx/xml";
 
 const DEFAULT_WIDTH_EMU = 12192000; // 16:9 widescreen (13.333 in)
 const DEFAULT_HEIGHT_EMU = 6858000; // 7.5 in
@@ -118,6 +124,69 @@ export function normalizeHex(color: string | null | undefined, fallback = "#FFFF
 
 function hex6(color: string | null | undefined, fallback = "FFFFFF"): string {
   return normalizeHex(color, `#${fallback}`).slice(1);
+}
+
+/** Parses CSS `rgb(...)`, `rgba(...)`, or `#RRGGBB` into `#RRGGBB` + 0..100 opacity. */
+export function parseCssColorOpacity(
+  color: string | null | undefined,
+  fallback = "#FFFFFF",
+): { color: string; opacity: number } {
+  if (!color) return { color: fallback, opacity: 100 };
+  const rgbaMatch =
+    /^rgba\(\s*[\d.]+\s*,\s*[\d.]+\s*,\s*[\d.]+\s*,\s*([\d.]+)\s*\)$/i.exec(color.trim());
+  const opacity = rgbaMatch
+    ? Math.max(0, Math.min(100, Math.round(Number(rgbaMatch[1]) * 100)))
+    : 100;
+  return { color: normalizeHex(color, fallback), opacity };
+}
+
+function buildSrgbClrXml(color: string, opacity = 100): string {
+  const clamped = Math.max(0, Math.min(100, Math.round(opacity)));
+  if (clamped >= 100) {
+    return `<a:srgbClr val="${hex6(color)}"/>`;
+  }
+  return `<a:srgbClr val="${hex6(color)}"><a:alpha val="${clamped * 1000}"/></a:srgbClr>`;
+}
+
+function buildLineXml(border: EditableBorder | null | undefined): string {
+  if (!border || border.widthPt <= 0) {
+    return `<a:ln><a:noFill/></a:ln>`;
+  }
+  const w = Math.max(6350, Math.round(border.widthPt * 12700));
+  const prstDash =
+    border.dash === "dash" ? "dash" : border.dash === "dot" ? "sysDot" : "solid";
+  return (
+    `<a:ln w="${w}" cap="flat">` +
+    `<a:solidFill>${buildSrgbClrXml(border.color, border.opacity ?? 100)}</a:solidFill>` +
+    `<a:prstDash val="${prstDash}"/>` +
+    `</a:ln>`
+  );
+}
+
+function buildGeomXml(shapeKind: EditableShapeKind, cornerRadius = 0): string {
+  if (shapeKind === "ellipse") {
+    return `<a:prstGeom prst="ellipse"><a:avLst/></a:prstGeom>`;
+  }
+  if (shapeKind === "line") {
+    return `<a:prstGeom prst="line"><a:avLst/></a:prstGeom>`;
+  }
+  const rad = Math.max(0, Math.min(50, Math.round(cornerRadius)));
+  if (shapeKind === "roundRect" || rad > 0) {
+    const val = Math.max(1000, rad * 1000);
+    return `<a:prstGeom prst="roundRect"><a:avLst><a:gd name="adj" fmla="val ${val}"/></a:avLst></a:prstGeom>`;
+  }
+  return `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>`;
+}
+
+function buildEffectLstXml(shadow: boolean | undefined): string {
+  if (!shadow) return `<a:effectLst/>`;
+  return (
+    `<a:effectLst>` +
+    `<a:outerShdw blurRad="101600" dist="38100" dir="5400000" algn="tl" rotWithShape="0">` +
+    `<a:srgbClr val="000000"><a:alpha val="38000"/></a:srgbClr>` +
+    `</a:outerShdw>` +
+    `</a:effectLst>`
+  );
 }
 
 function localNameOf(tagName: string): string {
@@ -398,7 +467,11 @@ function patchXfrmInsideSpPr(
   return out.slice(0, spPr.openEnd) + xfrmXml + out.slice(spPr.openEnd);
 }
 
-function patchFillInsideSpPr(shapeXml: string, fillColor: string | null): string {
+function patchFillInsideSpPr(
+  shapeXml: string,
+  fillColor: string | null,
+  fillOpacity = 100,
+): string {
   let out = shapeXml;
   const spPr = findTagBlock(out, "p:spPr");
   if (!spPr) return out;
@@ -419,9 +492,92 @@ function patchFillInsideSpPr(shapeXml: string, fillColor: string | null): string
   const fillXml =
     fillColor === null
       ? `<a:noFill/>`
-      : `<a:solidFill><a:srgbClr val="${hex6(fillColor)}"/></a:solidFill>`;
+      : `<a:solidFill>${buildSrgbClrXml(fillColor, fillOpacity)}</a:solidFill>`;
   const insertAt = anchor ? anchor.end : spPrAfter.openEnd;
   return out.slice(0, insertAt) + fillXml + out.slice(insertAt);
+}
+
+function patchGeomInsideSpPr(
+  shapeXml: string,
+  shapeKind: EditableShapeKind,
+  cornerRadius = 0,
+): string {
+  let out = shapeXml;
+  const spPr = findTagBlock(out, "p:spPr");
+  if (!spPr) return out;
+  if (spPr.selfClosing) {
+    out = ensureNonSelfClosing(out, spPr);
+  }
+  const spPrNow = findTagBlock(out, "p:spPr")!;
+  const children = findDirectChildBlocks(out, spPrNow);
+  const toRemove = children.filter((c) => {
+    const ln = localNameOf(c.tag);
+    return ln === "prstGeom" || ln === "custGeom";
+  });
+  for (let i = toRemove.length - 1; i >= 0; i -= 1) {
+    out = replaceBlock(out, toRemove[i]!, "");
+  }
+  const spPrAfter = findTagBlock(out, "p:spPr")!;
+  const afterChildren = findDirectChildBlocks(out, spPrAfter);
+  const xfrm = afterChildren.find((c) => localNameOf(c.tag) === "xfrm");
+  const insertAt = xfrm ? xfrm.end : spPrAfter.openEnd;
+  return out.slice(0, insertAt) + buildGeomXml(shapeKind, cornerRadius) + out.slice(insertAt);
+}
+
+function patchLineInsideSpPr(
+  shapeXml: string,
+  border: EditableBorder | null | undefined,
+): string {
+  let out = shapeXml;
+  const spPr = findTagBlock(out, "p:spPr");
+  if (!spPr) return out;
+  if (spPr.selfClosing) {
+    out = ensureNonSelfClosing(out, spPr);
+  }
+  const spPrNow = findTagBlock(out, "p:spPr")!;
+  const children = findDirectChildBlocks(out, spPrNow);
+  const toRemove = children.filter((c) => localNameOf(c.tag) === "ln");
+  for (let i = toRemove.length - 1; i >= 0; i -= 1) {
+    out = replaceBlock(out, toRemove[i]!, "");
+  }
+  const spPrAfter = findTagBlock(out, "p:spPr")!;
+  const afterChildren = findDirectChildBlocks(out, spPrAfter);
+  const anchorTags = new Set([
+    "noFill",
+    "solidFill",
+    "gradFill",
+    "blipFill",
+    "pattFill",
+    "grpFill",
+    "prstGeom",
+    "custGeom",
+    "xfrm",
+  ]);
+  const anchor = [...afterChildren].reverse().find((c) => anchorTags.has(localNameOf(c.tag)));
+  const insertAt = anchor ? anchor.end : spPrAfter.openEnd;
+  return out.slice(0, insertAt) + buildLineXml(border) + out.slice(insertAt);
+}
+
+function patchEffectsInsideSpPr(shapeXml: string, shadow: boolean | undefined): string {
+  let out = shapeXml;
+  const spPr = findTagBlock(out, "p:spPr");
+  if (!spPr) return out;
+  if (spPr.selfClosing) {
+    out = ensureNonSelfClosing(out, spPr);
+  }
+  const spPrNow = findTagBlock(out, "p:spPr")!;
+  const children = findDirectChildBlocks(out, spPrNow);
+  const toRemove = children.filter((c) => {
+    const ln = localNameOf(c.tag);
+    return ln === "effectLst" || ln === "effectDag";
+  });
+  for (let i = toRemove.length - 1; i >= 0; i -= 1) {
+    out = replaceBlock(out, toRemove[i]!, "");
+  }
+  const spPrAfter = findTagBlock(out, "p:spPr")!;
+  const closeIdx = out.lastIndexOf("</", spPrAfter.end - 1);
+  if (closeIdx < spPrAfter.openEnd) return out;
+  return out.slice(0, closeIdx) + buildEffectLstXml(shadow) + out.slice(closeIdx);
 }
 
 function buildTxBodyXml(el: EditableTextElement, existingBodyOpen?: string | null): string {
@@ -431,7 +587,12 @@ function buildTxBodyXml(el: EditableTextElement, existingBodyOpen?: string | nul
   const b = el.bold ? "1" : "0";
   const i = el.italic ? "1" : "0";
   const u = el.underline ? "sng" : "none";
-  const rPrAttrs = `lang="en-US" sz="${sz}" b="${b}" i="${i}" u="${u}" dirty="0"`;
+  const capAttr = el.allCaps ? ` cap="all"` : "";
+  const spcAttr =
+    el.letterSpacing !== undefined && el.letterSpacing !== 0
+      ? ` spc="${Math.round(el.letterSpacing * 100)}"`
+      : "";
+  const rPrAttrs = `lang="en-US" sz="${sz}" b="${b}" i="${i}" u="${u}"${capAttr}${spcAttr} dirty="0"`;
   const rPrInner = `<a:solidFill><a:srgbClr val="${color}"/></a:solidFill><a:latin typeface="${font}"/><a:ea typeface="${font}"/><a:cs typeface="${font}"/>`;
 
   let bodyPr = `<a:bodyPr wrap="square" lIns="91440" tIns="45720" rIns="91440" bIns="45720" anchor="${el.valign}"/>`;
@@ -445,10 +606,17 @@ function buildTxBodyXml(el: EditableTextElement, existingBodyOpen?: string | nul
     if (!selfClosed) bodyPr += `</a:bodyPr>`;
   }
 
+  const lnSpcXml =
+    el.lineSpacing !== undefined && Math.abs(el.lineSpacing - 1.2) > 0.005
+      ? `<a:lnSpc><a:spcPct val="${Math.max(50000, Math.round((el.lineSpacing / 1.2) * 100000))}"/></a:lnSpc>`
+      : "";
+
   const lines = el.text.split(/\r?\n/);
   const paragraphs = lines
     .map((line) => {
-      const pPr = `<a:pPr algn="${el.align}"/>`;
+      const pPr = lnSpcXml
+        ? `<a:pPr algn="${el.align}">${lnSpcXml}</a:pPr>`
+        : `<a:pPr algn="${el.align}"/>`;
       if (line.length === 0) {
         return `<a:p>${pPr}<a:endParaRPr ${rPrAttrs}>${rPrInner}</a:endParaRPr></a:p>`;
       }
@@ -461,8 +629,13 @@ function buildTxBodyXml(el: EditableTextElement, existingBodyOpen?: string | nul
 
 export function patchShapeXml(rawShapeXml: string, el: EditableTextElement): string {
   let out = patchXfrmInsideSpPr(rawShapeXml, el.x, el.y, el.w, el.h, el.rot);
-  if (el.fillDirty) {
-    out = patchFillInsideSpPr(out, el.fillColor);
+  if (el.fillDirty || el.styleDirty) {
+    out = patchFillInsideSpPr(out, el.fillColor, el.fillOpacity ?? 100);
+  }
+  if (el.styleDirty) {
+    out = patchGeomInsideSpPr(out, (el.cornerRadius ?? 0) > 0 ? "roundRect" : "rect", el.cornerRadius ?? 0);
+    out = patchLineInsideSpPr(out, el.border ?? null);
+    out = patchEffectsInsideSpPr(out, el.shadow);
   }
   if (el.textDirty) {
     const existingTxBody = findTagBlock(out, "p:txBody");
@@ -484,8 +657,53 @@ export function patchShapeXml(rawShapeXml: string, el: EditableTextElement): str
   return out;
 }
 
+export function patchShapeElementXml(rawShapeXml: string, el: EditableShapeElement): string {
+  const isLine = el.shapeKind === "line";
+  const xfrmY = isLine ? Math.round(el.y + el.h / 2) : el.y;
+  const xfrmH = isLine ? 0 : el.h;
+  let out = patchXfrmInsideSpPr(rawShapeXml, el.x, xfrmY, el.w, xfrmH, el.rot);
+  if (el.styleDirty || el.dirty) {
+    out = patchGeomInsideSpPr(out, el.shapeKind, el.cornerRadius);
+    out = patchFillInsideSpPr(out, isLine ? null : el.fillColor, el.fillOpacity);
+    out = patchLineInsideSpPr(out, el.border);
+    out = patchEffectsInsideSpPr(out, el.shadow);
+  }
+  return out;
+}
+
+function patchBlipAlpha(picXml: string, opacity: number | undefined): string {
+  const blip = findTagBlock(picXml, "a:blip");
+  if (!blip) return picXml;
+  let out = picXml;
+  const clamped = Math.max(0, Math.min(100, Math.round(opacity ?? 100)));
+  if (blip.selfClosing) {
+    if (clamped >= 100) return out;
+    out = ensureNonSelfClosing(out, blip);
+  }
+  const blipNow = findTagBlock(out, "a:blip")!;
+  const children = findDirectChildBlocks(out, blipNow);
+  const toRemove = children.filter((c) => localNameOf(c.tag) === "alphaModFix");
+  for (let i = toRemove.length - 1; i >= 0; i -= 1) {
+    out = replaceBlock(out, toRemove[i]!, "");
+  }
+  if (clamped >= 100) return out;
+  const blipAfter = findTagBlock(out, "a:blip")!;
+  return (
+    out.slice(0, blipAfter.openEnd) +
+    `<a:alphaModFix amt="${clamped * 1000}"/>` +
+    out.slice(blipAfter.openEnd)
+  );
+}
+
 export function patchPictureXml(rawPicXml: string, el: EditableImageElement): string {
-  return patchXfrmInsideSpPr(rawPicXml, el.x, el.y, el.w, el.h, el.rot);
+  let out = patchXfrmInsideSpPr(rawPicXml, el.x, el.y, el.w, el.h, el.rot);
+  if (el.styleDirty) {
+    out = patchBlipAlpha(out, el.opacity);
+    out = patchGeomInsideSpPr(out, (el.cornerRadius ?? 0) > 0 ? "roundRect" : "rect", el.cornerRadius ?? 0);
+    out = patchLineInsideSpPr(out, el.border ?? null);
+    out = patchEffectsInsideSpPr(out, el.shadow);
+  }
+  return out;
 }
 
 export function buildNewTextBoxXml(xmlId: number, el: EditableTextElement): string {
@@ -493,14 +711,40 @@ export function buildNewTextBoxXml(xmlId: number, el: EditableTextElement): stri
   const rotAttr = rotRaw !== 0 ? ` rot="${rotRaw}"` : "";
   const fillXml =
     el.fillColor !== null
-      ? `<a:solidFill><a:srgbClr val="${hex6(el.fillColor)}"/></a:solidFill>`
+      ? `<a:solidFill>${buildSrgbClrXml(el.fillColor, el.fillOpacity ?? 100)}</a:solidFill>`
       : `<a:noFill/>`;
+  const geomXml = buildGeomXml((el.cornerRadius ?? 0) > 0 ? "roundRect" : "rect", el.cornerRadius ?? 0);
+  const lineXml = buildLineXml(el.border ?? null);
+  const effXml = buildEffectLstXml(el.shadow);
   return (
     `<p:sp>` +
     `<p:nvSpPr><p:cNvPr id="${xmlId}" name="TextBox ${xmlId}"/><p:cNvSpPr txBox="1"/><p:nvPr/></p:nvSpPr>` +
     `<p:spPr><a:xfrm${rotAttr}><a:off x="${Math.round(el.x)}" y="${Math.round(el.y)}"/><a:ext cx="${Math.max(1, Math.round(el.w))}" cy="${Math.max(1, Math.round(el.h))}"/></a:xfrm>` +
-    `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>${fillXml}</p:spPr>` +
+    `${geomXml}${fillXml}${lineXml}${effXml}</p:spPr>` +
     buildTxBodyXml(el) +
+    `</p:sp>`
+  );
+}
+
+export function buildNewShapeXml(xmlId: number, el: EditableShapeElement): string {
+  const isLine = el.shapeKind === "line";
+  const xfrmY = isLine ? Math.round(el.y + el.h / 2) : Math.round(el.y);
+  const xfrmH = isLine ? 0 : Math.max(1, Math.round(el.h));
+  const rotRaw = Math.round(el.rot * 60000);
+  const rotAttr = rotRaw !== 0 ? ` rot="${rotRaw}"` : "";
+  const geomXml = buildGeomXml(el.shapeKind, el.cornerRadius);
+  const fillXml =
+    isLine || el.fillColor === null
+      ? `<a:noFill/>`
+      : `<a:solidFill>${buildSrgbClrXml(el.fillColor, el.fillOpacity)}</a:solidFill>`;
+  const lineXml = buildLineXml(el.border);
+  const effXml = buildEffectLstXml(el.shadow);
+  const name = isLine ? `Line ${xmlId}` : `Shape ${xmlId}`;
+  return (
+    `<p:sp>` +
+    `<p:nvSpPr><p:cNvPr id="${xmlId}" name="${name}"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>` +
+    `<p:spPr><a:xfrm${rotAttr}><a:off x="${Math.round(el.x)}" y="${xfrmY}"/><a:ext cx="${Math.max(1, Math.round(el.w))}" cy="${xfrmH}"/></a:xfrm>` +
+    `${geomXml}${fillXml}${lineXml}${effXml}</p:spPr>` +
     `</p:sp>`
   );
 }
@@ -508,38 +752,95 @@ export function buildNewTextBoxXml(xmlId: number, el: EditableTextElement): stri
 export function buildNewPictureXml(xmlId: number, rId: string, el: EditableImageElement): string {
   const rotRaw = Math.round(el.rot * 60000);
   const rotAttr = rotRaw !== 0 ? ` rot="${rotRaw}"` : "";
+  const clampedOpacity = Math.max(0, Math.min(100, Math.round(el.opacity ?? 100)));
+  const blipXml =
+    clampedOpacity < 100
+      ? `<a:blip r:embed="${rId}"><a:alphaModFix amt="${clampedOpacity * 1000}"/></a:blip>`
+      : `<a:blip r:embed="${rId}"/>`;
+  const geomXml = buildGeomXml((el.cornerRadius ?? 0) > 0 ? "roundRect" : "rect", el.cornerRadius ?? 0);
+  const lineXml = buildLineXml(el.border ?? null);
+  const effXml = buildEffectLstXml(el.shadow);
   return (
     `<p:pic>` +
     `<p:nvPicPr><p:cNvPr id="${xmlId}" name="Picture ${xmlId}"/><p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>` +
-    `<p:blipFill><a:blip r:embed="${rId}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill>` +
+    `<p:blipFill>${blipXml}<a:stretch><a:fillRect/></a:stretch></p:blipFill>` +
     `<p:spPr><a:xfrm${rotAttr}><a:off x="${Math.round(el.x)}" y="${Math.round(el.y)}"/><a:ext cx="${Math.max(1, Math.round(el.w))}" cy="${Math.max(1, Math.round(el.h))}"/></a:xfrm>` +
-    `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr>` +
+    `${geomXml}${lineXml}${effXml}</p:spPr>` +
     `</p:pic>`
   );
+}
+
+function stripAltBgOverlay(slideXml: string): string {
+  const spTree = findTagBlock(slideXml, "p:spTree");
+  if (!spTree || spTree.selfClosing) return slideXml;
+  const children = findDirectChildBlocks(slideXml, spTree);
+  const toRemove = children.filter((c) => {
+    if (localNameOf(c.tag) !== "sp") return false;
+    return /\bname=["']AltBgOverlay["']/i.test(slideXml.slice(c.start, c.end));
+  });
+  let out = slideXml;
+  for (let i = toRemove.length - 1; i >= 0; i -= 1) {
+    out = replaceBlock(out, toRemove[i]!, "");
+  }
+  return out;
 }
 
 export function patchSlideBackgroundXml(
   slideXml: string,
   bg: EditableSlideBackground,
   bgRId: string | null,
+  slideSize?: { w: number; h: number },
 ): string {
   if (bg.kind === "original") return slideXml;
-  const cSld = findTagBlock(slideXml, "p:cSld");
-  if (!cSld) return slideXml;
+  let out = stripAltBgOverlay(slideXml);
+  const cSld = findTagBlock(out, "p:cSld");
+  if (!cSld) return out;
+
+  const ang60k =
+    bg.kind === "gradient" ? Math.round((((bg.angle % 360) + 360) % 360) * 60000) : 0;
 
   const bgXml =
     bg.kind === "solid"
       ? `<p:bg><p:bgPr><a:solidFill><a:srgbClr val="${hex6(bg.color, "0F172A")}"/></a:solidFill><a:effectLst/></p:bgPr></p:bg>`
-      : bgRId
-        ? `<p:bg><p:bgPr><a:blipFill dpi="0" rotWithShape="1"><a:blip r:embed="${bgRId}"/><a:stretch><a:fillRect/></a:stretch></a:blipFill><a:effectLst/></p:bgPr></p:bg>`
-        : null;
-  if (!bgXml) return slideXml;
+      : bg.kind === "gradient"
+        ? `<p:bg><p:bgPr><a:gradFill><a:gsLst><a:gs pos="0"><a:srgbClr val="${hex6(bg.color1, "0F172A")}"/></a:gs><a:gs pos="100000"><a:srgbClr val="${hex6(bg.color2, "1E3A8A")}"/></a:gs></a:gsLst><a:lin ang="${ang60k}" scaled="1"/></a:gradFill><a:effectLst/></p:bgPr></p:bg>`
+        : bgRId
+          ? `<p:bg><p:bgPr><a:blipFill dpi="0" rotWithShape="1"><a:blip r:embed="${bgRId}"/><a:stretch><a:fillRect/></a:stretch></a:blipFill><a:effectLst/></p:bgPr></p:bg>`
+          : null;
+  if (!bgXml) return out;
 
-  const existingBg = findTagBlock(slideXml, "p:bg", cSld.openEnd, cSld.end);
+  const existingBg = findTagBlock(out, "p:bg", cSld.openEnd, cSld.end);
   if (existingBg) {
-    return replaceBlock(slideXml, existingBg, bgXml);
+    out = replaceBlock(out, existingBg, bgXml);
+  } else {
+    out = out.slice(0, cSld.openEnd) + bgXml + out.slice(cSld.openEnd);
   }
-  return slideXml.slice(0, cSld.openEnd) + bgXml + slideXml.slice(cSld.openEnd);
+
+  // Optional background image tint overlay at the bottom of spTree
+  if (bg.kind === "image" && bg.overlayColor && (bg.overlayOpacity ?? 0) > 0) {
+    const spTree = findTagBlock(out, "p:spTree");
+    if (spTree && !spTree.selfClosing) {
+      let maxShapeId = 1;
+      for (const m of out.slice(spTree.start, spTree.end).matchAll(/<[^>\s/]*:?cNvPr\b[^>]*\bid=["'](\d+)["']/g)) {
+        maxShapeId = Math.max(maxShapeId, Number(m[1]));
+      }
+      const w = Math.max(1, Math.round(slideSize?.w ?? DEFAULT_WIDTH_EMU));
+      const h = Math.max(1, Math.round(slideSize?.h ?? DEFAULT_HEIGHT_EMU));
+      const overlayXml =
+        `<p:sp>` +
+        `<p:nvSpPr><p:cNvPr id="${maxShapeId + 1}" name="AltBgOverlay"/><p:cNvSpPr/><p:nvPr/></p:nvSpPr>` +
+        `<p:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="${w}" cy="${h}"/></a:xfrm>` +
+        `<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>` +
+        `<a:solidFill>${buildSrgbClrXml(bg.overlayColor, bg.overlayOpacity)}</a:solidFill><a:ln><a:noFill/></a:ln></p:spPr>` +
+        `</p:sp>`;
+      const spTreeKids = findDirectChildBlocks(out, spTree);
+      const grpSpPr = spTreeKids.find((c) => localNameOf(c.tag) === "grpSpPr");
+      const insertAt = grpSpPr ? grpSpPr.end : spTree.openEnd;
+      out = out.slice(0, insertAt) + overlayXml + out.slice(insertAt);
+    }
+  }
+
+  return out;
 }
 
 // ---------------------------------------------------------------------------
@@ -890,6 +1191,10 @@ export function applyEditsToPptxBuffer(
     if (id && rId) existingSlideIds.set(rId, id);
   }
 
+  const slideSizeMatch = /<[^>\s/]*:?sldSz\b[^>]*>/i.exec(presXml);
+  const slideWidth = Number(/\bcx=["'](\d+)["']/.exec(slideSizeMatch?.[0] ?? "")?.[1] ?? DEFAULT_WIDTH_EMU);
+  const slideHeight = Number(/\bcy=["'](\d+)["']/.exec(slideSizeMatch?.[0] ?? "")?.[1] ?? DEFAULT_HEIGHT_EMU);
+
   const claimedOriginalParts = new Set<string>();
   const finalSlideEntries: { targetPart: string; sldId: string; rId: string }[] = [];
 
@@ -979,53 +1284,18 @@ export function applyEditsToPptxBuffer(
         if (el.xmlId) byXmlId.set(el.xmlId, el);
       }
 
-      // Compute block replacements in descending offset order
-      const edits: { start: number; end: number; replacement: string }[] = [];
-      for (const childBlock of directChildren) {
-        if (!childBlock.xmlId) continue;
-        const ln = localNameOf(childBlock.tag);
-        if (ln !== "sp" && ln !== "pic") continue;
-
-        if (deletedSet.has(childBlock.xmlId)) {
-          edits.push({ start: childBlock.start, end: childBlock.end, replacement: "" });
-          continue;
-        }
-        const modelEl = byXmlId.get(childBlock.xmlId);
-        if (!modelEl || !modelEl.dirty) continue;
-
-        const rawBlock = slideXml.slice(childBlock.start, childBlock.end);
-        if (modelEl.kind === "text" && ln === "sp") {
-          edits.push({
-            start: childBlock.start,
-            end: childBlock.end,
-            replacement: patchShapeXml(rawBlock, modelEl),
-          });
-        } else if (modelEl.kind === "image" && ln === "pic") {
-          edits.push({
-            start: childBlock.start,
-            end: childBlock.end,
-            replacement: patchPictureXml(rawBlock, modelEl),
-          });
-        }
-      }
-
-      edits.sort((a, b) => b.start - a.start);
-      for (const edit of edits) {
-        slideXml = slideXml.slice(0, edit.start) + edit.replacement + slideXml.slice(edit.end);
-      }
-
-      // Append newly added elements before </p:spTree>
-      const newFragments: string[] = [];
       const slideDir = path.posix.dirname(targetPart);
       const mediaFolder = presDir ? `${presDir}/media` : "media";
-
-      for (const el of slide.elements) {
-        if (el.xmlId !== null) continue;
+      const buildNewXml = (el: EditableElement): string | null => {
         if (el.kind === "text") {
-          newFragments.push(buildNewTextBoxXml(++maxShapeId, el));
-        } else if (el.kind === "image" && el.dataUrl) {
+          return buildNewTextBoxXml(++maxShapeId, el);
+        }
+        if (el.kind === "shape") {
+          return buildNewShapeXml(++maxShapeId, el);
+        }
+        if (el.kind === "image" && el.dataUrl) {
           const decoded = decodeDataUrl(el.dataUrl);
-          if (!decoded) continue;
+          if (!decoded) return null;
           maxMediaSeq += 1;
           const mediaPart = `${mediaFolder}/alt_img_${maxMediaSeq}.${decoded.ext}`;
           out[mediaPart] = decoded.bytes;
@@ -1033,16 +1303,106 @@ export function applyEditsToPptxBuffer(
           const relTargetToMedia = path.posix.relative(slideDir, mediaPart);
           const addedImgRel = addRelationship(slideRelsXml, REL_TYPE_IMAGE, relTargetToMedia);
           slideRelsXml = addedImgRel.xml;
-          newFragments.push(buildNewPictureXml(++maxShapeId, addedImgRel.rId, el));
+          return buildNewPictureXml(++maxShapeId, addedImgRel.rId, el);
         }
-      }
+        return null;
+      };
 
-      if (newFragments.length > 0) {
-        const spTreeNow = findTagBlock(slideXml, "p:spTree");
-        if (spTreeNow && !spTreeNow.selfClosing) {
-          const closeIdx = slideXml.lastIndexOf("</", spTreeNow.end - 1);
-          if (closeIdx >= spTreeNow.openEnd) {
-            slideXml = slideXml.slice(0, closeIdx) + newFragments.join("") + slideXml.slice(closeIdx);
+      const patchExistingBlock = (rawBlock: string, ln: string, modelEl: EditableElement): string => {
+        if (!modelEl.dirty) return rawBlock;
+        if (modelEl.kind === "text" && ln === "sp") return patchShapeXml(rawBlock, modelEl);
+        if (modelEl.kind === "shape" && ln === "sp") return patchShapeElementXml(rawBlock, modelEl);
+        if (modelEl.kind === "image" && ln === "pic") return patchPictureXml(rawBlock, modelEl);
+        return rawBlock;
+      };
+
+      if (slide.orderDirty) {
+        const headerBlocks: string[] = [];
+        const untouchedBlocks: string[] = [];
+        const existingPatchedById = new Map<string, string>();
+
+        for (const childBlock of directChildren) {
+          const ln = localNameOf(childBlock.tag);
+          const rawBlock = slideXml.slice(childBlock.start, childBlock.end);
+          if (ln === "nvGrpSpPr" || ln === "grpSpPr") {
+            headerBlocks.push(rawBlock);
+            continue;
+          }
+          if (childBlock.xmlId && deletedSet.has(childBlock.xmlId)) {
+            continue;
+          }
+          if (childBlock.xmlId && byXmlId.has(childBlock.xmlId) && (ln === "sp" || ln === "pic")) {
+            existingPatchedById.set(
+              childBlock.xmlId,
+              patchExistingBlock(rawBlock, ln, byXmlId.get(childBlock.xmlId)!),
+            );
+          } else {
+            untouchedBlocks.push(rawBlock);
+          }
+        }
+
+        const orderedFragments: string[] = [];
+        for (const el of slide.elements) {
+          if (el.xmlId !== null) {
+            const existing = existingPatchedById.get(el.xmlId);
+            if (existing) orderedFragments.push(existing);
+          } else {
+            const built = buildNewXml(el);
+            if (built) orderedFragments.push(built);
+          }
+        }
+
+        const spTreeCloseIdx = slideXml.lastIndexOf("</", spTreeOpen.end - 1);
+        const closeTag = spTreeCloseIdx >= spTreeOpen.openEnd ? slideXml.slice(spTreeCloseIdx, spTreeOpen.end) : "</p:spTree>";
+        const nextSpTree =
+          slideXml.slice(spTreeOpen.start, spTreeOpen.openEnd) +
+          headerBlocks.join("") +
+          untouchedBlocks.join("") +
+          orderedFragments.join("") +
+          closeTag;
+        slideXml = replaceBlock(slideXml, spTreeOpen, nextSpTree);
+      } else {
+        // Compute block replacements in descending offset order
+        const edits: { start: number; end: number; replacement: string }[] = [];
+        for (const childBlock of directChildren) {
+          if (!childBlock.xmlId) continue;
+          const ln = localNameOf(childBlock.tag);
+          if (ln !== "sp" && ln !== "pic") continue;
+
+          if (deletedSet.has(childBlock.xmlId)) {
+            edits.push({ start: childBlock.start, end: childBlock.end, replacement: "" });
+            continue;
+          }
+          const modelEl = byXmlId.get(childBlock.xmlId);
+          if (!modelEl || !modelEl.dirty) continue;
+
+          const rawBlock = slideXml.slice(childBlock.start, childBlock.end);
+          const patched = patchExistingBlock(rawBlock, ln, modelEl);
+          if (patched !== rawBlock) {
+            edits.push({ start: childBlock.start, end: childBlock.end, replacement: patched });
+          }
+        }
+
+        edits.sort((a, b) => b.start - a.start);
+        for (const edit of edits) {
+          slideXml = slideXml.slice(0, edit.start) + edit.replacement + slideXml.slice(edit.end);
+        }
+
+        // Append newly added elements before </p:spTree>
+        const newFragments: string[] = [];
+        for (const el of slide.elements) {
+          if (el.xmlId !== null) continue;
+          const built = buildNewXml(el);
+          if (built) newFragments.push(built);
+        }
+
+        if (newFragments.length > 0) {
+          const spTreeNow = findTagBlock(slideXml, "p:spTree");
+          if (spTreeNow && !spTreeNow.selfClosing) {
+            const closeIdx = slideXml.lastIndexOf("</", spTreeNow.end - 1);
+            if (closeIdx >= spTreeNow.openEnd) {
+              slideXml = slideXml.slice(0, closeIdx) + newFragments.join("") + slideXml.slice(closeIdx);
+            }
           }
         }
       }
@@ -1066,7 +1426,10 @@ export function applyEditsToPptxBuffer(
           bgRId = addedBgRel.rId;
         }
       }
-      slideXml = patchSlideBackgroundXml(slideXml, slide.backgroundOverride, bgRId);
+      slideXml = patchSlideBackgroundXml(slideXml, slide.backgroundOverride, bgRId, {
+        w: slideWidth,
+        h: slideHeight,
+      });
     }
 
     out[targetPart] = enc(slideXml);
@@ -1111,63 +1474,159 @@ export function applyEditsToPptxBuffer(
 // Load editable .pptx snapshot
 // ---------------------------------------------------------------------------
 
+type ShapeXmlMeta = {
+  name: string | null;
+  prst: string | null;
+  cornerRadius: number;
+};
+
+function scanSlideXmlMeta(slideRoot: XmlElement | null): Map<string, ShapeXmlMeta> {
+  const map = new Map<string, ShapeXmlMeta>();
+  const spTree = xmlPath(slideRoot, "p:cSld", "p:spTree");
+  if (!spTree) return map;
+  for (const node of spTree.children) {
+    if (node.name !== "p:sp" && node.name !== "p:pic") continue;
+    const nv = child(node, node.name === "p:sp" ? "p:nvSpPr" : "p:nvPicPr");
+    const cNvPr = child(nv, "p:cNvPr");
+    const id = attr(cNvPr, "id");
+    if (!id) continue;
+    const name = attr(cNvPr, "name");
+    const prstGeom = xmlPath(node, "p:spPr", "a:prstGeom");
+    const prst = attr(prstGeom, "prst");
+    let cornerRadius = 0;
+    if (prst === "roundRect") {
+      const adj = child(child(prstGeom, "a:avLst"), "a:gd");
+      const fmla = attr(adj, "fmla") ?? "";
+      const valMatch = /^val\s+(\d+)$/i.exec(fmla.trim());
+      cornerRadius = valMatch ? Math.max(0, Math.min(50, Math.round(Number(valMatch[1]) / 1000))) : 16;
+    }
+    map.set(id, { name, prst, cornerRadius });
+  }
+  return map;
+}
+
+function extractBorder(line: Line | null | undefined): EditableBorder | null {
+  if (!line || !line.fill || line.fill.kind !== "solid") return null;
+  const { color, opacity } = parseCssColorOpacity(line.fill.color, "#FFFFFF");
+  if (opacity <= 0) return null;
+  const widthPt = Math.max(0.25, Math.round((line.width / 12700) * 100) / 100);
+  let dash: EditableDashStyle = "solid";
+  if (line.dash && line.dash.length > 0) {
+    dash = (line.dash[0] ?? 4) <= 2 ? "dot" : "dash";
+  }
+  return { color, widthPt, dash, ...(opacity < 100 ? { opacity } : {}) };
+}
+
 function extractEditableElement(
   el: SlideElement,
   sourceElementIndex: number,
+  metaMap: Map<string, ShapeXmlMeta>,
 ): EditableElement | null {
-  if (el.kind === "shape" && el.sourceId && el.text !== null) {
-    const lines = el.text.paragraphs.map((p) =>
-      p.runs.map((r) => (r.kind === "text" ? r.text : "\n")).join(""),
-    );
-    const firstTextRun =
-      el.text.paragraphs.flatMap((p) => p.runs).find((r) => r.kind === "text" && r.text.length > 0) ??
-      el.text.paragraphs.flatMap((p) => p.runs).find((r) => r.kind === "text");
-    const firstPara = el.text.paragraphs[0];
-    const primaryFontRaw = firstTextRun?.kind === "text" ? firstTextRun.font.split(",")[0] ?? "Arial" : "Arial";
-    const fontFamily = primaryFontRaw.trim().replace(/^["']|["']$/g, "") || "Arial";
-    const fontSize =
-      firstTextRun?.kind === "text" ? firstTextRun.size : firstPara?.endSize || 24;
-    const rawColor =
-      firstTextRun?.kind === "text" && firstTextRun.fill?.kind === "solid"
-        ? firstTextRun.fill.color
-        : "#FFFFFF";
-    const fillColor = el.fill?.kind === "solid" ? normalizeHex(el.fill.color) : null;
-    const align: "l" | "ctr" | "r" =
-      firstPara?.align === "ctr" ? "ctr" : firstPara?.align === "r" ? "r" : "l";
+  if (el.kind === "shape" && el.sourceId) {
+    const meta = metaMap.get(el.sourceId);
+    if (meta?.name === "AltBgOverlay") return null;
 
-    return {
-      id: `el-${sourceElementIndex}-${el.sourceId}`,
-      kind: "text",
-      xmlId: el.sourceId,
-      sourceElementIndex,
-      dirty: false,
-      textDirty: false,
-      fillDirty: false,
-      x: el.frame.x,
-      y: el.frame.y,
-      w: el.frame.w,
-      h: el.frame.h,
-      rot: el.frame.rot,
-      text: lines.join("\n"),
-      fontFamily,
-      fontSize,
-      bold: firstTextRun?.kind === "text" ? firstTextRun.bold : false,
-      italic: firstTextRun?.kind === "text" ? firstTextRun.italic : false,
-      underline: firstTextRun?.kind === "text" ? firstTextRun.underline : false,
-      color: normalizeHex(rawColor, "#FFFFFF"),
-      align,
-      valign: el.text.anchor,
-      fillColor,
-    };
+    if (el.text !== null) {
+      const lines = el.text.paragraphs.map((p) =>
+        p.runs.map((r) => (r.kind === "text" ? r.text : "\n")).join(""),
+      );
+      const firstTextRun =
+        el.text.paragraphs.flatMap((p) => p.runs).find((r) => r.kind === "text" && r.text.length > 0) ??
+        el.text.paragraphs.flatMap((p) => p.runs).find((r) => r.kind === "text");
+      const firstPara = el.text.paragraphs[0];
+      const primaryFontRaw = firstTextRun?.kind === "text" ? firstTextRun.font.split(",")[0] ?? "Arial" : "Arial";
+      const fontFamily = primaryFontRaw.trim().replace(/^["']|["']$/g, "") || "Arial";
+      const fontSize =
+        firstTextRun?.kind === "text" ? firstTextRun.size : firstPara?.endSize || 24;
+      const rawColor =
+        firstTextRun?.kind === "text" && firstTextRun.fill?.kind === "solid"
+          ? firstTextRun.fill.color
+          : "#FFFFFF";
+      const fillParsed =
+        el.fill?.kind === "solid" ? parseCssColorOpacity(el.fill.color) : null;
+      const align: "l" | "ctr" | "r" =
+        firstPara?.align === "ctr" ? "ctr" : firstPara?.align === "r" ? "r" : "l";
+      const rawLnSpc = firstPara?.lineSpacing;
+      const lineSpacing =
+        rawLnSpc && "pct" in rawLnSpc
+          ? Math.round(rawLnSpc.pct * 1.2 * 100) / 100
+          : 1.2;
+
+      return {
+        id: `el-${sourceElementIndex}-${el.sourceId}`,
+        kind: "text",
+        xmlId: el.sourceId,
+        sourceElementIndex,
+        dirty: false,
+        textDirty: false,
+        fillDirty: false,
+        styleDirty: false,
+        x: el.frame.x,
+        y: el.frame.y,
+        w: el.frame.w,
+        h: el.frame.h,
+        rot: el.frame.rot,
+        text: lines.join("\n"),
+        fontFamily,
+        fontSize,
+        bold: firstTextRun?.kind === "text" ? firstTextRun.bold : false,
+        italic: firstTextRun?.kind === "text" ? firstTextRun.italic : false,
+        underline: firstTextRun?.kind === "text" ? firstTextRun.underline : false,
+        color: normalizeHex(rawColor, "#FFFFFF"),
+        align,
+        valign: el.text.anchor,
+        fillColor: fillParsed?.color ?? null,
+        fillOpacity: fillParsed?.opacity ?? 100,
+        border: extractBorder(el.line),
+        cornerRadius: meta?.cornerRadius ?? 0,
+        shadow: Boolean(el.effects.shadow),
+        allCaps: firstTextRun?.kind === "text" ? firstTextRun.caps === "all" : false,
+        letterSpacing: firstTextRun?.kind === "text" ? firstTextRun.spacing : 0,
+        lineSpacing,
+      };
+    }
+
+    const prst = meta?.prst ?? "rect";
+    if (prst === "rect" || prst === "roundRect" || prst === "ellipse" || prst === "line") {
+      const fillParsed =
+        el.fill?.kind === "solid" ? parseCssColorOpacity(el.fill.color) : null;
+      const isLine = prst === "line";
+      const minLineHitH = 240000;
+      const h = isLine && el.frame.h < minLineHitH ? minLineHitH : el.frame.h;
+      const y = isLine && el.frame.h < minLineHitH
+        ? Math.round(el.frame.y + el.frame.h / 2 - minLineHitH / 2)
+        : el.frame.y;
+      return {
+        id: `el-${sourceElementIndex}-${el.sourceId}`,
+        kind: "shape",
+        shapeKind: prst,
+        xmlId: el.sourceId,
+        sourceElementIndex,
+        dirty: false,
+        styleDirty: false,
+        x: el.frame.x,
+        y,
+        w: el.frame.w,
+        h,
+        rot: el.frame.rot,
+        fillColor: isLine ? null : (fillParsed?.color ?? null),
+        fillOpacity: fillParsed?.opacity ?? 100,
+        border: extractBorder(el.line),
+        cornerRadius: meta?.cornerRadius ?? (prst === "roundRect" ? 16 : 0),
+        shadow: Boolean(el.effects.shadow),
+      };
+    }
   }
 
   if (el.kind === "picture" && el.sourceId) {
+    const meta = metaMap.get(el.sourceId);
     return {
       id: `el-${sourceElementIndex}-${el.sourceId}`,
       kind: "image",
       xmlId: el.sourceId,
       sourceElementIndex,
       dirty: false,
+      styleDirty: false,
       x: el.frame.x,
       y: el.frame.y,
       w: el.frame.w,
@@ -1176,6 +1635,10 @@ function extractEditableElement(
       part: el.image.part,
       dataUrl: null,
       mimeExt: null,
+      opacity: Math.max(0, Math.min(100, Math.round(el.image.alpha * 100))),
+      border: extractBorder(el.line),
+      cornerRadius: meta?.cornerRadius ?? 0,
+      shadow: Boolean(el.effects.shadow),
     };
   }
 
@@ -1214,9 +1677,17 @@ export function loadEditablePptx(
 
   const slides: EditableSlide[] = deck.slides.map((s, index) => {
     const sourcePart = slideParts[index] ?? null;
+    const metaMap = scanSlideXmlMeta(sourcePart ? pkg.xml(sourcePart) : null);
+    let bgOverlayXmlId: string | null = null;
+    for (const [id, m] of metaMap.entries()) {
+      if (m.name === "AltBgOverlay") {
+        bgOverlayXmlId = id;
+        break;
+      }
+    }
     const elements: EditableElement[] = [];
     s.model.elements.forEach((el, elIdx) => {
-      const extracted = extractEditableElement(el, elIdx);
+      const extracted = extractEditableElement(el, elIdx, metaMap);
       if (extracted) elements.push(extracted);
     });
     return {
@@ -1226,6 +1697,7 @@ export function loadEditablePptx(
       elements,
       deletedXmlIds: [],
       backgroundOverride: { kind: "original" },
+      bgOverlayXmlId,
     };
   });
 

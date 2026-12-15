@@ -54,6 +54,14 @@ import type {
   PrewarmProgress,
 } from "../types/deck";
 import type {
+  AiModelId,
+  AiPresentationRequest,
+  AiPresentationResponse,
+  AiStatus,
+  AiTestResult,
+} from "../types/ai";
+import type {
+  DeckEditorAppImages,
   DeckEditorPickedImage,
   DeckEditorSaveRequest,
   DeckEditorSaveResponse,
@@ -585,6 +593,13 @@ export type IpcContract = {
   "deckEditor:save": { req: DeckEditorSaveRequest; res: DeckEditorSaveResponse };
   "deckEditor:convertPpt": { req: { assetId: number; folderPath: string | null }; res: DeckEditorSaveResponse };
   "deckEditor:pickImage": { req: void; res: DeckEditorPickedImage | null };
+  "deckEditor:loadImageFromPath": { req: { filePath: string }; res: DeckEditorPickedImage | null };
+  "deckEditor:listAppImages": { req: void; res: DeckEditorAppImages };
+
+  "ai:status": { req: void; res: AiStatus };
+  "ai:testConnection": { req: { model?: AiModelId; customKeyOverride?: string | null }; res: AiTestResult };
+  "ai:openKeyPage": { req: void; res: void };
+  "ai:generatePresentation": { req: AiPresentationRequest; res: AiPresentationResponse };
 };
 
 export type IpcChannel = keyof IpcContract;

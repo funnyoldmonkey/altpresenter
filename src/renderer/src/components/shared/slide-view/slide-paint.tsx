@@ -208,9 +208,28 @@ export function blendStops(stops: GradientStop[]): GradientStop[] {
   return out;
 }
 
-/** `rgb(…)` / `rgba(…)` → 0..1 channels and alpha. */
+/** `#RRGGBB`, `#RGB`, `#RRGGBBAA`, or `rgb(…)` / `rgba(…)` → 0..1 channels and alpha. */
 function channels(css: string): number[] {
-  const m = (css.match(/[\d.]+/g) ?? []).map(Number);
+  const trimmed = css.trim();
+  const hexMatch = /^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(trimmed);
+  if (hexMatch) {
+    const raw = hexMatch[1]!;
+    if (raw.length === 3) {
+      return [
+        parseInt(raw[0]! + raw[0]!, 16) / 255,
+        parseInt(raw[1]! + raw[1]!, 16) / 255,
+        parseInt(raw[2]! + raw[2]!, 16) / 255,
+        1,
+      ];
+    }
+    return [
+      parseInt(raw.slice(0, 2), 16) / 255,
+      parseInt(raw.slice(2, 4), 16) / 255,
+      parseInt(raw.slice(4, 6), 16) / 255,
+      raw.length === 8 ? parseInt(raw.slice(6, 8), 16) / 255 : 1,
+    ];
+  }
+  const m = (trimmed.match(/[\d.]+/g) ?? []).map(Number);
   return [(m[0] ?? 0) / 255, (m[1] ?? 0) / 255, (m[2] ?? 0) / 255, m[3] ?? 1];
 }
 const toLinear = (c: number): number => (c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4));

@@ -6,17 +6,14 @@ import { onIpc } from "@renderer/lib/ipc";
 import { toast } from "@renderer/lib/toast";
 import { cn, describeError } from "@renderer/lib/utils";
 import { useSettingsStore } from "@renderer/stores/settings.store";
-import { useUiStore } from "@renderer/stores/ui.store";
 import { formatClipDuration, formatMegabytes } from "@shared/image-finder-utils";
 import type { MotionDownloadProgress, MotionDownloadResult, MotionSearchItem } from "@shared/types/motion";
 
-/** Settings › Motion BG Finder: search Pixabay motion graphics with the key saved in Image Finder,
+/** Settings › Motion BG Finder: search Pixabay motion graphics with the built-in or custom key,
  *  select one or more, and save them into the Backgrounds folder — the only place they go. */
 export function MotionSection() {
   const { t } = useI18n();
   const backgroundsFolder = useSettingsStore((s) => s.settings["backgrounds.folder"]);
-  const savedKey = useSettingsStore((s) => s.settings["images.pixabayKey"]);
-  const openSettings = useUiStore((s) => s.openSettings);
   const [defaultBgFolder, setDefaultBgFolder] = useState<string>("");
 
   const [query, setQuery] = useState("");
@@ -30,8 +27,6 @@ export function MotionSection() {
   /** The tile under the mouse (or keyboard focus): the only one whose preview streams. */
   const [previewId, setPreviewId] = useState<string | null>(null);
   const [brokenPreviews, setBrokenPreviews] = useState<string[]>([]);
-
-  const hasKey = Boolean(savedKey && savedKey.trim());
 
   useEffect(() => {
     let alive = true;
@@ -53,7 +48,7 @@ export function MotionSection() {
 
   async function handleSearch(): Promise<void> {
     const trimmed = query.trim();
-    if (!trimmed || !hasKey) return;
+    if (!trimmed) return;
     setSearching(true);
     setSearchError(null);
     setDownloadResult(null);
@@ -134,7 +129,7 @@ export function MotionSection() {
               aria-label={t("motionFinder.queryLabel")}
               className="flex-1"
               data-testid="motion-finder-query-input"
-              disabled={busy || !hasKey}
+              disabled={busy}
               onChange={(e) => setQuery(e.target.value)}
               onKeyDown={(e) => {
                 if (e.key === "Enter" && query.trim()) {
@@ -147,7 +142,7 @@ export function MotionSection() {
             />
             <Button
               data-testid="motion-finder-search-btn"
-              disabled={busy || !hasKey || !query.trim()}
+              disabled={busy || !query.trim()}
               loading={searching}
               loadingLabel={t("motionFinder.searching")}
               onClick={() => void handleSearch()}
@@ -168,15 +163,6 @@ export function MotionSection() {
             </Button>
           </div>
           {searchError ? <p className="text-xs text-danger-ink">{searchError}</p> : null}
-          {!hasKey ? (
-            <div className="flex items-center justify-between gap-3">
-              <Caption data-testid="motion-finder-key-required">{t("motionFinder.keyRequired")}</Caption>
-              <Button onClick={() => openSettings("images")} size="sm" variant="outline">
-                <Icon name="image" />
-                {t("motionFinder.keyOpen")}
-              </Button>
-            </div>
-          ) : null}
         </div>
 
         <FieldRow description={saveHint} label={t("motionFinder.destinationLabel")}>
