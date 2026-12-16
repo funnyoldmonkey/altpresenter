@@ -28,8 +28,8 @@ import { api } from "@renderer/lib/api";
 import { cn, describeError } from "@renderer/lib/utils";
 import { toast } from "@renderer/lib/toast";
 import { holdUnsavedEditor } from "@renderer/stores/ui.store";
-import { applyAiPresentationOps, summarizeDeckForAi } from "@shared/ai-presentation-ops";
-import { AI_MODELS, type AiModelId } from "@shared/types/ai";
+import { applyAiPresentationOps, summarizeDeckForAi, summarizeDeckStyleForAi } from "@shared/ai-presentation-ops";
+import { AI_DEFAULT_MODEL, AI_MODELS, type AiModelId } from "@shared/types/ai";
 import {
   buildEditableSlideFromTemplate,
   createEmptyBaseModel,
@@ -224,19 +224,27 @@ function toHexColor(color: string | undefined, fallback: string): string {
 
 export type PresentationEditorModalProps = {
   open: boolean;
+  minimized?: boolean;
+  sessionKey?: number;
   /** `null` when creating a new presentation from scratch. */
   assetId: number | null;
   /** Target linked folder/subfolder (or `null` for default Presentations folder) when saving new/copy. */
   folderPath: string | null;
   onOpenChange: (open: boolean) => void;
+  onMinimize?: () => void;
+  onMetaChange?: (meta: { title: string; dirty: boolean; aiBusy: boolean; assetId: number | null }) => void;
   onSaved: (result: { asset: MediaAsset; deck: DeckDTO; isNewOrCopy: boolean }) => void;
 };
 
 export function PresentationEditorModal({
   open,
+  minimized = false,
+  sessionKey = 0,
   assetId,
   folderPath,
   onOpenChange,
+  onMinimize,
+  onMetaChange,
   onSaved,
 }: PresentationEditorModalProps) {
   const [loading, setLoading] = useState(false);
@@ -266,7 +274,8 @@ export function PresentationEditorModal({
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
-  const [aiModelId, setAiModelId] = useState<AiModelId>("meta/muse-ember-1.1:free");
+  const [aiModelId, setAiModelId] = useState<AiModelId>(AI_DEFAULT_MODEL);
+  const aiModelLabel = AI_MODELS.find((m) => m.id === aiModelId)?.label ?? aiModelId;
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
   const [aiFeedback, setAiFeedback] = useState<{
     tone: "success" | "warning" | "danger";
@@ -278,6 +287,8 @@ export function PresentationEditorModal({
   const dragSnapshotRef = useRef<EditorSnapshot | null>(null);
   const textBatchTimerRef = useRef<number | null>(null);
   const lastTextUndoAtRef = useRef<number>(0);
+  const lastLoadedSessionKeyRef = useRef<number | null>(null);
+  const aiRequestSeqRef = useRef(0);
 
   // Sync Refs so keyboard shortcuts read current state cleanly
   const stateRef = useRef({
@@ -313,6 +324,11 @@ export function PresentationEditorModal({
 
   useEffect(() => (open && dirty ? holdUnsavedEditor() : undefined), [dirty, open]);
 
+  useEffect(() => {
+    if (!open) return;
+    onMetaChange?.({ title, dirty, aiBusy, assetId: currentAssetId });
+  }, [aiBusy, currentAssetId, dirty, onMetaChange, open, title]);
+
   // Refresh active AI model badge when editor opens or AI Builder panel opens
   useEffect(() => {
     if (!open) return;
@@ -344,9 +360,14 @@ export function PresentationEditorModal({
     return () => window.removeEventListener("pointerdown", onPointerDown);
   }, [imageMenuOpen, shapeMenuOpen]);
 
-  // Load or initialize new presentation when opened
+  // Load or initialize new presentation when opened (preserved across minimize/restore via sessionKey)
   useEffect(() => {
     if (!open) {
+      if (lastLoadedSessionKeyRef.current !== null) {
+        aiRequestSeqRef.current += 1;
+        void api.ai.cancelPresentation().catch(() => undefined);
+      }
+      lastLoadedSessionKeyRef.current = null;
       setTemplateGalleryMode(null);
       setMediaPickerTarget(null);
       setShapeMenuOpen(false);
@@ -358,6 +379,10 @@ export function PresentationEditorModal({
       setActiveTemplateId(null);
       return;
     }
+    if (lastLoadedSessionKeyRef.current === sessionKey) {
+      return;
+    }
+    lastLoadedSessionKeyRef.current = sessionKey;
     let canceled = false;
     setLoadError(null);
     setSelectedElId(null);
@@ -416,7 +441,7 @@ export function PresentationEditorModal({
     return () => {
       canceled = true;
     };
-  }, [assetId, open]);
+  }, [assetId, open, sessionKey]);
 
   const activeSlide = slides[activeSlideIdx] ?? slides[0] ?? null;
   const selectedElIndex =
@@ -939,9 +964,18 @@ export function PresentationEditorModal({
     [updateActiveSlide],
   );
 
+  const handleCancelAiGenerate = useCallback(() => {
+    if (!aiBusy) return;
+    aiRequestSeqRef.current += 1;
+    setAiBusy(false);
+    setAiFeedback({ tone: "warning", text: "AI generation canceled." });
+    void api.ai.cancelPresentation().catch(() => undefined);
+  }, [aiBusy]);
+
   const handleAiGenerate = useCallback(async () => {
     const prompt = aiPrompt.trim();
     if (!prompt || aiBusy || loading || loadError) return;
+    const reqSeq = ++aiRequestSeqRef.current;
     setAiBusy(true);
     setAiFeedback(null);
     try {
@@ -954,8 +988,10 @@ export function PresentationEditorModal({
         deckTitle: snapTitle,
         activeSlideIndex: stateRef.current.activeSlideIdx + 1,
         activeTemplateId,
+        deckStyleSummary: summarizeDeckStyleForAi(snapSlides, stateRef.current.activeSlideIdx),
         slidesSummary: summarizeDeckForAi(snapTitle, snapSlides, stateRef.current.activeSlideIdx, snapW, snapH),
       });
+      if (aiRequestSeqRef.current !== reqSeq) return;
 
       if (res.refused) {
         setAiFeedback({ tone: "warning", text: res.message });
@@ -981,17 +1017,25 @@ export function PresentationEditorModal({
       setEditingTextId(null);
       setDirty(true);
 
-      const viaBackup = res.usedFallback ? " (via backup model)" : "";
+      const usedModelLabel = AI_MODELS.find((m) => m.id === res.modelUsed)?.label ?? res.modelUsed;
+      const viaBackup = res.usedFallback
+        ? res.fallbackReason
+          ? ` (via ${usedModelLabel} — ${res.fallbackReason})`
+          : ` (via ${usedModelLabel})`
+        : "";
       const summary = `${res.message}${viaBackup}`;
       setAiFeedback({ tone: "success", text: summary });
       toast.success(summary);
     } catch (err) {
+      if (aiRequestSeqRef.current !== reqSeq) return;
       setAiFeedback({
         tone: "danger",
         text: describeError(err, "AI Builder could not complete this request."),
       });
     } finally {
-      setAiBusy(false);
+      if (aiRequestSeqRef.current === reqSeq) {
+        setAiBusy(false);
+      }
     }
   }, [activeTemplateId, aiBusy, aiPrompt, currentAssetId, loadError, loading, pushHistory]);
 
@@ -1048,7 +1092,7 @@ export function PresentationEditorModal({
 
   // Global keyboard shortcuts inside the editor
   useEffect(() => {
-    if (!open) return;
+    if (!open || minimized) return;
     const onKeyDown = (e: KeyboardEvent) => {
       // Do not steal shortcuts when a sub-modal (template gallery / media picker) is open
       if (stateRef.current.templateGalleryMode || stateRef.current.mediaPickerTarget) return;
@@ -1133,6 +1177,7 @@ export function PresentationEditorModal({
     handleLayerChange,
     handleRedo,
     handleUndo,
+    minimized,
     open,
     performSave,
     updateSelectedElement,
@@ -1172,7 +1217,7 @@ export function PresentationEditorModal({
         onOpenChange={(next) => {
           if (!next) requestClose();
         }}
-        open={open}
+        open={open && !minimized}
         size="screen"
       >
         <div className="flex min-h-0 flex-1 flex-col" data-testid="ppt-editor-modal">
@@ -1188,6 +1233,20 @@ export function PresentationEditorModal({
             >
               <Icon name="close" />
             </IconButton>
+            {onMinimize ? (
+              <Tooltip content="Minimize editor to control LIVE">
+                <Button
+                  aria-label="Minimize presentation editor"
+                  data-testid="ppt-editor-minimize"
+                  onClick={onMinimize}
+                  size="sm"
+                  variant="ghost"
+                >
+                  <Icon name="chevronDown" />
+                  Minimize
+                </Button>
+              </Tooltip>
+            ) : null}
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <ModalTitle className="shrink-0 text-muted-foreground">Presentation</ModalTitle>
               <span aria-hidden="true" className="text-subtle">
@@ -1629,7 +1688,7 @@ export function PresentationEditorModal({
                           AI Presentation Builder
                         </span>
                         <Badge variant="neutral">
-                          {AI_MODELS.find((m) => m.id === aiModelId)?.label ?? aiModelId}
+                          {aiModelLabel}
                         </Badge>
                       </div>
                       <div className="flex flex-wrap items-center gap-1.5">
@@ -1667,7 +1726,7 @@ export function PresentationEditorModal({
                           data-testid="ppt-ai-chip-duplicate"
                           onClick={() =>
                             setAiPrompt(
-                              `Duplicate slide ${activeSlideIdx + 1} to keep its exact design, and update the duplicated slide with `,
+                              `Duplicate slide ${activeSlideIdx + 1} to keep its exact design, colors, and fonts, replace its existing text (leaving no old or overlapping text behind) with `,
                             )
                           }
                           size="xs"
@@ -1725,7 +1784,16 @@ export function PresentationEditorModal({
                         Presentations only · Ctrl+Enter to build · Ctrl+Z undoes AI edits
                       </span>
                       <div className="flex items-center gap-2">
-                        {aiPrompt.length > 0 ? (
+                        {aiBusy ? (
+                          <Button
+                            data-testid="ppt-ai-cancel"
+                            onClick={handleCancelAiGenerate}
+                            size="xs"
+                            variant="outline"
+                          >
+                            Cancel
+                          </Button>
+                        ) : aiPrompt.length > 0 ? (
                           <Button
                             disabled={aiBusy}
                             onClick={() => {

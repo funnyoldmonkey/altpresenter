@@ -3,6 +3,7 @@ import { AppShell } from "@renderer/components/pages/layout/AppShell";
 import { StartupSplash } from "@renderer/components/pages/layout/StartupSplash";
 import { ProgramsModal } from "@renderer/components/pages/programs/ProgramsModal";
 import { SettingsModal } from "@renderer/components/pages/settings/SettingsModal";
+import { PresentationEditorModal } from "@renderer/components/pages/slides/PresentationEditorModal";
 import { SongEditorModal } from "@renderer/components/pages/songs/SongEditorModal";
 import { FirstStepsPanel } from "@renderer/components/pages/welcome/FirstStepsPanel";
 import { WelcomeScreen } from "@renderer/components/pages/welcome/WelcomeScreen";
@@ -40,7 +41,7 @@ import {
 import { loadScenes } from "@renderer/lib/actions/utility";
 import { loadPlates } from "@renderer/lib/actions/overlays";
 import { loadSongs, refreshLiveSong } from "@renderer/lib/actions/songs";
-import { previewSong } from "@renderer/lib/actions/preview";
+import { applySavedDeckToApp, previewSong } from "@renderer/lib/actions/preview";
 import { useProgramStore } from "@renderer/stores/program.store";
 import { useSettingsStore } from "@renderer/stores/settings.store";
 import { useBibleStore } from "@renderer/stores/bible.store";
@@ -102,6 +103,15 @@ export function App() {
   const setCloseGuard = useUiStore((s) => s.setCloseGuard);
   const pendingNewSongDraft = useUiStore((s) => s.pendingNewSongDraft);
   const clearPendingNewSongDraft = useUiStore((s) => s.clearPendingNewSongDraft);
+  const presentationEditor = useUiStore((s) => s.presentationEditor);
+  const pendingPresentationRequest = useUiStore((s) => s.pendingPresentationRequest);
+  const minimizePresentationEditor = useUiStore((s) => s.minimizePresentationEditor);
+  const restorePresentationEditor = useUiStore((s) => s.restorePresentationEditor);
+  const closePresentationEditor = useUiStore((s) => s.closePresentationEditor);
+  const syncPresentationEditorMeta = useUiStore((s) => s.syncPresentationEditorMeta);
+  const confirmSwitchPresentationEditor = useUiStore((s) => s.confirmSwitchPresentationEditor);
+  const cancelSwitchPresentationEditor = useUiStore((s) => s.cancelSwitchPresentationEditor);
+  const bumpPptSavedTick = useUiStore((s) => s.bumpPptSavedTick);
   const savedProgram = useProgramStore((s) => s.currentProgramId !== null);
   /** `ConfirmModal` reports the close the same way whether the operator
    *  confirmed or backed out, and the two mean opposite things to main: one
@@ -455,6 +465,53 @@ export function App() {
       >
         <BackgroundsMigrationModal open={bgMigrationOpen} />
       </ModalBoundary>
+      <ModalBoundary
+        onCrash={() => {
+          closePresentationEditor();
+          toast.danger(t("app.modalCrashed"));
+        }}
+        open={presentationEditor.open}
+      >
+        <PresentationEditorModal
+          assetId={presentationEditor.assetId}
+          folderPath={presentationEditor.folderPath}
+          minimized={presentationEditor.minimized}
+          onMetaChange={syncPresentationEditorMeta}
+          onMinimize={minimizePresentationEditor}
+          onOpenChange={(open) => {
+            if (!open) closePresentationEditor();
+          }}
+          onSaved={({ asset, deck, isNewOrCopy }) => {
+            applySavedDeckToApp(asset, deck, { previewIt: isNewOrCopy });
+            const folder = useUiStore.getState().presentationEditor.folderPath;
+            if (folder) void useLibraryStore.getState().refreshFolder("ppt", folder);
+            else void useLibraryStore.getState().refresh("ppt");
+            bumpPptSavedTick();
+          }}
+          open={presentationEditor.open}
+          sessionKey={presentationEditor.sessionKey}
+        />
+      </ModalBoundary>
+      <ConfirmModal
+        confirmLabel="Discard & switch"
+        danger
+        description={
+          presentationEditor.aiBusy
+            ? `"${presentationEditor.title || "Untitled Presentation"}" is minimized while AI Builder is running. Switch anyway and discard it?`
+            : `"${presentationEditor.title || "Untitled Presentation"}" has unsaved changes while minimized. Discard them and open the other presentation?`
+        }
+        onConfirm={confirmSwitchPresentationEditor}
+        onOpenChange={(open) => {
+          if (!open) cancelSwitchPresentationEditor();
+        }}
+        onSave={() => {
+          restorePresentationEditor();
+          return Promise.resolve(true);
+        }}
+        open={pendingPresentationRequest !== null}
+        saveLabel="Resume minimized"
+        title="Replace minimized presentation?"
+      />
       <ToastHost />
       {splashVisible ? <StartupSplash onDone={() => setSplashVisible(false)} /> : null}
     </>

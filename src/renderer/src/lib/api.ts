@@ -299,5 +299,6 @@ export const api = {
       invoke("ai:testConnection", req ?? {}),
     openKeyPage: () => invoke("ai:openKeyPage", undefined),
     generatePresentation: (req: AiPresentationRequest) => invoke("ai:generatePresentation", req),
+    cancelPresentation: () => invoke("ai:cancelPresentation", undefined),
   },
 };

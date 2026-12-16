@@ -10,6 +10,7 @@ import { ConfirmModal } from "@renderer/components/shared/modal";
 import { BackgroundPicker } from "./BackgroundPicker";
 import { usePreviewContent } from "@renderer/lib/hooks/use-preview";
 import { useRemoteStore } from "@renderer/stores/remote.store";
+import { useUiStore } from "@renderer/stores/ui.store";
 
 type TopBarProps = {
   onOpenPrograms: (opts?: { mode: "create" }) => void;
@@ -124,7 +125,8 @@ export function TopBar({ onOpenPrograms, onOpenSettings }: TopBarProps) {
         {/* 32 px like every control of a bar, not the 40 of what is pressed
             during a service: the bar is a strip tall like all the others
             (owner, 2026-11-06). They keep their width and their words. */}
-        <div className="flex items-center justify-end gap-2 px-3">
+        <div className="flex min-w-0 items-center justify-end gap-2 px-3">
+          <MinimizedPresentationPill />
           <RemoteMark />
           <Tooltip content={<>{t("footerHints.goLive")}<Kbd>{t("keys.enter")}</Kbd></>}>
             <Button disabled={previewContent === null} onClick={() => void goLive()} size="sm" variant="live">
@@ -209,6 +211,32 @@ export function TopBar({ onOpenPrograms, onOpenSettings }: TopBarProps) {
         title={t("programs.discardTitle")}
       />
     </>
+  );
+}
+
+function MinimizedPresentationPill() {
+  const editor = useUiStore((s) => s.presentationEditor);
+  const restore = useUiStore((s) => s.restorePresentationEditor);
+  if (!editor.open || !editor.minimized) return null;
+  const label = editor.title.trim() || "Untitled Presentation";
+  const statusSuffix = editor.aiBusy ? " (AI building…)" : editor.dirty ? " (unsaved)" : "";
+  return (
+    <Tooltip content={`Resume presentation editor: ${label}${statusSuffix}`}>
+      <Button
+        aria-label={`Resume presentation editor: ${label}`}
+        className="max-w-44 gap-1.5 border-accent/45 bg-accent/10 px-2.5 text-foreground hover:bg-accent/20"
+        data-testid="ppt-editor-minimized-pill"
+        onClick={restore}
+        size="sm"
+        variant="outline"
+      >
+        <Icon className={editor.aiBusy ? "size-3.5 animate-spin text-accent" : "size-3.5 text-accent"} name={editor.aiBusy ? "spinner" : "ppt"} />
+        <span className="truncate text-xs font-medium">{label}</span>
+        {editor.dirty && !editor.aiBusy ? (
+          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-amber-400" />
+        ) : null}
+      </Button>
+    </Tooltip>
   );
 }
 

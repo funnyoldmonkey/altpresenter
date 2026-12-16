@@ -6,10 +6,10 @@ import { cn, describeError } from "@renderer/lib/utils";
 import { useSettingsStore } from "@renderer/stores/settings.store";
 import { AI_MODELS, getFallbackAiModel, type AiModelId, type AiTestResult } from "@shared/types/ai";
 
-/** Settings › AI Settings: OpenRouter model selector (Muse Ember 1.1 default + OpenRouter Free failover) and API key management. */
+/** Settings › AI Settings: Google AI Studio (Gemini 3.5 Flash Lite default + Gemini 3.1 Flash Lite failover) and API key management. */
 export function AiSection() {
   const savedModel = useSettingsStore((s) => s.settings["ai.model"]);
-  const savedKey = useSettingsStore((s) => s.settings["ai.openrouterApiKey"]);
+  const savedKey = useSettingsStore((s) => s.settings["ai.geminiApiKey"]);
   const updateSettings = useSettingsStore((s) => s.update);
 
   const [keyDraft, setKeyDraft] = useState("");
@@ -18,6 +18,7 @@ export function AiSection() {
   const [testResult, setTestResult] = useState<AiTestResult | null>(null);
 
   const hasCustomKey = Boolean(savedKey && savedKey.trim().length > 0);
+  const selectedModelMeta = AI_MODELS.find((m) => m.id === savedModel) ?? AI_MODELS[0]!;
   const fallbackId = getFallbackAiModel(savedModel);
   const fallbackLabel = AI_MODELS.find((m) => m.id === fallbackId)?.label ?? fallbackId;
 
@@ -44,9 +45,9 @@ export function AiSection() {
     setSavingKey(true);
     setTestResult(null);
     try {
-      await updateSettings({ "ai.openrouterApiKey": trimmed });
+      await updateSettings({ "ai.geminiApiKey": trimmed });
       setKeyDraft("");
-      toast.success("Custom OpenRouter API key saved.");
+      toast.success("Custom Google AI Studio API key saved.");
     } catch (error) {
       toast.danger(describeError(error, "Could not save API key."));
     } finally {
@@ -58,9 +59,9 @@ export function AiSection() {
     setSavingKey(true);
     setTestResult(null);
     try {
-      await updateSettings({ "ai.openrouterApiKey": null });
+      await updateSettings({ "ai.geminiApiKey": null });
       setKeyDraft("");
-      toast.success("Restored built-in default OpenRouter API key.");
+      toast.success("Restored built-in default Google AI Studio API key.");
     } catch (error) {
       toast.danger(describeError(error, "Could not restore default key."));
     } finally {
@@ -83,7 +84,7 @@ export function AiSection() {
       setTestResult({
         ok: false,
         model: savedModel,
-        message: describeError(error, "Could not reach OpenRouter."),
+        message: describeError(error, "Could not reach Google AI Studio."),
       });
     } finally {
       setTesting(false);
@@ -93,24 +94,40 @@ export function AiSection() {
   return (
     <div className="flex flex-col gap-8">
       <FieldGroup
-        description="Configure OpenRouter AI for the Presentation Editor's AI Builder. Strictly scoped to creating and editing presentations."
+        description="Configure Google AI Studio (Gemini) for the Presentation Editor's AI Builder. Strictly scoped to creating and editing presentations."
         title="Model"
       >
-        <FieldRow
-          description="Primary model used when generating or editing slides from your outline."
-          label="Default model"
-        >
-          <Select
-            aria-label="Default AI model"
-            data-testid="ai-model-select"
-            onChange={(value) => void handleModelChange(value as AiModelId)}
-            options={AI_MODELS.map((m) => ({ label: m.label, value: m.id }))}
-            value={savedModel}
-          />
-        </FieldRow>
+        <div className="flex flex-col gap-2 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="min-w-0">
+              <div className="text-sm font-medium text-foreground">Default model</div>
+              <div className="text-xs text-muted-foreground">
+                Fast Lite model used when generating or editing slides from your outline.
+              </div>
+            </div>
+            <Select
+              aria-label="Default AI model"
+              className="w-[260px] max-w-full"
+              data-testid="ai-model-select"
+              onChange={(value) => void handleModelChange(value as AiModelId)}
+              options={AI_MODELS.map((m) => ({
+                label: m.label,
+                description: m.quotaSummary,
+                descriptionTone: "success",
+                value: m.id,
+              }))}
+              value={savedModel}
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
+            <span>{selectedModelMeta.description}</span>
+            <span className="font-mono text-[11px]">{selectedModelMeta.quotaSummary}</span>
+          </div>
+        </div>
 
         <FieldRow
-          description={`If the selected model is rate-limited or unavailable, ${fallbackLabel} takes over seamlessly.`}
+          description={`If ${selectedModelMeta.label} is busy or rate-limited, ${fallbackLabel} takes over automatically.`}
           label={
             <span className="flex items-center gap-2">
               <span>Automatic backup</span>
@@ -123,8 +140,8 @@ export function AiSection() {
       </FieldGroup>
 
       <FieldGroup
-        description="AltPresenter includes a built-in default OpenRouter key so AI Builder works immediately, or you can enter your own key anytime."
-        title="OpenRouter API Key"
+        description="AltPresenter includes a built-in default Google AI Studio key so AI Builder works immediately, or you can enter your own key anytime."
+        title="Google AI Studio API Key"
       >
         <div className="flex flex-col gap-3 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -159,11 +176,7 @@ export function AiSection() {
                   Restore default
                 </Button>
               ) : null}
-              <Button
-                onClick={() => void api.ai.openKeyPage()}
-                size="sm"
-                variant="ghost"
-              >
+              <Button onClick={() => void api.ai.openKeyPage()} size="sm" variant="ghost">
                 Get API key
               </Button>
             </div>
@@ -171,7 +184,7 @@ export function AiSection() {
 
           <div className="flex items-center gap-2">
             <Input
-              aria-label="Custom OpenRouter API key"
+              aria-label="Custom Google AI Studio API key"
               autoComplete="off"
               className="flex-1"
               data-testid="ai-key-input"
@@ -186,7 +199,7 @@ export function AiSection() {
               placeholder={
                 hasCustomKey
                   ? "Custom key active (enter a new key to replace it)"
-                  : "Using built-in default key (optional: paste your own OpenRouter key)"
+                  : "Using built-in default key (optional: paste your own Google AI Studio key)"
               }
               type="password"
               value={keyDraft}
@@ -226,7 +239,7 @@ export function AiSection() {
           <ol className="space-y-1 text-xs text-muted-foreground">
             <li>1. Built-in default works out of the box with zero setup.</li>
             <li>
-              2. To use your own quota, click <strong>Get API key</strong> (openrouter.ai/keys), paste it above, and click{" "}
+              2. To use your own quota, click <strong>Get API key</strong> (aistudio.google.com/apikey), paste it above, and click{" "}
               <strong>Save key</strong>.
             </li>
             <li>

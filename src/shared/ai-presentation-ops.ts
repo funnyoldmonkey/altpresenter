@@ -250,11 +250,282 @@ function resolveTemplate(query: unknown): DeckTemplate | null {
   );
 }
 
-function describeBackground(bg: EditableSlideBackground): string {
-  if (bg.kind === "solid") return `solid ${bg.color}`;
-  if (bg.kind === "gradient") return `gradient ${bg.color1}->${bg.color2} (${bg.angle}deg)`;
-  if (bg.kind === "image") return "image background";
-  return "original slide background";
+export function parseCssColorToHex(raw: string | null | undefined): string | null {
+  if (typeof raw !== "string") return null;
+  const s = raw.trim();
+  if (!s) return null;
+  if (s.toLowerCase() === "white") return "#FFFFFF";
+  if (s.toLowerCase() === "black") return "#000000";
+  const six = /^#?([0-9a-f]{6})$/i.exec(s);
+  if (six) return `#${six[1]!.toUpperCase()}`;
+  const three = /^#?([0-9a-f]{3})$/i.exec(s);
+  if (three) {
+    const [r, g, b] = three[1]!;
+    return `#${r}${r}${g}${g}${b}${b}`.toUpperCase();
+  }
+  const rgba = /^rgba?\(\s*([0-9.]+)\s*,\s*([0-9.]+)\s*,\s*([0-9.]+)(?:\s*,\s*([0-9.]+))?\s*\)$/i.exec(s);
+  if (rgba) {
+    const alpha = rgba[4] !== undefined ? Number(rgba[4]) : 1;
+    if (Number.isFinite(alpha) && alpha <= 0.05) return null;
+    const h = (n: string) => clamp(Math.round(Number(n)), 0, 255).toString(16).padStart(2, "0").toUpperCase();
+    return `#${h(rgba[1]!)}${h(rgba[2]!)}${h(rgba[3]!)}`;
+  }
+  return null;
+}
+
+export function relativeLuminance(hex: string): number {
+  const clean = parseCssColorToHex(hex) ?? "#000000";
+  const r = parseInt(clean.slice(1, 3), 16) / 255;
+  const g = parseInt(clean.slice(3, 5), 16) / 255;
+  const b = parseInt(clean.slice(5, 7), 16) / 255;
+  const lin = (c: number) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+export function contrastRatio(hexA: string, hexB: string): number {
+  const lumA = relativeLuminance(hexA);
+  const lumB = relativeLuminance(hexB);
+  const hi = Math.max(lumA, lumB);
+  const lo = Math.min(lumA, lumB);
+  return (hi + 0.05) / (lo + 0.05);
+}
+
+function toneFromHex(hex: string | null): "light" | "dark" | "unknown" {
+  if (!hex) return "unknown";
+  return relativeLuminance(hex) >= 0.45 ? "light" : "dark";
+}
+
+function inferToneFromSlideTexts(slide: EditableSlide): "light" | "dark" | "unknown" {
+  let lightVotes = 0;
+  let darkVotes = 0;
+  for (const el of slide.elements) {
+    if (el.kind !== "text" || !el.text.trim()) continue;
+    const hex = parseCssColorToHex(el.color);
+    if (!hex) continue;
+    if (relativeLuminance(hex) >= 0.5) lightVotes += 1;
+    else darkVotes += 1;
+  }
+  if (lightVotes > darkVotes) return "dark";
+  if (darkVotes > lightVotes) return "light";
+  return "unknown";
+}
+
+export function resolveSlideEffectiveBackground(slide: EditableSlide): {
+  description: string;
+  hex: string | null;
+  tone: "light" | "dark" | "unknown";
+} {
+  const bg = slide.backgroundOverride;
+  if (bg.kind === "solid") {
+    const hex = parseCssColorToHex(bg.color) ?? "#0F172A";
+    const tone = toneFromHex(hex);
+    return { description: `solid ${hex} (${tone})`, hex, tone };
+  }
+  if (bg.kind === "gradient") {
+    const c1 = parseCssColorToHex(bg.color1) ?? "#0B1938";
+    const c2 = parseCssColorToHex(bg.color2) ?? "#162C5E";
+    const avgLum = (relativeLuminance(c1) + relativeLuminance(c2)) / 2;
+    const tone: "light" | "dark" = avgLum >= 0.45 ? "light" : "dark";
+    return {
+      description: `gradient ${c1}->${c2} (${bg.angle}deg, ${tone})`,
+      hex: c1,
+      tone,
+    };
+  }
+  if (bg.kind === "image") {
+    const ovHex = bg.overlayColor ? parseCssColorToHex(bg.overlayColor) : null;
+    if (ovHex && (bg.overlayOpacity ?? 0) >= 60) {
+      const tone = toneFromHex(ovHex);
+      return { description: `image background (${tone}, overlay ${ovHex})`, hex: ovHex, tone };
+    }
+    const inferred = inferToneFromSlideTexts(slide);
+    return {
+      description: inferred === "unknown" ? "image background" : `image background (${inferred})`,
+      hex: ovHex,
+      tone: inferred,
+    };
+  }
+
+  // backgroundOverride.kind === "original": inspect slide.baseModel.background
+  const baseBg = slide.baseModel?.background;
+  if (!baseBg) {
+    return { description: "original solid #FFFFFF (light)", hex: "#FFFFFF", tone: "light" };
+  }
+  if (baseBg.kind === "solid") {
+    const hex = parseCssColorToHex(baseBg.color);
+    if (hex) {
+      const tone = toneFromHex(hex);
+      return { description: `original solid ${hex} (${tone})`, hex, tone };
+    }
+  }
+  if (baseBg.kind === "linear" || baseBg.kind === "path") {
+    const stops = baseBg.stops;
+    const c1 = parseCssColorToHex(stops[0]?.color);
+    const c2 = parseCssColorToHex(stops[stops.length - 1]?.color);
+    if (c1 && c2) {
+      const avgLum = (relativeLuminance(c1) + relativeLuminance(c2)) / 2;
+      const tone: "light" | "dark" = avgLum >= 0.45 ? "light" : "dark";
+      return { description: `original gradient ${c1}->${c2} (${tone})`, hex: c1, tone };
+    }
+    if (c1) {
+      const tone = toneFromHex(c1);
+      return { description: `original gradient ${c1} (${tone})`, hex: c1, tone };
+    }
+  }
+  if (baseBg.kind === "pattern") {
+    const hex = parseCssColorToHex(baseBg.bg);
+    if (hex) {
+      const tone = toneFromHex(hex);
+      return { description: `original pattern ${hex} (${tone})`, hex, tone };
+    }
+  }
+  const inferred = inferToneFromSlideTexts(slide);
+  return {
+    description:
+      inferred === "unknown"
+        ? "original slide background"
+        : `original slide background (${inferred})`,
+    hex: null,
+    tone: inferred,
+  };
+}
+
+type SlideDesignProfile = {
+  tone: "light" | "dark" | "unknown";
+  bgHex: string | null;
+  titleFont: string | null;
+  titleColor: string | null;
+  bodyFont: string | null;
+  bodyColor: string | null;
+  accents: string[];
+};
+
+function inferSlideDesignProfile(
+  slides: readonly EditableSlide[],
+  preferredSlideIdx: number,
+): SlideDesignProfile {
+  const orderedSlides: EditableSlide[] = [];
+  const preferred = slides[preferredSlideIdx];
+  if (preferred) orderedSlides.push(preferred);
+  for (let i = 0; i < slides.length; i++) {
+    if (i !== preferredSlideIdx) orderedSlides.push(slides[i]!);
+  }
+
+  let tone: "light" | "dark" | "unknown" = "unknown";
+  let bgHex: string | null = null;
+  if (orderedSlides[0]) {
+    const eff = resolveSlideEffectiveBackground(orderedSlides[0]);
+    tone = eff.tone;
+    bgHex = eff.hex;
+  }
+  if (tone === "unknown") {
+    for (const s of orderedSlides) {
+      const eff = resolveSlideEffectiveBackground(s);
+      if (eff.tone !== "unknown") {
+        tone = eff.tone;
+        bgHex = bgHex ?? eff.hex;
+        break;
+      }
+    }
+  }
+
+  const allTextEls: EditableTextElement[] = [];
+  const accentSet = new Set<string>();
+  for (const s of orderedSlides) {
+    for (const el of s.elements) {
+      if (el.kind === "text") {
+        allTextEls.push(el);
+        const fc = el.fillColor ? parseCssColorToHex(el.fillColor) : null;
+        if (fc) accentSet.add(fc);
+        const bc = el.border?.color ? parseCssColorToHex(el.border.color) : null;
+        if (bc) accentSet.add(bc);
+      } else if (el.kind === "shape") {
+        const fc = el.fillColor ? parseCssColorToHex(el.fillColor) : null;
+        if (fc) accentSet.add(fc);
+        const bc = el.border?.color ? parseCssColorToHex(el.border.color) : null;
+        if (bc) accentSet.add(bc);
+      }
+    }
+  }
+
+  const nonEmptyTexts = allTextEls.filter((el) => el.text.trim().length > 0);
+  const pool = nonEmptyTexts.length > 0 ? nonEmptyTexts : allTextEls;
+  const sortedBySize = [...pool].sort((a, b) => b.fontSize - a.fontSize);
+
+  const titleEl = sortedBySize[0] ?? null;
+  const bodyEl =
+    sortedBySize.find((el) => el !== titleEl && el.fontSize < (titleEl?.fontSize ?? 999)) ??
+    sortedBySize[sortedBySize.length - 1] ??
+    titleEl;
+
+  const titleFont = titleEl?.fontFamily?.trim() || null;
+  const titleColor = parseCssColorToHex(titleEl?.color);
+  const bodyFont = bodyEl?.fontFamily?.trim() || titleFont;
+  const bodyColor = parseCssColorToHex(bodyEl?.color) ?? titleColor;
+
+  if (tone === "unknown" && (bodyColor ?? titleColor)) {
+    const sampleHex = bodyColor ?? titleColor!;
+    tone = relativeLuminance(sampleHex) >= 0.5 ? "dark" : "light";
+  }
+
+  return {
+    tone,
+    bgHex,
+    titleFont,
+    titleColor,
+    bodyFont,
+    bodyColor,
+    accents: [...accentSet].slice(0, 4),
+  };
+}
+
+export function summarizeDeckStyleForAi(
+  slides: readonly EditableSlide[],
+  activeSlideIdx: number,
+): string {
+  if (slides.length === 0) return "";
+  const profile = inferSlideDesignProfile(slides, activeSlideIdx);
+  const parts: string[] = [];
+  if (profile.tone !== "unknown") parts.push(`${profile.tone} theme`);
+  if (profile.bgHex) parts.push(`bg=${profile.bgHex}`);
+  if (profile.titleColor || profile.titleFont) {
+    parts.push(`title=${[profile.titleColor, profile.titleFont].filter(Boolean).join(" ")}`);
+  }
+  if (profile.bodyColor || profile.bodyFont) {
+    parts.push(`body=${[profile.bodyColor, profile.bodyFont].filter(Boolean).join(" ")}`);
+  }
+  if (profile.accents.length > 0) {
+    parts.push(`accents=${profile.accents.join(", ")}`);
+  }
+  return parts.join(" | ");
+}
+
+function pickContrastingTextColor(
+  preferredColor: string,
+  backdropHex: string | null,
+  profile: SlideDesignProfile,
+): string {
+  if (!backdropHex) return preferredColor;
+  if (contrastRatio(preferredColor, backdropHex) >= 2.6) {
+    return preferredColor;
+  }
+  const lightInk = "#FFFFFF";
+  const darkInk = "#111827";
+  const fallbackInk = relativeLuminance(backdropHex) >= 0.45 ? darkInk : lightInk;
+  const candidates = [profile.bodyColor, profile.titleColor, fallbackInk, darkInk, lightInk].filter(
+    (c): c is string => Boolean(c),
+  );
+  let best = fallbackInk;
+  let bestRatio = contrastRatio(fallbackInk, backdropHex);
+  for (const c of candidates) {
+    const r = contrastRatio(c, backdropHex);
+    if (r >= 4.5) return c;
+    if (r > bestRatio) {
+      bestRatio = r;
+      best = c;
+    }
+  }
+  return best;
 }
 
 export function summarizeDeckForAi(
@@ -269,35 +540,81 @@ export function summarizeDeckForAi(
   const safeW = width > 0 ? width : 12192000;
   const safeH = height > 0 ? height : 6858000;
 
-  return slides.map((slide, idx) => ({
-    slideIndex: idx + 1,
-    background: describeBackground(slide.backgroundOverride),
-    elements: slide.elements.map((el) => {
-      const base = {
-        id: el.id,
-        kind: el.kind,
-        xPct: Math.round((el.x / safeW) * 100),
-        yPct: Math.round((el.y / safeH) * 100),
-        wPct: Math.round((el.w / safeW) * 100),
-        hPct: Math.round((el.h / safeH) * 100),
-      };
-      if (el.kind === "text") {
-        const snippet = el.text.replace(/\s+/g, " ").trim().slice(0, 90);
-        return {
-          ...base,
-          fontSize: Math.round(el.fontSize),
-          text: snippet,
+  return slides.map((slide, idx) => {
+    const bgInfo = resolveSlideEffectiveBackground(slide);
+    return {
+      slideIndex: idx + 1,
+      background: bgInfo.description,
+      backgroundTone: bgInfo.tone,
+      backgroundHex: bgInfo.hex,
+      elements: slide.elements.map((el) => {
+        const base = {
+          id: el.id,
+          kind: el.kind,
+          xPct: Math.round((el.x / safeW) * 100),
+          yPct: Math.round((el.y / safeH) * 100),
+          wPct: Math.round((el.w / safeW) * 100),
+          hPct: Math.round((el.h / safeH) * 100),
         };
-      }
-      if (el.kind === "shape") {
-        return {
-          ...base,
-          shapeKind: el.shapeKind,
-        };
-      }
-      return base;
-    }),
-  }));
+        if (el.kind === "text") {
+          const snippet = el.text.replace(/\s+/g, " ").trim().slice(0, 90);
+          return {
+            ...base,
+            fontSize: Math.round(el.fontSize),
+            fontFamily: el.fontFamily,
+            color: parseCssColorToHex(el.color) ?? el.color,
+            bold: el.bold,
+            align: el.align,
+            fillColor: el.fillColor ? (parseCssColorToHex(el.fillColor) ?? el.fillColor) : null,
+            text: snippet,
+          };
+        }
+        if (el.kind === "shape") {
+          return {
+            ...base,
+            shapeKind: el.shapeKind,
+            fillColor: el.fillColor ? (parseCssColorToHex(el.fillColor) ?? el.fillColor) : null,
+            borderColor: el.border?.color ? (parseCssColorToHex(el.border.color) ?? el.border.color) : null,
+          };
+        }
+        return base;
+      }),
+    };
+  });
+}
+
+export function normalizeAiText(raw: string): string {
+  return raw.replace(/\\r\\n/g, "\n").replace(/\\n/g, "\n").replace(/\\t/g, "  ");
+}
+
+function elementsOverlap(
+  a: { x: number; y: number; w: number; h: number },
+  b: { x: number; y: number; w: number; h: number },
+): boolean {
+  return a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+}
+
+function extractTemplateSlideTexts(raw: Record<string, unknown>): string[] | undefined {
+  if (Array.isArray(raw.texts)) {
+    return raw.texts.map((v) => String(v ?? ""));
+  }
+  const out: string[] = [];
+  const pushStr = (v: unknown) => {
+    if (typeof v === "string" && v.trim()) out.push(v.trim());
+  };
+  pushStr(raw.eyebrow);
+  pushStr(raw.title ?? raw.heading);
+  pushStr(raw.subtitle);
+  pushStr(raw.body ?? raw.content ?? raw.text);
+  const bullets = raw.bullets ?? raw.lines;
+  if (Array.isArray(bullets)) {
+    const joined = bullets
+      .map((b) => String(b ?? "").trim())
+      .filter(Boolean)
+      .join("\n");
+    if (joined) out.push(joined);
+  }
+  return out.length > 0 ? out : undefined;
 }
 
 function applyTextsToTemplateSlide(
@@ -305,15 +622,17 @@ function applyTextsToTemplateSlide(
   texts?: readonly string[],
   clearText?: boolean,
 ): EditableSlide {
-  if (clearText) {
+  const cleaned = (texts ?? []).map((t) => normalizeAiText(String(t ?? ""))).filter((t) => t.trim().length > 0);
+  if (clearText && cleaned.length === 0) {
+    const removedXmlIds = slide.elements
+      .filter((el): el is EditableTextElement => el.kind === "text" && el.xmlId !== null)
+      .map((el) => el.xmlId!);
     return {
       ...slide,
       elements: slide.elements.filter((el) => el.kind !== "text"),
+      deletedXmlIds: removedXmlIds.length > 0 ? [...slide.deletedXmlIds, ...removedXmlIds] : slide.deletedXmlIds,
     };
   }
-  if (!texts || texts.length === 0) return slide;
-
-  const cleaned = texts.map((t) => String(t ?? "")).filter((t) => t.trim().length > 0);
   if (cleaned.length === 0) return slide;
 
   const textEntries = slide.elements
@@ -368,13 +687,19 @@ function applyTextsToTemplateSlide(
   }
 
   const nextElements: EditableElement[] = [];
+  const nextDeletedXmlIds = [...slide.deletedXmlIds];
   for (let i = 0; i < slide.elements.length; i++) {
     const el = slide.elements[i]!;
     if (el.kind !== "text") {
       nextElements.push(el);
       continue;
     }
-    if (!keepIndexes.has(i)) continue;
+    if (!keepIndexes.has(i)) {
+      if (el.xmlId && !nextDeletedXmlIds.includes(el.xmlId)) {
+        nextDeletedXmlIds.push(el.xmlId);
+      }
+      continue;
+    }
     nextElements.push(
       fitTextElementToBox({
         ...el,
@@ -388,6 +713,7 @@ function applyTextsToTemplateSlide(
   return {
     ...slide,
     elements: nextElements,
+    deletedXmlIds: nextDeletedXmlIds,
   };
 }
 
@@ -395,11 +721,6 @@ function cloneElementDeep(el: EditableElement, nextUid: (prefix: string) => stri
   return {
     ...el,
     id: nextUid("el"),
-    xmlId: null,
-    sourceElementIndex: null,
-    dirty: true,
-    styleDirty: true,
-    ...(el.kind === "text" ? { textDirty: true, fillDirty: true } : {}),
     border: el.border ? { ...el.border } : null,
   };
 }
@@ -418,9 +739,9 @@ function cloneSlideWithAliases(
     slide: {
       ...source,
       uid: nextUid("slide"),
-      sourcePart: null,
+      sourcePart: source.sourcePart,
       elements,
-      deletedXmlIds: [],
+      deletedXmlIds: [...source.deletedXmlIds],
       backgroundOverride: { ...source.backgroundOverride },
     },
     aliases,
@@ -465,6 +786,7 @@ export function applyAiPresentationOps(
   let activeSlideIndex = 0;
   let appliedCount = 0;
   const aliasesBySlideUid = new Map<string, Map<string, string>>();
+  const untouchedClonedTextIdsBySlideUid = new Map<string, Set<string>>();
 
   const clampSlideIdx = (oneBased: unknown, fallback = 0): number => {
     if (slides.length === 0) return 0;
@@ -502,11 +824,12 @@ export function applyAiPresentationOps(
         let builtSlides: EditableSlide[] = [];
         if (Array.isArray(rec.slides) && rec.slides.length > 0) {
           builtSlides = rec.slides.map((entry) => {
-            const item = (entry && typeof entry === "object" ? entry : {}) as AiTemplateSlideInput;
+            const itemRec = (entry && typeof entry === "object" ? entry : {}) as Record<string, unknown>;
+            const item = itemRec as AiTemplateSlideInput;
             const role: DeckTemplateSlideRole =
               item.role === "intro" || item.role === "conclusion" ? item.role : "body";
             const built = buildEditableSlideFromTemplate(byRole[role], width, height, nextUid);
-            return applyTextsToTemplateSlide(built, item.texts, item.clearText ?? clearText);
+            return applyTextsToTemplateSlide(built, extractTemplateSlideTexts(itemRec), item.clearText ?? clearText);
           });
         } else {
           const intro = applyTextsToTemplateSlide(
@@ -543,7 +866,7 @@ export function applyAiPresentationOps(
         const spec = role === "intro" ? specs[0] : role === "conclusion" ? specs[2] : specs[1];
         const built = applyTextsToTemplateSlide(
           buildEditableSlideFromTemplate(spec, width, height, nextUid),
-          Array.isArray(rec.texts) ? (rec.texts as string[]) : undefined,
+          extractTemplateSlideTexts(rec),
           rec.clearText === true,
         );
         const insertAt =
@@ -586,8 +909,22 @@ export function applyAiPresentationOps(
         const srcIdx = clampSlideIdx(rec.slideIndex, activeSlideIndex);
         const source = slides[srcIdx];
         if (!source) break;
-        const { slide: cloned, aliases } = cloneSlideWithAliases(source, nextUid);
+        const { slide: rawCloned, aliases } = cloneSlideWithAliases(source, nextUid);
+        const suppliedTexts = extractTemplateSlideTexts(rec);
+        const clearText = rec.clearText === true;
+        const cloned =
+          suppliedTexts || clearText
+            ? applyTextsToTemplateSlide(rawCloned, suppliedTexts, clearText)
+            : rawCloned;
         aliasesBySlideUid.set(cloned.uid, aliases);
+        if (!suppliedTexts && !clearText) {
+          const clonedTextIds = new Set(
+            cloned.elements.filter((el) => el.kind === "text").map((el) => el.id),
+          );
+          if (clonedTextIds.size > 0) {
+            untouchedClonedTextIdsBySlideUid.set(cloned.uid, clonedTextIds);
+          }
+        }
         const insertAt =
           typeof rec.afterSlide === "number" && Number.isFinite(rec.afterSlide)
             ? clamp(Math.round(rec.afterSlide), 0, slides.length)
@@ -643,6 +980,48 @@ export function applyAiPresentationOps(
         const idx = clampSlideIdx(rec.slideIndex, activeSlideIndex);
         const target = slides[idx];
         if (!target) break;
+        const profile = inferSlideDesignProfile(slides, idx);
+        const bgInfo = resolveSlideEffectiveBackground(target);
+        const defaultFont = profile.bodyFont || profile.titleFont || "Montserrat";
+        const defaultColor =
+          profile.bodyColor ||
+          profile.titleColor ||
+          (bgInfo.tone === "light" ? "#111827" : "#FFFFFF");
+
+        const rawBoxFill = rec.fillColor ? normalizeHex(rec.fillColor, "#1E293B") : null;
+        const fillOpacity =
+          typeof rec.fillOpacity === "number" && Number.isFinite(rec.fillOpacity)
+            ? clamp(Math.round(rec.fillOpacity), 0, 100)
+            : 100;
+        const xEmu = pctToEmu(rec.x, width, 1280, 10);
+        const yEmu = pctToEmu(rec.y, height, 720, 20);
+        const wEmu = pctSizeToEmu(rec.w, width, 1280, 80);
+        const hEmu = pctSizeToEmu(rec.h, height, 720, 18);
+
+        let backdropHex: string | null = null;
+        if (rawBoxFill && fillOpacity >= 45) {
+          backdropHex = rawBoxFill;
+        } else {
+          for (let ei = target.elements.length - 1; ei >= 0; ei -= 1) {
+            const existing = target.elements[ei]!;
+            if (
+              existing.kind === "shape" &&
+              existing.fillColor &&
+              existing.fillOpacity >= 45 &&
+              elementsOverlap({ x: xEmu, y: yEmu, w: wEmu, h: hEmu }, existing)
+            ) {
+              backdropHex = parseCssColorToHex(existing.fillColor);
+              if (backdropHex) break;
+            }
+          }
+          if (!backdropHex) {
+            backdropHex = bgInfo.hex;
+          }
+        }
+
+        const requestedColor = rec.color !== undefined ? normalizeHex(rec.color, defaultColor) : defaultColor;
+        const safeColor = pickContrastingTextColor(requestedColor, backdropHex, profile);
+
         const newEl: EditableTextElement = {
           id: nextUid("el"),
           kind: "text",
@@ -652,31 +1031,53 @@ export function applyAiPresentationOps(
           textDirty: true,
           fillDirty: true,
           styleDirty: true,
-          x: pctToEmu(rec.x, width, 1280, 10),
-          y: pctToEmu(rec.y, height, 720, 20),
-          w: pctSizeToEmu(rec.w, width, 1280, 80),
-          h: pctSizeToEmu(rec.h, height, 720, 18),
+          x: xEmu,
+          y: yEmu,
+          w: wEmu,
+          h: hEmu,
           rot: typeof rec.rot === "number" && Number.isFinite(rec.rot) ? ((Math.round(rec.rot) % 360) + 360) % 360 : 0,
-          text: typeof rec.text === "string" ? rec.text : "",
-          fontFamily: typeof rec.fontFamily === "string" && rec.fontFamily.trim() ? rec.fontFamily.trim() : "Montserrat",
+          text: typeof rec.text === "string" ? normalizeAiText(rec.text) : "",
+          fontFamily: typeof rec.fontFamily === "string" && rec.fontFamily.trim() ? rec.fontFamily.trim() : defaultFont,
           fontSize: typeof rec.fontSize === "number" && Number.isFinite(rec.fontSize) ? clamp(Math.round(rec.fontSize), 8, 144) : 28,
           bold: Boolean(rec.bold),
           italic: Boolean(rec.italic),
           underline: Boolean(rec.underline),
           allCaps: Boolean(rec.allCaps),
-          color: normalizeHex(rec.color, "#FFFFFF"),
+          color: safeColor,
           align: rec.align === "ctr" || rec.align === "r" ? rec.align : "l",
           valign: rec.valign === "t" || rec.valign === "b" ? rec.valign : "ctr",
           lineSpacing: typeof rec.lineSpacing === "number" && Number.isFinite(rec.lineSpacing) ? clamp(rec.lineSpacing, 0.8, 3) : 1.2,
           letterSpacing: typeof rec.letterSpacing === "number" && Number.isFinite(rec.letterSpacing) ? clamp(rec.letterSpacing, -2, 20) : 0,
-          fillColor: rec.fillColor ? normalizeHex(rec.fillColor, "#1E293B") : null,
-          fillOpacity: typeof rec.fillOpacity === "number" && Number.isFinite(rec.fillOpacity) ? clamp(Math.round(rec.fillOpacity), 0, 100) : 100,
+          fillColor: rawBoxFill,
+          fillOpacity,
           border: normalizeBorder(rec.border),
           cornerRadius: typeof rec.cornerRadius === "number" && Number.isFinite(rec.cornerRadius) ? clamp(Math.round(rec.cornerRadius), 0, 50) : 0,
           shadow: Boolean(rec.shadow),
         };
         const fitted = fitTextElementToBox(newEl);
-        slides = slides.map((s, i) => (i === idx ? { ...s, elements: [...s.elements, fitted] } : s));
+        // Prevent duplicate_slide + add_text from stacking new text on top of untouched cloned text.
+        const untouched = untouchedClonedTextIdsBySlideUid.get(target.uid);
+        let baseElements = target.elements;
+        let nextDeletedXmlIds = target.deletedXmlIds;
+        if (untouched && untouched.size > 0) {
+          const addedDeleted: string[] = [];
+          baseElements = target.elements.filter((el) => {
+            if (el.kind === "text" && untouched.has(el.id) && elementsOverlap(fitted, el)) {
+              untouched.delete(el.id);
+              if (el.xmlId && !target.deletedXmlIds.includes(el.xmlId)) {
+                addedDeleted.push(el.xmlId);
+              }
+              return false;
+            }
+            return true;
+          });
+          if (addedDeleted.length > 0) {
+            nextDeletedXmlIds = [...target.deletedXmlIds, ...addedDeleted];
+          }
+        }
+        slides = slides.map((s, i) =>
+          i === idx ? { ...s, elements: [...baseElements, fitted], deletedXmlIds: nextDeletedXmlIds } : s,
+        );
         activeSlideIndex = idx;
         appliedCount += 1;
         break;
@@ -691,6 +1092,7 @@ export function applyAiPresentationOps(
         if (elIdx < 0) break;
         const existing = slide.elements[elIdx]!;
         if (existing.kind !== "text") break;
+        untouchedClonedTextIdsBySlideUid.get(slide.uid)?.delete(existing.id);
 
         const updated: EditableTextElement = {
           ...existing,
@@ -705,7 +1107,7 @@ export function applyAiPresentationOps(
           ...(typeof rec.rot === "number" && Number.isFinite(rec.rot)
             ? { rot: ((Math.round(rec.rot) % 360) + 360) % 360 }
             : {}),
-          ...(typeof rec.text === "string" ? { text: rec.text } : {}),
+          ...(typeof rec.text === "string" ? { text: normalizeAiText(rec.text) } : {}),
           ...(typeof rec.fontFamily === "string" && rec.fontFamily.trim()
             ? { fontFamily: rec.fontFamily.trim() }
             : {}),
@@ -795,7 +1197,17 @@ export function applyAiPresentationOps(
               : 0,
           shadow: Boolean(rec.shadow),
         };
-        slides = slides.map((s, i) => (i === idx ? { ...s, elements: [...s.elements, newShape] } : s));
+        // Filled AI cards/boxes overlapping slide text should sit behind the text so they never hide lyrics/points.
+        const overlapsText =
+          !isLine &&
+          fillColor !== null &&
+          target.elements.some((el) => el.kind === "text" && elementsOverlap(newShape, el));
+        const firstTextIdx = overlapsText ? target.elements.findIndex((el) => el.kind === "text") : -1;
+        const nextSlideElements =
+          firstTextIdx >= 0
+            ? [...target.elements.slice(0, firstTextIdx), newShape, ...target.elements.slice(firstTextIdx)]
+            : [...target.elements, newShape];
+        slides = slides.map((s, i) => (i === idx ? { ...s, elements: nextSlideElements } : s));
         activeSlideIndex = idx;
         appliedCount += 1;
         break;
@@ -859,6 +1271,7 @@ export function applyAiPresentationOps(
         const elIdx = resolveElementIndex(slide, rec.elementId, aliasesBySlideUid);
         if (elIdx < 0) break;
         const target = slide.elements[elIdx]!;
+        untouchedClonedTextIdsBySlideUid.get(slide.uid)?.delete(target.id);
         slides = slides.map((s, i) =>
           i === idx
             ? {

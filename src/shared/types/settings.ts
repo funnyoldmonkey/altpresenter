@@ -247,9 +247,9 @@ export type SettingsMap = {
   "backgrounds.active": ActiveBackground;
   /** The operator's own Pixabay API key for Settings › Image Finder; kept only in this profile. */
   "images.pixabayKey": string | null;
-  /** Optional custom OpenRouter API key; `null` uses the built-in default OpenRouter key. */
-  "ai.openrouterApiKey": string | null;
-  /** Primary OpenRouter model for Settings › AI Settings & the in-editor AI Presentation Builder. */
+  /** Optional custom Google AI Studio (Gemini) API key; `null` uses the built-in default key. */
+  "ai.geminiApiKey": string | null;
+  /** Primary Gemini model for Settings › AI Settings & the in-editor AI Presentation Builder. */
   "ai.model": AiModelId;
   /** The phone remote (Settings ▸ Remote): off until the operator turns it on. */
   "remote.enabled": boolean;
@@ -398,7 +398,7 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   "backgrounds.migrated": false,
   "backgrounds.active": DEFAULT_ACTIVE_BACKGROUND,
   "images.pixabayKey": null,
-  "ai.openrouterApiKey": null,
+  "ai.geminiApiKey": null,
   "ai.model": AI_DEFAULT_MODEL,
   "remote.enabled": false,
   "remote.port": 9999,
@@ -576,7 +576,7 @@ export const SETTINGS_VALIDATORS: Record<keyof SettingsMap, (value: unknown) => 
   "backgrounds.migrated": isBoolean,
   "backgrounds.active": isActiveBackground,
   "images.pixabayKey": (v) => v === null || (typeof v === "string" && v.length <= 200),
-  "ai.openrouterApiKey": (v) => v === null || (typeof v === "string" && v.length <= 300),
+  "ai.geminiApiKey": (v) => v === null || (typeof v === "string" && v.length <= 300),
   "ai.model": isOneOf(AI_MODEL_IDS),
   "remote.enabled": isBoolean,
   "remote.port": (v) => typeof v === "number" && Number.isInteger(v) && v >= 1024 && v <= 65535,

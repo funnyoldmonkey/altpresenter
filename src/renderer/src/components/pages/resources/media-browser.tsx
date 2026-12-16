@@ -20,7 +20,7 @@ import { api } from "@renderer/lib/api";
 import { setMediaAssetDrag, sortPathsByKind } from "@renderer/lib/dnd";
 import { toast } from "@renderer/lib/toast";
 import { applySavedDeckToApp, previewAsset } from "@renderer/lib/actions/preview";
-import { PresentationEditorModal } from "@renderer/components/pages/slides/PresentationEditorModal";
+import { useUiStore } from "@renderer/stores/ui.store";
 import { goLive } from "@renderer/lib/actions/playback";
 import { purgeDeletedMediaAssets } from "@renderer/lib/actions/remove-asset";
 import { relocateFolder } from "@renderer/lib/actions/relocate-asset";
@@ -257,11 +257,14 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
   const [selectMode, setSelectMode] = useState(false);
   const [selectedKeys, setSelectedKeys] = useState<Set<string>>(() => new Set());
   const [confirmBatchDeleteOpen, setConfirmBatchDeleteOpen] = useState(false);
-  const [editorState, setEditorState] = useState<{ open: boolean; assetId: number | null }>({
-    open: false,
-    assetId: null,
-  });
   const [convertPptAsset, setConvertPptAsset] = useState<MediaAsset | null>(null);
+  const pptSavedTick = useUiStore((s) => s.pptSavedTick);
+
+  useEffect(() => {
+    if (pptSavedTick > 0 && kind === "ppt" && activeSearchKey) {
+      setSearchRefreshTick((n) => n + 1);
+    }
+  }, [activeSearchKey, kind, pptSavedTick]);
 
   const selectedAsset = useMemo(
     () => (selectedId !== null ? (viewAssets.find((a) => a.id === selectedId) ?? null) : null),
@@ -988,27 +991,16 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
               else void refresh("ppt");
               if (activeSearchKey) setSearchRefreshTick((n) => n + 1);
               setConvertPptAsset(null);
-              setEditorState({ open: true, assetId: res.asset.id });
+              useUiStore.getState().requestOpenPresentationEditor({
+                assetId: res.asset.id,
+                folderPath: targetFolder,
+              });
             }}
             onOpenChange={(open) => {
               if (!open) setConvertPptAsset(null);
             }}
             open={convertPptAsset !== null}
             title="Convert to .pptx to edit?"
-          />
-          <PresentationEditorModal
-            assetId={editorState.assetId}
-            folderPath={isFolderView ? currentFolder : null}
-            onOpenChange={(open) => {
-              if (!open) setEditorState({ open: false, assetId: null });
-            }}
-            onSaved={({ asset, deck, isNewOrCopy }) => {
-              applySavedDeckToApp(asset, deck, { previewIt: isNewOrCopy });
-              if (isFolderView && currentFolder) void refreshFolder("ppt", currentFolder);
-              else void refresh("ppt");
-              if (activeSearchKey) setSearchRefreshTick((n) => n + 1);
-            }}
-            open={editorState.open}
           />
         </>
       ) : null}
@@ -1065,7 +1057,12 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
                 <IconButton
                   aria-label="New presentation"
                   data-testid="ppt-new-btn"
-                  onClick={() => setEditorState({ open: true, assetId: null })}
+                  onClick={() =>
+                    useUiStore.getState().requestOpenPresentationEditor({
+                      assetId: null,
+                      folderPath: isFolderView ? currentFolder : null,
+                    })
+                  }
                   size="sm"
                   variant="ghost"
                 >
@@ -1088,7 +1085,10 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
                     if (selectedExt === ".ppt") {
                       setConvertPptAsset(selectedAsset);
                     } else {
-                      setEditorState({ open: true, assetId: selectedAsset.id });
+                      useUiStore.getState().requestOpenPresentationEditor({
+                        assetId: selectedAsset.id,
+                        folderPath: isFolderView ? currentFolder : null,
+                      });
                     }
                   }}
                   size="sm"

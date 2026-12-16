@@ -600,6 +600,7 @@ export type IpcContract = {
   "ai:testConnection": { req: { model?: AiModelId; customKeyOverride?: string | null }; res: AiTestResult };
   "ai:openKeyPage": { req: void; res: void };
   "ai:generatePresentation": { req: AiPresentationRequest; res: AiPresentationResponse };
+  "ai:cancelPresentation": { req: void; res: void };
 };
 
 export type IpcChannel = keyof IpcContract;

@@ -20,7 +20,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.22")).toBeVisible();
+  await expect(dialog.getByText("v1.0.23")).toBeVisible();
   await expect(dialog.getByText("Free and open-source, for every church.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -55,11 +55,11 @@ test.describe("Update checker", () => {
     "",
     "- **Even Faster Updates:** Upcoming improvement ready to download.",
     "",
-    "### `v1.0.22`",
+    "### `v1.0.23`",
     "",
-    "**50 Presentation Templates & Endless-Scroll Gallery**",
+    "**Auto-Scanned OpenRouter :free Models & Consistency Ranking**",
     "",
-    "- **Presentations:** Expanded to 50 built-in 3-slide templates with endless-scroll preview and full AI template matching.",
+    "- **AI Settings:** Auto-scans OpenRouter :free models at startup, ranks by online consistency, and fails over to OpenRouter Free.",
     "",
     "### `v1.0.0`",
     "",
@@ -115,7 +115,7 @@ test.describe("Update checker", () => {
       "new",
     );
     await expect(changelogPanel.locator('[data-changelog-version="9.9.9"]')).toContainText("New");
-    await expect(changelogPanel.locator('[data-changelog-version="1.0.22"]')).toHaveAttribute(
+    await expect(changelogPanel.locator('[data-changelog-version="1.0.23"]')).toHaveAttribute(
       "data-changelog-status",
       "current",
     );
@@ -242,7 +242,7 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-    await expect(splash.getByText("v1.0.22")).toBeVisible();
+    await expect(splash.getByText("v1.0.23")).toBeVisible();
     await expect(splash.getByText("Live Projection")).toHaveCount(0);
     await expect(splash.getByText("Stage & NDI®")).toHaveCount(0);
     await expect(splash.getByText("Free and open-source, for every church.")).toBeVisible();
@@ -2523,6 +2523,7 @@ test.describe("v1.0.21 & v1.0.22: 50 Presentation Templates, Shapes, Lines, Grad
     const pptPanel = control.getByRole("tabpanel", { name: "Presentations" });
     await app.answerOpenDialog(deckFolder);
     await pptPanel.getByRole("button", { name: "Link folder", exact: true }).click();
+    await expect(pptPanel.getByRole("combobox")).toContainText("TemplateDecks");
 
     await pptPanel.getByTestId("ppt-new-btn").click();
     const gallery = control.getByTestId("ppt-template-gallery");
@@ -2645,16 +2646,25 @@ test.describe("v1.0.21 & v1.0.22: 50 Presentation Templates, Shapes, Lines, Grad
     await deckTile.click();
     await expect(app.previewColumn()).toContainText("1/4");
 
-    // Settings › AI Settings verification (default model, built-in key badge, custom key override & Restore default)
+    // Settings › AI Settings verification (default Gemini 3.5 Flash Lite, persistent switch to 3.1 Flash Lite, built-in key badge, custom key override & Restore default)
     await control.getByRole("button", { name: "Settings" }).click();
     const settings = control.getByRole("dialog", { name: "Settings" });
     const aiTab = settings.getByRole("tab", { name: "AI Settings" });
     await expect(aiTab).toBeVisible();
     await aiTab.click();
-    await expect(settings.getByTestId("ai-model-select")).toContainText("Meta: Muse Ember 1.1 (Free)");
+    await expect(settings.getByTestId("ai-model-select")).toContainText("Gemini 3.5 Flash Lite");
     await settings.getByTestId("ai-model-select").click();
-    await expect(control.getByRole("option", { name: "OpenRouter Free" })).toBeVisible();
+    const lite31Option = control.getByRole("option", { name: /Gemini 3\.1 Flash Lite/ });
+    await expect(lite31Option).toBeVisible();
+    await lite31Option.click();
+    await expect(settings.getByTestId("ai-model-select")).toContainText("Gemini 3.1 Flash Lite");
     await control.keyboard.press("Escape");
+    await expect(settings).toBeHidden();
+
+    // Confirm selected default model remains saved when reopening Settings
+    await control.getByRole("button", { name: "Settings" }).click();
+    await settings.getByRole("tab", { name: "AI Settings" }).click();
+    await expect(settings.getByTestId("ai-model-select")).toContainText("Gemini 3.1 Flash Lite");
     await expect(settings.getByTestId("ai-key-status-badge")).toHaveText("Built-in default");
     await expect(settings.getByTestId("ai-key-input")).toHaveValue("");
     await expect(settings.getByTestId("ai-key-restore")).toHaveCount(0);
@@ -2668,5 +2678,48 @@ test.describe("v1.0.21 & v1.0.22: 50 Presentation Templates, Shapes, Lines, Grad
     await expect(settings.getByTestId("ai-key-restore")).toHaveCount(0);
     await control.keyboard.press("Escape");
     await expect(settings).toBeHidden();
+  });
+});
+
+test.describe("v1.0.23: Presentation Editor Minimize & Top Bar Resume Pill", () => {
+  test("minimizes an unsaved presentation editor to the Top Bar pill, restores exact edits, and guards switching", async ({
+    app,
+  }) => {
+    const { control } = app;
+    await control.getByRole("tab", { name: "Media" }).click();
+    await control.getByRole("tab", { name: "Presentations" }).click();
+
+    await control.getByTestId("ppt-new-btn").click();
+    const gallery = control.getByTestId("ppt-template-gallery");
+    await expect(gallery).toBeVisible();
+    await gallery.getByTestId("ppt-template-start-blank").click();
+    await expect(gallery).toBeHidden();
+
+    const editor = control.getByTestId("ppt-editor-modal");
+    await expect(editor).toBeVisible();
+    await editor.getByTestId("ppt-editor-title").fill("Mid-Service Notes");
+    await editor.getByTestId("ppt-editor-text-input").fill("Psalm 23:1-6");
+
+    // Minimize -> editor closes cleanly and Top Bar shows Resume pill
+    await editor.getByTestId("ppt-editor-minimize").click();
+    await expect(editor).toBeHidden();
+    const pill = control.getByTestId("ppt-editor-minimized-pill");
+    await expect(pill).toBeVisible();
+    await expect(pill).toContainText("Mid-Service Notes");
+
+    // Clicking New presentation while dirty minimized presentation exists asks before replacing
+    await control.getByTestId("ppt-new-btn").click();
+    await expect(control.getByText("Replace minimized presentation?")).toBeVisible();
+    await control.getByRole("button", { name: "Resume minimized" }).click();
+
+    await expect(editor).toBeVisible();
+    await expect(editor.getByTestId("ppt-editor-title")).toHaveValue("Mid-Service Notes");
+    await expect(editor.getByTestId("ppt-editor-text-input")).toHaveValue("Psalm 23:1-6");
+
+    // Cleanly discard so quit doesn't hang
+    await editor.getByTestId("ppt-editor-close").click();
+    await control.getByRole("button", { name: "Discard" }).click();
+    await expect(editor).toBeHidden();
+    await expect(pill).toBeHidden();
   });
 });

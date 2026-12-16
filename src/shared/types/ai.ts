@@ -5,32 +5,35 @@ import type {
 } from "./deck-editor";
 import type { DeckTemplateSlideRole } from "../deck-templates";
 
-export const AI_MODEL_IDS = ["meta/muse-ember-1.1:free", "openrouter/free"] as const;
+export const AI_MODEL_IDS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"] as const;
 export type AiModelId = (typeof AI_MODEL_IDS)[number];
 
-export const AI_DEFAULT_MODEL: AiModelId = "meta/muse-ember-1.1:free";
+export const AI_DEFAULT_MODEL: AiModelId = "gemini-3.5-flash-lite";
 
 export type AiModelOption = {
   id: AiModelId;
   label: string;
   description: string;
+  quotaSummary: string;
 };
 
 export const AI_MODELS: readonly AiModelOption[] = [
   {
-    id: "meta/muse-ember-1.1:free",
-    label: "Meta: Muse Ember 1.1 (Free)",
-    description: "Fast OpenRouter inference with 1M context and structured JSON output (default).",
+    id: "gemini-3.5-flash-lite",
+    label: "Gemini 3.5 Flash Lite",
+    description: "Fast Google AI Studio Lite model with 1M context and structured JSON output (default).",
+    quotaSummary: "15 RPM · 250K TPM · 500 RPD",
   },
   {
-    id: "openrouter/free",
-    label: "OpenRouter Free",
-    description: "OpenRouter automatic free router across available zero-cost models.",
+    id: "gemini-3.1-flash-lite",
+    label: "Gemini 3.1 Flash Lite",
+    description: "Fast Google AI Studio Lite model with 1M context for high-throughput slide generation.",
+    quotaSummary: "15 RPM · 250K TPM · 500 RPD",
   },
 ];
 
 export function getFallbackAiModel(primary: AiModelId): AiModelId {
-  return primary === "meta/muse-ember-1.1:free" ? "openrouter/free" : "meta/muse-ember-1.1:free";
+  return primary === "gemini-3.5-flash-lite" ? "gemini-3.1-flash-lite" : "gemini-3.5-flash-lite";
 }
 
 export type AiStatus = {
@@ -57,12 +60,20 @@ export type AiSlideElementSummary = {
   wPct: number;
   hPct: number;
   fontSize?: number;
+  fontFamily?: string;
+  color?: string;
+  bold?: boolean;
+  align?: "l" | "ctr" | "r";
+  fillColor?: string | null;
+  borderColor?: string | null;
   text?: string;
 };
 
 export type AiSlideSummary = {
   slideIndex: number;
   background: string;
+  backgroundTone?: "light" | "dark" | "unknown";
+  backgroundHex?: string | null;
   elements: AiSlideElementSummary[];
 };
 
@@ -104,6 +115,8 @@ export type AiPresentationOp =
       op: "duplicate_slide";
       slideIndex: number;
       afterSlide?: number;
+      texts?: string[];
+      clearText?: boolean;
     }
   | {
       op: "move_slide";
@@ -227,6 +240,7 @@ export type AiPresentationRequest = {
   deckTitle: string;
   activeSlideIndex: number;
   activeTemplateId?: string | null;
+  deckStyleSummary?: string;
   slidesSummary: AiSlideSummary[];
 };
 
@@ -237,5 +251,6 @@ export type AiPresentationResponse = {
   modelUsed: AiModelId;
   actualModel: string;
   usedFallback: boolean;
+  fallbackReason?: string;
   latencyMs: number;
 };

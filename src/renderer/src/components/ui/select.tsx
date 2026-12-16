@@ -10,8 +10,13 @@ import { Icon } from "./icon";
 import { labelOverflows, watchLabelFit } from "./label-fit";
 import { filterOptions, groupHeaderAt, orderByGroup } from "./select.groups";
 
+export type SelectOptionTone = "success" | "warning" | "danger" | "muted";
+
 export type SelectOption = {
   disabled?: boolean;
+  /** Optional secondary line rendered below `label` inside the dropdown menu. */
+  description?: string;
+  descriptionTone?: SelectOptionTone;
   /** A heading the option is listed under — the language of a bible. Options of one group are listed together,
    *  the groups in the order they first appear; the heading is a label, never a row the keyboard stops on. Leave
    *  it out when every option would share it. */
@@ -462,8 +467,26 @@ export function Select({
                       onMouseEnter={() => !option.disabled && setHighlightedIndex(index)}
                       role="option"
                     >
-                      <span className="truncate">{option.label}</span>
-                      {option.value === value ? <Icon className="text-accent-ink" name="check" /> : null}
+                      <div className="flex min-w-0 flex-col">
+                        <span className="truncate">{option.label}</span>
+                        {option.description ? (
+                          <span
+                            className={cn(
+                              "truncate text-[11px] leading-tight",
+                              option.descriptionTone === "success"
+                                ? "text-success-ink"
+                                : option.descriptionTone === "warning"
+                                  ? "text-warning-ink"
+                                  : option.descriptionTone === "danger"
+                                    ? "text-danger-ink"
+                                    : "text-muted-foreground",
+                            )}
+                          >
+                            {option.description}
+                          </span>
+                        ) : null}
+                      </div>
+                      {option.value === value ? <Icon className="shrink-0 text-accent-ink" name="check" /> : null}
                     </li>
                   </Fragment>
                 );

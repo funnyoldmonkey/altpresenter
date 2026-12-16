@@ -68,6 +68,32 @@ type UiStoreState = {
    *  `EditorScreen` counts itself in (`holdUnsavedEditor`), so a quit asks
    *  about them like it asks about the schedule (2026-11-06). */
   unsavedEditors: number;
+  /** Persistent session state for the global Presentation Editor modal (supports Minimize / Resume). */
+  presentationEditor: {
+    open: boolean;
+    minimized: boolean;
+    sessionKey: number;
+    assetId: number | null;
+    folderPath: string | null;
+    title: string;
+    dirty: boolean;
+    aiBusy: boolean;
+  };
+  pendingPresentationRequest: { assetId: number | null; folderPath: string | null } | null;
+  pptSavedTick: number;
+  requestOpenPresentationEditor: (target: { assetId: number | null; folderPath: string | null }) => void;
+  confirmSwitchPresentationEditor: () => void;
+  cancelSwitchPresentationEditor: () => void;
+  minimizePresentationEditor: () => void;
+  restorePresentationEditor: () => void;
+  closePresentationEditor: () => void;
+  syncPresentationEditorMeta: (meta: {
+    title?: string;
+    dirty?: boolean;
+    aiBusy?: boolean;
+    assetId?: number | null;
+  }) => void;
+  bumpPptSavedTick: () => void;
 };
 
 /** Why closing needs a confirmation: work that is not saved — the schedule
@@ -98,6 +124,119 @@ export const useUiStore = create<UiStoreState>((set) => ({
   openNewSongWithDraft: (pendingNewSongDraft) => set({ settingsSection: null, pendingNewSongDraft }),
   clearPendingNewSongDraft: () => set({ pendingNewSongDraft: null }),
   unsavedEditors: 0,
+  presentationEditor: {
+    open: false,
+    minimized: false,
+    sessionKey: 0,
+    assetId: null,
+    folderPath: null,
+    title: "Untitled Presentation",
+    dirty: false,
+    aiBusy: false,
+  },
+  pendingPresentationRequest: null,
+  pptSavedTick: 0,
+  requestOpenPresentationEditor: (target) =>
+    set((s) => {
+      const cur = s.presentationEditor;
+      if (!cur.open) {
+        return {
+          presentationEditor: {
+            open: true,
+            minimized: false,
+            sessionKey: cur.sessionKey + 1,
+            assetId: target.assetId,
+            folderPath: target.folderPath,
+            title: "Untitled Presentation",
+            dirty: false,
+            aiBusy: false,
+          },
+          pendingPresentationRequest: null,
+        };
+      }
+      if (target.assetId !== null && cur.assetId === target.assetId) {
+        return {
+          presentationEditor: { ...cur, minimized: false },
+          pendingPresentationRequest: null,
+        };
+      }
+      if (!cur.dirty && !cur.aiBusy) {
+        return {
+          presentationEditor: {
+            open: true,
+            minimized: false,
+            sessionKey: cur.sessionKey + 1,
+            assetId: target.assetId,
+            folderPath: target.folderPath,
+            title: "Untitled Presentation",
+            dirty: false,
+            aiBusy: false,
+          },
+          pendingPresentationRequest: null,
+        };
+      }
+      return { pendingPresentationRequest: target };
+    }),
+  confirmSwitchPresentationEditor: () =>
+    set((s) => {
+      const req = s.pendingPresentationRequest;
+      if (!req) return s;
+      return {
+        presentationEditor: {
+          open: true,
+          minimized: false,
+          sessionKey: s.presentationEditor.sessionKey + 1,
+          assetId: req.assetId,
+          folderPath: req.folderPath,
+          title: "Untitled Presentation",
+          dirty: false,
+          aiBusy: false,
+        },
+        pendingPresentationRequest: null,
+      };
+    }),
+  cancelSwitchPresentationEditor: () => set({ pendingPresentationRequest: null }),
+  minimizePresentationEditor: () =>
+    set((s) =>
+      s.presentationEditor.open
+        ? { presentationEditor: { ...s.presentationEditor, minimized: true } }
+        : s,
+    ),
+  restorePresentationEditor: () =>
+    set((s) =>
+      s.presentationEditor.open
+        ? {
+            presentationEditor: { ...s.presentationEditor, minimized: false },
+            pendingPresentationRequest: null,
+          }
+        : { pendingPresentationRequest: null },
+    ),
+  closePresentationEditor: () =>
+    set((s) => ({
+      presentationEditor: {
+        ...s.presentationEditor,
+        open: false,
+        minimized: false,
+        dirty: false,
+        aiBusy: false,
+      },
+      pendingPresentationRequest: null,
+    })),
+  syncPresentationEditorMeta: (meta) =>
+    set((s) =>
+      s.presentationEditor.open
+        ? {
+            presentationEditor: {
+              ...s.presentationEditor,
+              ...(meta.title !== undefined ? { title: meta.title } : {}),
+              ...(meta.dirty !== undefined ? { dirty: meta.dirty } : {}),
+              ...(meta.aiBusy !== undefined ? { aiBusy: meta.aiBusy } : {}),
+              ...(meta.assetId !== undefined ? { assetId: meta.assetId } : {}),
+            },
+          }
+        : s,
+    ),
+  bumpPptSavedTick: () => set((s) => ({ pptSavedTick: s.pptSavedTick + 1 })),
 }));
 
 /** An editor with unsaved changes counts itself in; the returned function counts it out. */
