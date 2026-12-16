@@ -180,8 +180,8 @@ describe("the stage display", () => {
     expect(current).toMatchObject({ kind: "song", lines: ["dos"], theme: STAGE_SONG_THEME, sizeCqw: 7.5, translation: null, footer: null });
     expect(current).not.toHaveProperty("songVideo");
     expect(next).toMatchObject({ kind: "song", lines: ["coro"], theme: STAGE_SONG_THEME, sizeCqw: 5 });
-    // The order is v1 (two slides), c1, v1: five in all.
-    expect(position).toBe("2/5");
+    // Projected as written: v1 (two slides) and c1, three in all — the order is not followed (owner, 2026-12-17).
+    expect(position).toBe("2/3");
     // The preacher's small frame stays the projector's picture.
     const preacher = { ...NO_CONTROLS, lyrics, settings: { ...DEFAULT_SETTINGS, "stage.layout": "preacher" as const } };
     expect(stage(NO_CURSOR, null, preacher)).toMatchObject({

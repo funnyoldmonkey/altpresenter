@@ -19,7 +19,7 @@ import type {
 import type { SlideTransition, TransitionStyle } from "@shared/types/transition";
 import type { DeckSlide, DeckSlideVideo, DeckSound, DeckSoundtrack } from "@shared/types/deck";
 import type { TimerClock } from "@shared/types/timer";
-import { hasReachedZero, holdClock, resumeClock } from "@shared/timer";
+import { hasReachedZero, resumeClock } from "@shared/timer";
 import type { UtilityScene } from "@shared/types/utility";
 import { PLATE_KINDS, platesCollide, type Plate } from "@shared/types/overlay";
 import { counters } from "@renderer/lib/counters";
@@ -352,9 +352,6 @@ function withHideClock(
 }
 
 /** The plates are on the stage — the negation of `selectPlates`' guard. */
-function platesVisible(state: Pick<ProjectionStoreState, "overlay" | "base">): boolean {
-  return state.overlay === "none" && state.base !== null;
-}
 
 function clamp(value: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, value));
@@ -850,18 +847,19 @@ export const useProjectionStore = create<ProjectionStoreState>()(
       }),
     tickPlateClocks: (now) =>
       set((state) => {
-        const visible = platesVisible(state);
+        // Overlays are up over everything — content, a background alone, LOGO and BLACK (owner, 2026-12-16) — so an
+        // auto-hide always counts down.
         let changed = false;
         const plateHideClocks: Record<number, TimerClock> = {};
         const due = new Set<number>();
         for (const [key, clock] of Object.entries(state.plateHideClocks)) {
           const id = Number(key);
-          if (visible && hasReachedZero(clock, now)) {
+          if (hasReachedZero(clock, now)) {
             due.add(id);
             changed = true;
             continue;
           }
-          const next = visible ? resumeClock(clock, now) : holdClock(clock, now);
+          const next = resumeClock(clock, now);
           if (next !== clock) changed = true;
           plateHideClocks[id] = next;
         }
@@ -930,7 +928,7 @@ function selectSlideVideo(state: ProjectionStoreState): SlideVideo {
 
 /** The kinds that draw over the persistent BG layer: songs, verses and (owner, 2026-12-11) time scenes. */
 function drawsOverBackground(base: ProjectionStoreState["base"]): boolean {
-  return base?.kind === "song" || base?.kind === "bible" || base?.kind === "utility";
+  return base?.kind === "song" || base?.kind === "bible" || base?.kind === "utility" || base?.kind === "background";
 }
 
 /** Persistent stage video background, shared by Songs, Bible and Timers and kept under BLACK/LOGO. */
@@ -970,6 +968,8 @@ function selectOutputWithoutUnderlay(state: ProjectionStoreState): ProjectionOut
   if (state.overlay === "logo" || state.base === null) return logoKind(state);
 
   switch (state.base.kind) {
+    case "background":
+      return { kind: "background" };
     case "deck": {
       const deck = state.liveDeck;
       // Defensive: presentSelected() doesn't set `base` until the deck is
@@ -1050,7 +1050,8 @@ function selectTransition(state: ProjectionStoreState): SceneTransition {
  *  the plates too (decided 2026-09-24). The plates stay up in the store and
  *  come back the moment something is live again. */
 function selectPlates(state: ProjectionStoreState): ProjectionOutput["plates"] {
-  if (!platesVisible(state)) return [];
+  // Over everything, BLACK and LOGO included (owner, 2026-12-16): an overlay is put up on purpose and taken down on
+  // purpose; covering the screen is not taking it down.
   return state.livePlates.map(plateOutputFor);
 }
 

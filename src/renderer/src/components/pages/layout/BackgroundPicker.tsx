@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useT } from "@renderer/lib/i18n/i18n-provider";
 import { Button, Caption, Icon, IconButton, Tooltip } from "@renderer/components/ui";
 import { api } from "@renderer/lib/api";
+import { goLiveWithBackground } from "@renderer/lib/actions/playback";
 import { cn } from "@renderer/lib/utils";
 import { useSettingsStore } from "@renderer/stores/settings.store";
 import type { ActiveBackground, BackgroundItem } from "@shared/types/backgrounds";
@@ -57,6 +58,11 @@ export function BackgroundPicker() {
 
   const select = (next: ActiveBackground) => {
     void update({ "backgrounds.active": next });
+  };
+  // Double-click: that background on the screen now, on its own (owner, 2026-12-16).
+  const show = async (next: ActiveBackground) => {
+    await update({ "backgrounds.active": next });
+    await goLiveWithBackground();
   };
 
   const hasActiveBg = active.kind !== "none";
@@ -157,6 +163,7 @@ export function BackgroundPicker() {
                   data-testid={`bg-tile-${item.assetId}`}
                   key={item.assetId}
                   onClick={() => select({ kind: item.kind, assetId: item.assetId })}
+                  onDoubleClick={() => void show({ kind: item.kind, assetId: item.assetId })}
                   title={item.name}
                   type="button"
                 >

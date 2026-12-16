@@ -194,15 +194,14 @@ describe("the theme on the projector (F3)", () => {
 describe("where the operator lands after an edit", () => {
   const was = resolveSong(song(LYRICS, ["v1", "c1", "v2", "c1"]), DEFAULT_SONG_THEME, null);
 
-  test("the same time its section is sung and the same slide, clamped, else the pass, else the number", () => {
+  // A song is projected as written (owner, 2026-12-17): v1 (two slides), the chorus, v2 — the order changes nothing.
+  test("the same section and the same slide, clamped, else the number", () => {
     expect(sameSlideIn(was, 2, resolveSong(song(LYRICS, ["v1", "c1", "v2", "c1"]), DEFAULT_SONG_THEME, null))).toBe(2);
-    // The chorus's second pass, after the order lost a verse.
-    expect(sameSlideIn(was, 5, resolveSong(song(LYRICS, ["v1", "c1", "c1"]), DEFAULT_SONG_THEME, null))).toBe(4);
-    // …and after an intro came in front: still the second chorus, not the first.
-    const intro = song(`${LYRICS}\n\n[Intro]\nintro`, ["i1", "v1", "c1", "v2", "c1"]);
-    expect(sameSlideIn(was, 5, resolveSong(intro, DEFAULT_SONG_THEME, null))).toBe(6);
-    // Sung fewer times now: its last time.
-    expect(sameSlideIn(was, 5, resolveSong(song(LYRICS, ["v1", "c1", "v2"]), DEFAULT_SONG_THEME, null))).toBe(3);
+    // A different order lands on the same chorus.
+    expect(sameSlideIn(was, 3, resolveSong(song(LYRICS, ["c1"]), DEFAULT_SONG_THEME, null))).toBe(3);
+    // An intro written in front: still the chorus, one slide later.
+    const intro = song(`[Intro]\nintro\n\n${LYRICS}`, ["i1", "v1", "c1", "v2"]);
+    expect(sameSlideIn(was, 3, resolveSong(intro, DEFAULT_SONG_THEME, null))).toBe(4);
     // The second slide of verse 1 is gone: the last one it has.
     expect(sameSlideIn(was, 2, resolveSong(song("[Estrofa 1]\nuno\n\n[Coro]\ncoro", ["v1", "c1"]), DEFAULT_SONG_THEME, null))).toBe(1);
   });

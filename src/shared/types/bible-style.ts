@@ -92,6 +92,12 @@ export type BibleAutoFit = {
   minSizeCqw: number;
 };
 
+/** A drawn edge around each letter of the verse and its reference — what reads over any photo or video (owner,
+ *  2026-12-17), the same knob a song theme has (`SongOutline`). */
+export type BibleOutline = { enabled: boolean; color: string; widthCqw: number };
+
+export const BIBLE_OUTLINE_MAX_CQW = 1;
+
 export const BIBLE_STYLE_VERSION = 1;
 
 export type BibleStyle = {
@@ -123,6 +129,8 @@ export type BibleStyle = {
   referenceCase: TextCase;
   versionDisplay: VersionDisplay;
   autoFit: BibleAutoFit;
+  /** Off by default, so a style saved before this field projects exactly as it did. */
+  outline: BibleOutline;
 };
 
 /** The floor's own floor, and its ceiling: a minimum bigger than the verse's
@@ -179,6 +187,7 @@ export const DEFAULT_BIBLE_STYLE: BibleStyle = {
   referenceCase: "normal",
   versionDisplay: "hidden",
   autoFit: { enabled: true, minSizeCqw: 1.5 },
+  outline: { enabled: false, color: "#000000", widthCqw: 0.12 },
 };
 
 /**

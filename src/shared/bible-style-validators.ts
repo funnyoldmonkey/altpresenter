@@ -23,6 +23,7 @@
  */
 import {
   isBoolean,
+  isColor,
   isNumberIn,
   isOneOf,
   isRecord,
@@ -39,6 +40,7 @@ import {
   BIBLE_LINE_HEIGHT_MIN,
   BIBLE_MAX_WIDTH_MAX_CQW,
   BIBLE_MAX_WIDTH_MIN_CQW,
+  BIBLE_OUTLINE_MAX_CQW,
   BIBLE_STYLE_VERSION,
   DEFAULT_BIBLE_STYLE,
   REFERENCE_POSITIONS,
@@ -46,6 +48,7 @@ import {
   TEXT_CASES,
   VERSION_DISPLAYS,
   type BibleAutoFit,
+  type BibleOutline,
   type BibleStyle,
 } from "./types/bible-style";
 import { isSafeFontFamily, SCENE_VERTICAL_ALIGNS } from "./types/scene-style";
@@ -56,6 +59,22 @@ const AUTOFIT_VALIDATORS: Record<keyof BibleAutoFit, (v: unknown) => boolean> = 
 };
 
 const isAutoFit = (v: unknown): boolean => matchesAll(v, AUTOFIT_VALIDATORS);
+
+const OUTLINE_VALIDATORS: Record<keyof BibleOutline, (v: unknown) => boolean> = {
+  enabled: isBoolean,
+  color: isColor,
+  widthCqw: isNumberIn(0.01, BIBLE_OUTLINE_MAX_CQW),
+};
+
+/** Field by field: a style saved before the outline existed reads as «off», and a broken colour costs the colour. */
+function normalizeOutline(value: unknown, fallback: BibleOutline): BibleOutline {
+  if (!isRecord(value)) return fallback;
+  return {
+    enabled: keepOr(isBoolean(value.enabled), value.enabled, fallback.enabled),
+    color: keepOr(isColor(value.color), value.color, fallback.color),
+    widthCqw: keepOr(OUTLINE_VALIDATORS.widthCqw(value.widthCqw), value.widthCqw, fallback.widthCqw),
+  };
+}
 
 /** Deliberately NOT cross-checked against `text.sizeCqw` here.
  *
@@ -93,6 +112,7 @@ export const BIBLE_STYLE_VALIDATORS: Record<keyof BibleStyle, (value: unknown) =
   referenceCase: isOneOf(TEXT_CASES),
   versionDisplay: isOneOf(VERSION_DISPLAYS),
   autoFit: isAutoFit,
+  outline: (v) => matchesAll(v, OUTLINE_VALIDATORS),
 };
 
 export function isBibleStyle(value: unknown): value is BibleStyle {
@@ -163,5 +183,6 @@ export function normalizeBibleStyle(value: unknown): BibleStyle {
       DEFAULT_BIBLE_STYLE.versionDisplay,
     ),
     autoFit: normalizeAutoFit(value.autoFit, DEFAULT_BIBLE_STYLE.autoFit),
+    outline: normalizeOutline(value.outline, DEFAULT_BIBLE_STYLE.outline),
   };
 }

@@ -9,11 +9,20 @@ import {
   type YoutubeDownloadRequest,
   type YoutubeDownloadState,
   type YoutubeInspectResult,
+  type YoutubeSearchResult,
   type YoutubeToolId,
   type YoutubeToolsState,
   type YoutubeToolStatus,
 } from "@shared/types/youtube";
 import { buildYtDlpDownloadArgs, extractVideoFormats, isValidYoutubeUrl, parseYtDlpProgressLine } from "@shared/youtube-utils";
+import {
+  YOUTUBE_SEARCH_MAX_RESULTS,
+  YOUTUBE_SEARCH_PAGE_SIZE,
+  mapYoutubeSearchEntries,
+  normalizeYoutubeQuery,
+  youtubeSearchArgs,
+  youtubeThumbnailUrl,
+} from "@shared/youtube-search";
 import { systemMediaFolder, toolsDir } from "../paths";
 import { broadcast } from "./broadcast";
 import { getSettingsRepo } from "./repos";
@@ -420,6 +429,36 @@ export async function inspectYoutubeUrl(rawUrl: string): Promise<YoutubeInspectR
     thumbnailDataUrl,
     videoFormats: videoFormats.length > 0 ? videoFormats : [{ height: 1080, label: "1080p" }, { height: 720, label: "720p" }],
     audioQualities: YOUTUBE_AUDIO_QUALITIES,
+  };
+}
+
+const SEARCH_TIMEOUT_MS = 45_000;
+
+/** A page of an in-app search (owner, 2026-12-16): what YouTube's own search lists, logged out, with each still
+ *  fetched here and inlined, as the link lookup's is. */
+export async function searchYoutube(rawQuery: string, rawPage: number): Promise<YoutubeSearchResult> {
+  const query = normalizeYoutubeQuery(typeof rawQuery === "string" ? rawQuery : "");
+  const page = Number.isInteger(rawPage) && rawPage >= 1 ? rawPage : 1;
+  if (!query) return { items: [], hasMore: false };
+  if ((page - 1) * YOUTUBE_SEARCH_PAGE_SIZE >= YOUTUBE_SEARCH_MAX_RESULTS) return { items: [], hasMore: false };
+  const ytBin = await resolveBinary("yt-dlp");
+  if (!ytBin) {
+    throw new Error("yt-dlp is not installed yet. Download it below first.");
+  }
+  const { stdout } = await execFileAsync(ytBin, youtubeSearchArgs(query, page), {
+    timeout: SEARCH_TIMEOUT_MS,
+    maxBuffer: 32 * 1024 * 1024,
+    windowsHide: true,
+  });
+  const raw = JSON.parse(stdout) as { entries?: unknown[] };
+  const items = mapYoutubeSearchEntries(raw);
+  const withThumbs = await Promise.all(
+    items.map(async (item) => ({ ...item, thumbnailDataUrl: await fetchThumbnailAsDataUrl(youtubeThumbnailUrl(item.id)) })),
+  );
+  const returned = Array.isArray(raw.entries) ? raw.entries.length : 0;
+  return {
+    items: withThumbs,
+    hasMore: returned >= YOUTUBE_SEARCH_PAGE_SIZE && page * YOUTUBE_SEARCH_PAGE_SIZE < YOUTUBE_SEARCH_MAX_RESULTS,
   };
 }
 

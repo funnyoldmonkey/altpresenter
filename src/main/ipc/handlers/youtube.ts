@@ -5,6 +5,7 @@ import {
   getToolsStatus,
   getYoutubeDownloadState,
   inspectYoutubeUrl,
+  searchYoutube,
   installOrUpdateTool,
   openYoutubeDestinationFolder,
   resetYoutubeDownload,
@@ -17,6 +18,7 @@ export const youtubeHandlers: Pick<
   | "youtube:checkToolUpdates"
   | "youtube:installTool"
   | "youtube:inspect"
+  | "youtube:search"
   | "youtube:download"
   | "youtube:cancel"
   | "youtube:reset"
@@ -27,6 +29,7 @@ export const youtubeHandlers: Pick<
   "youtube:checkToolUpdates": (req) => checkToolUpdates(req?.tool),
   "youtube:installTool": ({ tool }) => installOrUpdateTool(tool),
   "youtube:inspect": ({ url }) => inspectYoutubeUrl(url),
+  "youtube:search": ({ query, page }) => searchYoutube(query, page),
   "youtube:download": (req) => startYoutubeDownload(req),
   "youtube:cancel": () => cancelYoutubeDownload(),
   "youtube:reset": () => resetYoutubeDownload(),

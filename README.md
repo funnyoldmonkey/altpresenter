@@ -58,7 +58,7 @@ Pre-built installers are published automatically via GitHub Releases from [`funn
 - **Sample JSON Template & Verse Typography:** Built-in **Download sample JSON** export in **Settings › Bible**, plus a dedicated **Verse Style** editor for typography, margins, alignment, reference placement, and auto-fit scaling.
 
 ### Presentations, Media & Worship Songs
-- **Native Slide Engine, In-App Presentation Editor & OpenRouter AI Builder (`.pptx` + `.ppt` Convert + Create New + 50 Templates):** Renders `.ppt`, `.pptx`, `.pps`, `.ppsx`, `.odp`, and `.pdf` natively with slide timings and embedded audio — no external office suite required. Inside **Media › Presentations**, click **New presentation** to browse and visually compare **50 built-in 3-slide templates** with live **Intro / Body / Conclusion** previews (or start with a clean blank slide), or select any `.pptx` and click **Edit presentation** to add/duplicate/reorder/delete slides, draw **boxes, rounded boxes, circles, and straight lines**, customize **borders** (solid/dashed/dotted, color, thickness, opacity), **fill opacity**, **corner radius**, and **soft shadows**, format text (fonts including bundled display faces, size, Bold/Italic/Underline, **All Caps**, line height, letter spacing, color, alignment, box fill), insert images from **App Media** (scanning linked **Images** folders, **Backgrounds**, and all nested subfolders), computer files, or canvas **drag-and-drop** (plus one-click **Use as slide background**), apply **solid, gradient, or image + tint overlay** slide backgrounds across individual or all slides, arrange layers (**Bring to Front / Forward / Backward / Send to Back**) with **smart snap alignment guides**, `Ctrl+D` duplication, arrow-key nudging, insert full or single template slides into existing decks, and Undo/Redo (`Ctrl+Z` / `Ctrl+Y`). Also includes the multi-line **AI Builder** drawer powered by **Google AI Studio** (**Gemini 3.5 Flash Lite** default and **Gemini 3.1 Flash Lite** with automatic failover, built-in default credentials or custom API key override in **Settings › AI Settings**) that turns pasted sermon outlines or edit requests directly into styled slides across all 50 templates with automatic anti-cutoff sizing, escaped-newline normalization, smart shape layering behind text, and one-step Undo (`Ctrl+Z`). Surgical XML saving preserves untouched PowerPoint themes, masters, charts, SmartArt, and speaker notes; supports both **Save** (`Ctrl+S`, immediately refreshing Preview, Live, and Phone Remote) and **Save as copy**. Legacy `.ppt` decks prompt to convert into an editable `.pptx` copy (leaving the original `.ppt` untouched); the Edit button stays hidden for `.pdf` and other non-editable formats.
+- **Native Slide Engine, In-App Presentation Editor & Gemini AI Builder (`.pptx` + `.ppt` Convert + Create New + 50 Templates):** Renders `.ppt`, `.pptx`, `.pps`, `.ppsx`, `.odp`, and `.pdf` natively with slide timings and embedded audio — no external office suite required. Inside **Media › Presentations**, click **New presentation** to browse and visually compare **50 built-in 3-slide templates** with live **Intro / Body / Conclusion** previews (or start with a clean blank slide), or select any `.pptx` and click **Edit presentation** to add/duplicate/reorder/delete slides, draw **boxes, rounded boxes, circles, and straight lines**, customize **borders** (solid/dashed/dotted, color, thickness, opacity), **fill opacity**, **corner radius**, and **soft shadows**, format text (fonts including bundled display faces, size, Bold/Italic/Underline, **All Caps**, line height, letter spacing, color, alignment, box fill), insert images from **App Media** (scanning linked **Images** folders, **Backgrounds**, and all nested subfolders), computer files, or canvas **drag-and-drop** (plus one-click **Use as slide background**), apply **solid, gradient, or image + tint overlay** slide backgrounds across individual or all slides, arrange layers (**Bring to Front / Forward / Backward / Send to Back**) with **smart snap alignment guides**, `Ctrl+D` duplication, arrow-key nudging, insert full or single template slides into existing decks, and Undo/Redo (`Ctrl+Z` / `Ctrl+Y`). Also includes the multi-line **AI Builder** drawer powered by **Google AI Studio** (**Gemini 3.5 Flash Lite** default and **Gemini 3.1 Flash Lite** with automatic failover, built-in default credentials or custom API key override in **Settings › AI Settings**) that turns pasted sermon outlines or edit requests directly into styled slides across all 50 templates with automatic anti-cutoff sizing, escaped-newline normalization, smart shape layering behind text, and one-step Undo (`Ctrl+Z`). Surgical XML saving preserves untouched PowerPoint themes, masters, charts, SmartArt, and speaker notes; supports both **Save** (`Ctrl+S`, immediately refreshing Preview, Live, and Phone Remote) and **Save as copy**. Legacy `.ppt` decks prompt to convert into an editable `.pptx` copy (leaving the original `.ppt` untouched); the Edit button stays hidden for `.pdf` and other non-editable formats.
 - **Standalone Media Engine (`libmpv`), Built-In YouTube Downloader & Subfolder Drag-and-Drop:** Plays AVI, WMV, ProRes, AC3, MP4, MP3, and more smoothly in a separate process without transcoding or modifying source files. Drag-and-drop copying works across linked folders, empty folders, and nested subfolders at any depth. Includes a dedicated **Settings › YouTube Downloader** panel powered by managed `yt-dlp` and `ffmpeg` (auto-checking tool updates inside Settings) with thumbnail previews, MP4 video resolutions (up to 8K/4K/1080p/720p), MP3 audio bitrates (320/256/192/128 kbps), fast multi-fragment downloads saved directly to your Videos or Audio folders, live percentage/speed readout, background continuation, and a global completion toast.
 - **Audio as a Full-Width List:** **Media › Audio** shows audio files as compact full-width rows (like the **Songs** tab) so whole file names are readable, with the red on-air rail on the track playing live, a **Missing** badge for moved files, the full path on hover, and the same click-to-preview, double-click-to-play, drag-to-schedule, search, sort, linked folders and keyboard (`Tab` then `↑` / `↓`) as before. Videos, Images and Presentations stay as thumbnail grids.
 - **Phone Remote (Settings › Remote):** Scan a QR code and run the projection from a phone on the church's network — what's live (with an optional projector picture), **Prev / Next / BLACK / LOGO / LIVE / held STOP**, and **Schedule**, **Bible** (typed references and verse ranges), **Songs** (tap the lyrics to jump), **Media** (with video/audio transport) and **Functions** (timers and overlays). Picks wait in a **Ready** card and only a labelled **GO LIVE** sends them, through the PC's own GO LIVE; off by default, paired phones only, settings stay on the PC.
@@ -90,9 +90,9 @@ Pre-built installers are published automatically via GitHub Releases from [`funn
 
 ### Live Song Section Shortcuts
 
-While a song is **LIVE**, press a key to jump directly to a section (or hold `Shift` + key to jump to its previous occurrence; shortcut badges also appear right on the live section buttons):
+While a song is **LIVE**, press a key to jump directly to a section (shortcut badges also appear right on the live section buttons). A tap of a letter always goes to the first of that kind — **`V`** is Verse 1, **`C`** is Chorus 1, **`P`** is Bridge 1. For a numbered section, **hold the letter and tap the number**: hold **`V`** + tap **`2`** is Verse 2, hold **`C`** + tap **`2`** is Chorus 2 (the buttons show **V+2**, **C+2**). Pressing a section's key again while you're in it goes back to its first line. A number on its own does nothing:
 
-- **`1` – `9`**: Verse 1 through Verse 9 (`V1` – `V9`)
+- **`V`**: Verse (`V`)
 - **`C`**: Chorus (`C`)
 - **`P`**: Bridge (`B`)
 - **`R`**: Pre-Chorus (`PC`)
@@ -102,11 +102,46 @@ While a song is **LIVE**, press a key to jump directly to a section (or hold `Sh
 ### Multi-Verse Scripture & Managing Backgrounds
 
 - **Multi-Verse Selection (Bible Tab, Preview, and Live):** Click a starting verse, then hold **`Shift` + Click** another verse in the same chapter to select the full consecutive range (or **`Shift` + Double-Click** to project it immediately). You can also type ranges directly in the reference box (e.g., `John 3:16-18`, or `1-5` inside the currently open chapter) and double-click inside an already-selected range without collapsing it.
-- **Persistent Backgrounds (`BG`):** Open the **`BG`** popup from the top bar at any time to switch between **None (Black)**, any still image (**`IMG`**), or any looping video (**`VIDEO`**) stored in your **Backgrounds** folder. Click the folder icon in **`BG`** to drop in new files and click **Refresh** to load them right away.
+- **Persistent Backgrounds (`BG`):** Open the **`BG`** popup from the top bar at any time to switch between **None (Black)**, any still image (**`IMG`**), or any looping video (**`VIDEO`**) stored in your **Backgrounds** folder. Click the folder icon in **`BG`** to drop in new files and click **Refresh** to load them right away. **Double-click** a background to show it on the screen by itself — even with nothing live — and songs, verses and timers then draw over it without it restarting.
 
 ---
 
 ## Changelog
+
+### `v1.0.24`
+
+**In-App YouTube Search, Background on Its Own, Songs as Written, Hold-Letter Section Shortcuts, Bible Outline, Take Off Air to the Background & Overlays Over Everything**
+
+- **Settings › YouTube Downloader › Search YouTube:**
+  - *Before:* You had to find the video in a browser, copy its link and paste it into AltPresenter.
+  - *Now:* Search YouTube right inside AltPresenter. Results show their thumbnails, titles, channels, lengths and views in YouTube's own order, and more load as you scroll, like in a browser. Click a result and it appears right under the search with a small loading spinner while its formats are fetched, then pick **MP4** or **MP3**, the quality, and **Download**. The refresh button next to **Search** starts everything over. Already have a link? Paste it into the **Or paste a YouTube link** box right above **Download** (picking a search result never fills that box). (Results match a signed-out YouTube search.)
+- **BG › Double-Click to Show a Background on Its Own:**
+  - *Before:* A background only appeared behind a song, verse or timer; with nothing live, the projector showed the LOGO.
+  - *Now:* **Double-click** a background in the **BG** popup to put it on the screen by itself, even when nothing else is live. Songs, verses and timers sent afterwards draw over that same background without it restarting. Single-click still just chooses the background, and **LOGO** and **BLACK** still cover it. The LIVE header and the Phone Remote show **Background**.
+- **Songs › Shown as Written:**
+  - *Before:* A song was listed and projected in its sung order, so a chorus sung three times appeared three times, and long songs didn't fit a 13" screen.
+  - *Now:* Songs are listed and projected exactly as written in the lyrics, each section once — jump back to the chorus with its shortcut. The editor's **Order** field is hidden (existing orders are kept, just not used).
+- **Preview & Live › Compact Song Lists:**
+  - *Before:* Each slide was its own padded row with a tag column, and long songs needed a lot of scrolling.
+  - *Now:* Each section is one block with its tag (`V1`, `C`, `V2`…) on a small line above its lyrics, and the slide on air (or picked) is highlighted inside it. Click to pick, double-click to send it live, as before.
+- **Section Shortcuts › Hold the Letter, Tap the Number:**
+  - *Before:* `1`–`9` jumped to a verse, and `C`, `P`, `R`, `I` and `F` jumped to the next chorus, bridge, pre-chorus, intro or ending, so a pressed-twice key could skip ahead.
+  - *Now:* Every section works the same way, verses included. A tap of a letter always goes to the first of that kind (**`V`** = Verse 1, **`C`** = Chorus 1, **`P`** = Bridge 1). For a numbered section, **hold the letter and tap the number**: hold **`V`** + tap **`2`** is Verse 2, hold **`C`** + tap **`2`** is Chorus 2 — no waiting and no flash of the first one on the screen. Pressing a section's key again while you're a few lines into it goes back to its first line, and never skips to another section. A number on its own does nothing. The section buttons show **V**, **V+2**, **C**, **C+2** and so on.
+- **Bible › Verse Look › Outline:**
+  - *Before:* Only song themes could draw an outline around the letters.
+  - *Now:* The verse's look (the palette at the foot of the Bible tab) has the same **Outline** switch, with its color and width, so Scripture reads clearly over any photo or video background. It outlines the verse and its reference, and is off until you turn it on.
+- **Take Off Air › Back to the Background:**
+  - *Before:* Taking something off the air (the LIVE column's buttons, or **Settings › Projection › What is on the projector now**) always went to the LOGO.
+  - *Now:* It goes back to the background you chose in **BG**, on the screen by itself; with **None** chosen, or when only the background is up, it goes to the LOGO as before. The automatic end-of-content settings are unchanged.
+- **Settings › Opens Where You Left It:**
+  - *Before:* Settings always opened on its first page.
+  - *Now:* Settings reopens on the last page you used, until you restart AltPresenter (it starts on **Projection** after each launch).
+- **Projector › Lines Flow Together:**
+  - *Before:* On 2 or more lines per slide, every lyric line started on its own centered row, which looked like a forced line break.
+  - *Now:* A slide's lines flow together as one paragraph and wrap naturally across the screen (the translation too). Songs shown with chords keep one line per row so each chord stays over its word.
+- **Overlays Over Everything:**
+  - *Before:* Overlays (names, banners, bugs) disappeared under **BLACK**, under **LOGO**, and whenever nothing was live.
+  - *Now:* An overlay stays up over everything — content, a background on its own, **LOGO** and **BLACK** — until you take it down. Its auto-hide timer keeps counting under BLACK too.
 
 ### `v1.0.23`
 
@@ -452,11 +487,11 @@ npm.cmd run build
 
 Releases are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
-1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.17`).
+1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.24`).
 2. Commit and push to `main`, then push a matching tag:
    ```bash
-   git tag v1.0.17
-   git push origin v1.0.17
+   git tag v1.0.24
+   git push origin v1.0.24
    ```
 3. GitHub Actions validates that the tag matches `package.json`, builds Windows (`AltPresenter-win-x64.exe` + `latest.yml` + `.blockmap`) and macOS (`AltPresenter-mac-arm64.dmg` + `latest-mac.yml` + `.blockmap`) in parallel, and publishes the GitHub Release marked **Latest** so installed copies receive the in-app update notification.
 

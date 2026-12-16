@@ -24,7 +24,7 @@ import { toast } from "@renderer/lib/toast";
 import type { MediaAsset } from "@shared/types/media";
 import type { DeckDTO } from "@shared/types/deck";
 import type { LiveDeck } from "@renderer/stores/projection.store";
-import { mediaErrorKey, type OverlayState } from "@shared/types/projection";
+import { mediaErrorKey, type BaseContent, type OverlayState } from "@shared/types/projection";
 import { claimLiveIntent, currentLiveIntent, isCurrentLiveIntent } from "@renderer/lib/actions/live-intent";
 import { playableAssetUrl } from "@renderer/stores/engine-assets.store";
 import { getCachedMediaAsset } from "@renderer/lib/hooks/use-media-asset";
@@ -393,6 +393,19 @@ export function jumpSong(target: SongJumpTarget, direction: 1 | -1): boolean {
   return true;
 }
 
+/** Section `key` of the live song from its first line (owner, 2026-12-17): its key pressed again while it is on air
+ *  goes back to its top, and on its first line already, nothing moves. False when the song has no such section. */
+export function jumpToSectionStart(key: string): boolean {
+  const { base, setSongPosition } = useProjectionStore.getState();
+  if (base?.kind !== "song") return false;
+  const index = base.song.slides.findIndex((slide) => slide.sectionKey === key && slide.indexInSection === 0);
+  if (index < 0) return false;
+  if (base.detour === null && base.slideIndex === index + 1) return true;
+  claimLiveIntent();
+  setSongPosition({ slideIndex: index + 1, detour: null }, { sectionJump: true });
+  return true;
+}
+
 /** T: the live song's lyrics off the projector — its background stays — or back. */
 export function toggleSongLyrics(): void {
   const { base, setLyricsHidden } = useProjectionStore.getState();
@@ -432,6 +445,30 @@ async function goLiveWithPlate(plateId: number): Promise<boolean> {
   await useDisplayStore.getState().openIfNeeded();
   const store = useProjectionStore.getState();
   if (!store.livePlates.some((live) => live.id === plate.id)) store.showPlate(plate);
+  return true;
+}
+
+/**
+ * The shared background alone on the projector, from a double-click in the BG popup (owner, 2026-12-16): for when the
+ * room should see a calm picture rather than the LOGO. It takes the screen like any GO LIVE (whatever was live, BLACK
+ * and LOGO lifted); a song, verse or timer sent afterwards draws over the same background, which does not start again.
+ * A standalone audio plays on; a deck's own sound stops with its deck.
+ */
+export async function goLiveWithBackground(): Promise<boolean> {
+  const intent = claimLiveIntent();
+  await useDisplayStore.getState().openIfNeeded();
+  if (!isCurrentLiveIntent(intent)) return false;
+  useProgramStore.getState().setActive(null);
+  useAudioStore.getState().setDeckTrack(null);
+  useBibleStore.getState().setCurrentVerseIndex(null);
+  const store = useProjectionStore.getState();
+  if (store.base?.kind === "background") {
+    uncoverLive();
+    return true;
+  }
+  store.beginScene();
+  store.setBase({ kind: "background" });
+  store.setOverlay("none");
   return true;
 }
 
@@ -783,7 +820,9 @@ export function clearLive(): void {
   const store = useProjectionStore.getState();
   store.beginScene();
   store.setOverlay("none");
-  store.setBase(null);
+  // Back to the chosen background, when there is one (owner, 2026-12-17); the LOGO without — and from the background
+  // alone, the LOGO.
+  store.setBase(store.base?.kind === "background" ? null : restingBase());
   store.setLiveDeck(null);
   useProgramStore.getState().setActive(null);
   useBibleStore.getState().setCurrentVerseIndex(null);
@@ -831,8 +870,8 @@ export function endLiveContent(): void {
     else restartDeck();
   }
   if (action !== "next") return;
-  if (useProjectionStore.getState().overlay !== "none") clearBaseContent();
-  else void goLiveWithNextScheduleItem().then((moved) => moved || clearBaseContent());
+  if (useProjectionStore.getState().overlay !== "none") clearBaseContentUnder("logo");
+  else void goLiveWithNextScheduleItem().then((moved) => moved || clearBaseContentUnder("logo"));
 }
 
 /** Clears just what's on the projector right now — a live video, PPT deck or
@@ -849,8 +888,30 @@ export function endLiveContent(): void {
  *  only that case begins a new scene and forces the overlay to LOGO — with
  *  no base left, BLACK/LOGO/LIVE would otherwise keep showing LIVE selected
  *  while the projector is actually rendering the logo fallback. */
+/** What the projector rests on once the operator takes something off: the chosen background on its own (owner,
+ *  2026-12-17 — the room keeps the calm picture rather than jumping to the LOGO), or nothing (the LOGO) when the BG is
+ *  None. */
+function restingBase(): BaseContent | null {
+  return useProjectionStore.getState().activeBackground.kind === "none" ? null : { kind: "background" };
+}
+
+/** «Take off air» in the LIVE column: back to the chosen background, or the LOGO when none is chosen. Already resting
+ *  on the background alone, it goes to the LOGO, so the button still takes something off. The end of a video, deck or
+ *  song keeps its own setting (`clearBaseContentUnder`). */
 export function clearBaseContent(): void {
-  clearBaseContentUnder("logo");
+  const store = useProjectionStore.getState();
+  const resting = restingBase();
+  if (resting === null || store.base?.kind === "background") {
+    clearBaseContentUnder("logo");
+    return;
+  }
+  claimLiveIntent();
+  if (store.overlay === "none") store.beginScene();
+  store.setBase(resting);
+  store.setLiveDeck(null);
+  useAudioStore.getState().setDeckTrack(null);
+  useProgramStore.getState().setActive(null);
+  useBibleStore.getState().setCurrentVerseIndex(null);
 }
 
 /** `clearBaseContent`, with what goes over the cleared stage: LOGO (black

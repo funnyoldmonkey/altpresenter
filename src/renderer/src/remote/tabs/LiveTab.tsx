@@ -25,6 +25,11 @@ export function LiveTab({ context }: { context: RemoteContext }) {
         </TabSection>
       ) : null}
       {live.kind === "timer" ? <LiveTimer context={context} live={live} /> : null}
+      {live.kind === "background" ? (
+        <TabSection title={t("remote.liveBackground")}>
+          <p className="text-sm">{live.name}</p>
+        </TabSection>
+      ) : null}
       {media.audio.length > 0 ? <LiveAudio context={context} /> : null}
       <PlatesUp context={context} />
     </div>

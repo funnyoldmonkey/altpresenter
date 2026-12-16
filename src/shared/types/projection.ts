@@ -111,6 +111,9 @@ export type SlideVideo = {
 
 export type ProjectionOutputKind =
   | { kind: "black" }
+  /** The shared background (BG) alone, nothing drawn over it (owner, 2026-12-16): `stageBackgroundImage` / `songVideo`
+   *  carry the picture, as they do under a song, a verse or a timer. */
+  | { kind: "background" }
   /** `url` is the church's logo image; without one, `scene` is drawn — a
    *  background and the church's name (owner, 2026-11-05), dressed like a
    *  verse: `backgroundUrl` is its image's, resolved here. */
@@ -442,6 +445,9 @@ export type AudioTrackPush = {
 /** What the control window has selected as "base" content (before black/logo overlay). */
 export type BaseContent =
   | { kind: "deck"; assetId: number; slideIndex: number }
+  /** The shared background on its own, sent with a double-click in the BG popup (owner, 2026-12-16). A song, verse or
+   *  timer sent after it draws over the same background, which does not start again. */
+  | { kind: "background" }
   /** `url` rides along, resolved when it went live, for the reason
    *  `versionLabel` does below: what the projector loads depends on whether
    *  the media engine plays the file (`playableAssetUrl`), and `selectOutput`

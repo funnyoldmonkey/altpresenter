@@ -1,3 +1,5 @@
+import type { YoutubeSearchItem } from "../youtube-search";
+
 export type YoutubeToolId = "yt-dlp" | "ffmpeg";
 
 export type YoutubeToolStatus = {
@@ -43,6 +45,12 @@ export type YoutubeInspectResult = {
   thumbnailDataUrl: string | null;
   videoFormats: YoutubeVideoFormatOption[];
   audioQualities: readonly YoutubeAudioQualityOption[];
+};
+
+/** One page of an in-app YouTube search: the videos with their still inlined (the window loads nothing from the web). */
+export type YoutubeSearchResult = {
+  items: (YoutubeSearchItem & { thumbnailDataUrl: string | null })[];
+  hasMore: boolean;
 };
 
 export type YoutubeDownloadMode = "video" | "audio";

@@ -1,6 +1,6 @@
 /**
- * Overlay plates in `selectOutput`: one per kind and per edge, covered by BLACK, LOGO and
- * "nothing live", and never a new scene.
+ * Overlay plates in `selectOutput`: one per kind and per edge, up over everything (BLACK, LOGO and
+ * "nothing live" included), and never a new scene.
  */
 import { beforeEach, describe, expect, test } from "vitest";
 import { selectOutput, useProjectionStore } from "@renderer/stores/projection.store";
@@ -74,17 +74,19 @@ describe("overlay plates", () => {
     expect(output().plates.map((p) => p.id)).toEqual([2]);
   });
 
-  test("BLACK, LOGO and nothing live cover every plate, and uncovering brings them back", () => {
+  test("a plate stays up over BLACK, LOGO and nothing live (owner, 2026-12-16)", () => {
     const store = useProjectionStore.getState();
     store.showPlate(plate());
     store.setOverlay("black");
-    expect(output().plates).toEqual([]);
+    expect(output()).toMatchObject({ kind: "black" });
+    expect(output().plates).toHaveLength(1);
     store.setOverlay("logo");
-    expect(output().plates).toEqual([]);
+    expect(output()).toMatchObject({ kind: "logo" });
+    expect(output().plates).toHaveLength(1);
     store.setOverlay("none");
     expect(output().plates).toHaveLength(1);
     store.setBase(null);
-    expect(output().plates).toEqual([]);
+    expect(output().plates).toHaveLength(1);
   });
 
   test("putting a plate up, editing it and taking it down never begins a scene", () => {
@@ -122,19 +124,14 @@ describe("a plate that hides itself", () => {
     expect(clock()).toBeUndefined();
   });
 
-  test("the count only runs while the room can see the plate", () => {
+  test("the count runs under BLACK too: the plate is still up there (owner, 2026-12-16)", () => {
     const store = useProjectionStore.getState();
     store.showPlate(timed);
     store.tickPlateClocks(0);
     store.setOverlay("black");
     store.tickPlateClocks(4_000);
-    expect(clock()).toEqual({ mode: "countdown", state: "held", remainingMs: 6_000 });
-    // Long past the original end: still up, because it was covered.
-    store.tickPlateClocks(60_000);
     expect(isUp()).toBe(true);
-    store.setOverlay("none");
-    store.tickPlateClocks(60_000);
-    store.tickPlateClocks(66_000);
+    store.tickPlateClocks(10_000);
     expect(isUp()).toBe(false);
   });
 

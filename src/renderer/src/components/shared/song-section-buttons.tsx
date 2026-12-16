@@ -5,15 +5,24 @@ import { formatOrder, sectionLabel } from "@shared/song-text";
 import type { SongSection } from "@shared/types/song";
 import { SECTION_FILL } from "./song-section-fill";
 
-/** The key that jumps to a section, as `use-global-shortcuts.ts` reads it. */
-function sectionKeyName(section: SongSection): string | null {
-  if (section.type === "verse") return section.number <= 9 ? String(section.number) : null;
-  if (section.type === "chorus") return "C";
-  if (section.type === "bridge") return "P";
-  if (section.type === "ending") return "F";
-  if (section.type === "intro") return "I";
-  if (section.type === "prechorus") return "R";
-  return null;
+const SECTION_LETTER: Partial<Record<SongSection["type"], string>> = {
+  verse: "V",
+  chorus: "C",
+  bridge: "P",
+  ending: "F",
+  intro: "I",
+  prechorus: "R",
+};
+
+/** The keys that jump to a section, as `use-global-shortcuts.ts` reads them: a letter for section 1, and «C+2» (hold C,
+ *  tap 2) for the others when the song has more than one of that kind (owner, 2026-12-17). */
+function sectionKeyName(section: SongSection, sections: readonly SongSection[]): string | null {
+  const letter = SECTION_LETTER[section.type];
+  if (!letter) return null;
+  const numbers = new Set(sections.filter((other) => other.type === section.type).map((other) => other.number));
+  const first = Math.min(...numbers);
+  if (section.number === first) return letter;
+  return section.number <= 9 ? `${letter}+${section.number}` : null;
 }
 
 /**
@@ -36,7 +45,7 @@ export function SongSectionButtons({
   return (
     <div aria-label={t("songs.sectionsLabel")} className="flex flex-wrap gap-1" role="group">
       {sections.map((section) => {
-        const key = sectionKeyName(section);
+        const key = sectionKeyName(section, sections);
         const label = sectionLabel(section.type, section.number, locale);
         return (
           <Button

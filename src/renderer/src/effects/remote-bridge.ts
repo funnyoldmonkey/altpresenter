@@ -87,6 +87,10 @@ function liveState(): RemoteLive {
   const { base, liveDeck } = useProjectionStore.getState();
   if (!base) return { kind: "none" };
   switch (base.kind) {
+    case "background": {
+      const active = useSettingsStore.getState().settings["backgrounds.active"];
+      return { kind: "background", name: active.kind === "none" ? "" : assetName(active.assetId) };
+    }
     case "song": {
       return {
         kind: "song",

@@ -254,6 +254,7 @@ export const api = {
     checkToolUpdates: (tool?: YoutubeToolId) => invoke("youtube:checkToolUpdates", tool ? { tool } : undefined),
     installTool: (tool: YoutubeToolId) => invoke("youtube:installTool", { tool }),
     inspect: (url: string) => invoke("youtube:inspect", { url }),
+    search: (query: string, page: number) => invoke("youtube:search", { query, page }),
     download: (req: YoutubeDownloadRequest) => invoke("youtube:download", req),
     cancel: () => invoke("youtube:cancel", undefined),
     reset: () => invoke("youtube:reset", undefined),

@@ -139,10 +139,17 @@ export function SongScene({
               : {}),
           }}
         >
-          {lines.map((line, index) =>
-            // Positional on purpose: the same words twice are two lines. Each
-            // line `dir="auto"`: an Arabic or Hebrew one reads right to left.
-            chorded ? <ChordedLine chords={chords?.[index] ?? []} key={index} line={line} /> : <p dir="auto" key={index}>{line}</p>,
+          {chorded ? (
+            lines.map((line, index) =>
+              // Positional on purpose: the same words twice are two lines. Chords sit over their own words, so a
+              // chorded slide keeps one line per row.
+              <ChordedLine chords={chords?.[index] ?? []} key={index} line={line} />,
+            )
+          ) : (
+            // A slide's lines flow as one paragraph and wrap where the stage does (owner, 2026-12-16): on 2+ lines
+            // per slide, each line on its own centred row read as a forced break. `dir="auto"`: an Arabic or Hebrew
+            // one reads right to left.
+            <p dir="auto">{lines.join(" ")}</p>
           )}
           {/* Inside the measured block, so the song's one size fits both
               languages; in `em`, so it scales with that size. */}
@@ -156,9 +163,7 @@ export function SongScene({
                 marginTop: "0.5em",
               }}
             >
-              {translation.map((line, index) => (
-                <p dir="auto" key={index}>{line}</p>
-              ))}
+              <p dir="auto">{translation.join(" ")}</p>
             </div>
           ) : null}
         </div>

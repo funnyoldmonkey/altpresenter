@@ -272,6 +272,10 @@ export function BibleScene({
     lineHeight: style.lineHeight,
     textAlign: style.textAlign,
     width: `${style.maxWidthCqw}cqw`,
+    // An edge around each letter, inherited by the verse and its reference: drawn the way a song's is, under the fill.
+    ...(style.outline.enabled
+      ? { WebkitTextStroke: `${style.outline.widthCqw * 2}cqw ${style.outline.color}`, paintOrder: "stroke fill" }
+      : {}),
   };
   const verseStyle = {
     ...textStyle(style.text),

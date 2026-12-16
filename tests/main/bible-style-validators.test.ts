@@ -58,6 +58,7 @@ describe("isBibleStyle", () => {
       referenceCase: "title",
       versionDisplay: "both",
       autoFit: { enabled: true, minSizeCqw: 0 },
+      outline: { enabled: true, color: "#ffffff", widthCqw: 0 },
     };
     for (const [key, value] of Object.entries(bad)) {
       expect(isBibleStyle({ ...DEFAULT_BIBLE_STYLE, [key]: value })).toBe(false);
@@ -76,6 +77,17 @@ describe("isBibleStyle", () => {
 });
 
 describe("normalizeBibleStyle", () => {
+  test("a style saved before the outline existed reads with it off; a bad outline colour costs only the colour", () => {
+    const { outline: _dropped, ...old } = { ...DEFAULT_BIBLE_STYLE, lineHeight: 1.4 };
+    const read = normalizeBibleStyle(old);
+    expect(read.outline).toEqual({ enabled: false, color: "#000000", widthCqw: 0.12 });
+    expect(read.lineHeight).toBe(1.4);
+    expect(isBibleStyle(read)).toBe(true);
+    const kept = normalizeBibleStyle({ ...DEFAULT_BIBLE_STYLE, outline: { enabled: true, color: "nope", widthCqw: 0.3 } });
+    expect(kept.outline).toEqual({ enabled: true, color: "#000000", widthCqw: 0.3 });
+    expect(isBibleStyle({ ...DEFAULT_BIBLE_STYLE, outline: { enabled: true, color: "#ffffff", widthCqw: 5 } })).toBe(false);
+  });
+
   test("anything unrecognizable becomes the default", () => {
     expect(normalizeBibleStyle(null)).toEqual(DEFAULT_BIBLE_STYLE);
     expect(normalizeBibleStyle("{}")).toEqual(DEFAULT_BIBLE_STYLE);

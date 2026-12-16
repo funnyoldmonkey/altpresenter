@@ -1656,7 +1656,9 @@ export function OutputView({
    *  only that layer is see-through over it: a song without one entering
    *  paints its own background. */
   // A time scene too (owner, 2026-12-11): it has no background of its own and draws over the BG layer.
-  const isTextOutput = (kind: ProjectionOutput["kind"]) => kind === "song" || kind === "bible" || kind === "timer";
+  // And the BG on its own (owner, 2026-12-16): nothing drawn over it, but the same see-through layer.
+  const isTextOutput = (kind: ProjectionOutput["kind"]) =>
+    kind === "song" || kind === "bible" || kind === "timer" || kind === "background";
   const borrowedVideo = !output.songVideo;
   const songVideo = output.songVideo ?? layers[0]?.output.songVideo ?? null;
   const songVideoMounted = songVideo !== null && videoMounted && !hasFailed(songVideo.url);

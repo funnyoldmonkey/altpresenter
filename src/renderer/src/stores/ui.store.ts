@@ -35,7 +35,10 @@ type UiStoreState = {
   settingsSection: SettingsSection | null;
   /** True when Settings › About was opened automatically because a new update was found. */
   updateRedirectHighlight: boolean;
-  /** Opens Settings on `section`, or switches to it when already open. */
+  /** The page Settings was last on, this session (owner, 2026-12-17): Settings opened without naming a page goes back
+   *  to it. Not saved — every launch starts on Projection. */
+  lastSettingsSection: SettingsSection;
+  /** Opens Settings on `section` — the last page it was on when none is named —, or switches to it when open. */
   openSettings: (section?: SettingsSection, options?: { highlightUpdate?: boolean }) => void;
   closeSettings: () => void;
   /** The first-run welcome (`WelcomeScreen`): opened by `App` on a new profile, or by hand from
@@ -106,8 +109,12 @@ export type CloseGuardReasons = { unsaved: boolean; editor: boolean; onAir: bool
 export const useUiStore = create<UiStoreState>((set) => ({
   settingsSection: null,
   updateRedirectHighlight: false,
-  openSettings: (section = "projection", options) =>
-    set({ settingsSection: section, updateRedirectHighlight: Boolean(options?.highlightUpdate) }),
+  lastSettingsSection: "projection",
+  openSettings: (section, options) =>
+    set((state) => {
+      const next = section ?? state.lastSettingsSection;
+      return { settingsSection: next, lastSettingsSection: next, updateRedirectHighlight: Boolean(options?.highlightUpdate) };
+    }),
   closeSettings: () => set({ settingsSection: null, updateRedirectHighlight: false }),
   welcomeOpen: false,
   // Never both full screens at once: the welcome covers what «Novedades» would say.

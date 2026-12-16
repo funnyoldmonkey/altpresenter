@@ -2,6 +2,7 @@ import { useState } from "react";
 import { useT, type MessageKey } from "@renderer/lib/i18n/i18n-provider";
 import {
   Button,
+  ColorField,
   DependentFields,
   FieldRow,
   Icon,
@@ -38,6 +39,7 @@ import {
   type TextAlign,
   type TextCase,
   type VersionDisplay,
+  BIBLE_OUTLINE_MAX_CQW,
 } from "@shared/types/bible-style";
 import { VersePreview } from "./verse-preview";
 
@@ -177,6 +179,32 @@ export function VerseStyleModal({ onOpenChange, open }: { onOpenChange: (open: b
               <FieldRow label={t("settings.verse.uppercase")}>
                 <Switch checked={style.uppercase} onChange={(e) => patch({ uppercase: e.target.checked })} />
               </FieldRow>
+              <FieldRow description={t("settings.verse.outlineHint")} label={t("settings.verse.outline")}>
+                <Switch
+                  checked={style.outline.enabled}
+                  onChange={(e) => patch({ outline: { ...style.outline, enabled: e.target.checked } })}
+                />
+              </FieldRow>
+              <DependentFields enabled={style.outline.enabled}>
+                <FieldRow label={t("settings.verse.outlineColor")}>
+                  <ColorField
+                    label={t("settings.verse.outlineColor")}
+                    onChange={(color) => patch({ outline: { ...style.outline, color } })}
+                    value={style.outline.color}
+                  />
+                </FieldRow>
+                <FieldRow label={t("settings.verse.outlineWidth")}>
+                  <Slider
+                    label={t("settings.verse.outlineWidth")}
+                    max={BIBLE_OUTLINE_MAX_CQW}
+                    min={0.02}
+                    onChange={(widthCqw) => patch({ outline: { ...style.outline, widthCqw: Number(widthCqw.toFixed(2)) } })}
+                    step={0.02}
+                    unit="%"
+                    value={style.outline.widthCqw}
+                  />
+                </FieldRow>
+              </DependentFields>
             </InspectorSection>
 
             <InspectorSection id="autoFit" title={t("settings.verse.groups.autoFit")}>

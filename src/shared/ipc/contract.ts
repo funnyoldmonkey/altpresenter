@@ -4,6 +4,7 @@ import type {
   YoutubeDownloadRequest,
   YoutubeDownloadState,
   YoutubeInspectResult,
+  YoutubeSearchResult,
   YoutubeToolId,
   YoutubeToolsState,
 } from "../types/youtube";
@@ -561,6 +562,8 @@ export type IpcContract = {
   "youtube:checkToolUpdates": { req: { tool?: YoutubeToolId } | undefined; res: YoutubeToolsState };
   "youtube:installTool": { req: { tool: YoutubeToolId }; res: YoutubeToolsState };
   "youtube:inspect": { req: { url: string }; res: YoutubeInspectResult };
+  /** A page (1-based) of an in-app YouTube search, through yt-dlp (`shared/youtube-search.ts`). */
+  "youtube:search": { req: { query: string; page: number }; res: YoutubeSearchResult };
   "youtube:download": { req: YoutubeDownloadRequest; res: YoutubeDownloadState };
   "youtube:cancel": { req: void; res: void };
   "youtube:reset": { req: void; res: YoutubeDownloadState };
@@ -681,7 +684,8 @@ export type IpcEvents = {
    *  it when it opens, and a click on its screen does on any system. Forwarded
    *  by `windows/projection-window.ts` so the shortcuts answer from either
    *  window; only keys without Ctrl/⌘/Alt, so the menu's own still work there. */
-  "projector-key": { key: string; repeat: boolean; shift: boolean; code: string };
+  /** `up`: the key was let go — a held section letter is released on it (hold C, tap 2: Chorus 2). */
+  "projector-key": { key: string; repeat: boolean; shift: boolean; code: string; up?: boolean };
   /** The operator asked to close the control window and the schedule has
    *  unsaved changes. Main has already vetoed the close and is asking the
    *  control window what to do; the answer comes back as

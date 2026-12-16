@@ -110,7 +110,9 @@ export function resolveSong(
     value = {
       id: song.id,
       title: song.title,
-      slides: songDeckSlides(sections, song.order),
+      // As written, each section once (owner, 2026-12-17): the lists stay short enough to see whole, and a section
+      // sung again is a key away (C, hold C + 2…). The saved order is kept, but no longer projected.
+      slides: songDeckSlides(sections, []),
       sections,
       footer: songFooterLines(song, theme.footer.fields, license, {
         ccli: t("songs.footer.ccli"),

@@ -59,7 +59,8 @@ export function liveEngineSongVideo(output: ProjectionOutput | null, projectorOp
   if (!output || !video || !isEngineUrl(video.url)) return null;
   // A time scene draws over the BG too (owner, 2026-12-11): leaving it out here froze the video under a
   // countdown on Windows, where the engine plays every BG video, while Chromium (the E2E default) played on.
-  const visible = output.kind === "song" || output.kind === "bible" || output.kind === "timer";
+  // The BG on its own too (owner, 2026-12-16).
+  const visible = output.kind === "song" || output.kind === "bible" || output.kind === "timer" || output.kind === "background";
   return {
     url: video.url,
     epoch: video.epoch,

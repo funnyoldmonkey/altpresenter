@@ -19,6 +19,7 @@ function liveAssetId(base: BaseContent | null): number | null {
  * live straight from the library resolves it from the asset instead.
  */
 export function useLiveHeading(): string | null {
+  const t = useT();
   const base = useProjectionStore((s) => s.base);
   const activeIndex = useProgramStore((s) => s.activeIndex);
   const items = useProgramStore((s) => s.items);
@@ -42,6 +43,8 @@ export function useLiveHeading(): string | null {
       return base.scene.name;
     case "song":
       return base.song.title;
+    case "background":
+      return t("backgrounds.liveHeading");
   }
 }
 

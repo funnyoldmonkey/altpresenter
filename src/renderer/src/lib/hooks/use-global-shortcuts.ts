@@ -5,11 +5,13 @@ import {
   advanceSong,
   goLive,
   jumpSong,
+  jumpToSectionStart,
   toggleBibleText,
   toggleOverlay,
   toggleSongLyrics,
 } from "@renderer/lib/actions/playback";
 import type { SongJumpTarget } from "@shared/song-jump";
+import { sectionKey } from "@shared/song-text";
 import { advancePreview } from "@renderer/lib/actions/preview";
 import { getArrowFocus } from "@renderer/lib/arrow-focus";
 import { usePreviewStore } from "@renderer/stores/preview.store";
@@ -152,6 +154,7 @@ const ACTIONS: Record<string, () => void> = {
 /** The sections a letter jumps to while a song is live (owner, 2026-11-04):
  *  C chorus, P bridge (puente), F ending (final); I intro and R pre-chorus (owner, 2026-11-17). B is BLACK, so no B. */
 const SONG_SECTION_LETTERS: Record<string, SongJumpTarget["type"]> = {
+  v: "verse",
   c: "chorus",
   p: "bridge",
   f: "ending",
@@ -159,15 +162,57 @@ const SONG_SECTION_LETTERS: Record<string, SongJumpTarget["type"]> = {
   r: "prechorus",
 };
 
-/** What a key does to a live song: a jump (1–9 = verse N, by the physical
- *  key, so Shift+2 is still a 2), T to hide or show the lyrics, or nothing. */
-function songKey(key: string, code: string): SongJumpTarget | "lyrics" | null {
+/** What a key does to a live song: a section letter (V, C, P, R, I, F), a digit (1–9, by the physical key, so Shift+2
+ *  is still a 2) — which only means something while a letter is held —, T to hide or show the lyrics, or nothing. */
+function songKey(
+  key: string,
+  code: string,
+): { letter: SongJumpTarget["type"] } | { digit: number } | "lyrics" | null {
   const digit = /^(?:Digit|Numpad)([1-9])$/.exec(code)?.[1] ?? (/^[1-9]$/.test(key) ? key : undefined);
-  if (digit) return { type: "verse", number: Number(digit) };
+  if (digit) return { digit: Number(digit) };
   const letter = key.toLowerCase();
   if (letter === "t") return "lyrics";
   const type = SONG_SECTION_LETTERS[letter];
-  return type ? { type, number: null } : null;
+  return type ? { letter: type } : null;
+}
+
+/** A section letter held down (V, C, P, R, I, F) (owner, 2026-12-17): a digit tapped while it is held picks that numbered
+ *  section — hold P, tap 2: Bridge 2 —, and the letter let go without one is section 1. Nothing moves on the letter's
+ *  press, so Bridge 1 never flashes on the way to Bridge 2. */
+let heldLetter: { type: SongJumpTarget["type"]; shift: boolean; usedDigit: boolean } | null = null;
+
+/** Goes to section `number` of `type` in the live song — `fallbackToFirst`: the lowest number there is when that one
+ *  isn't (a tapped letter on a song whose only chorus is Chorus 2). Already on it, it goes back to that section's first
+ *  line (owner, 2026-12-17): a double or triple press never switches to another section. */
+function jumpToSection(type: SongJumpTarget["type"], number: number, shift: boolean, fallbackToFirst: boolean): void {
+  const { base } = useProjectionStore.getState();
+  if (base?.kind !== "song") return;
+  const numbers = base.song.sections
+    .filter((section) => section.type === type && section.slides.length > 0)
+    .map((section) => section.number)
+    .sort((a, b) => a - b);
+  const target = numbers.includes(number) ? number : fallbackToFirst ? numbers[0] : undefined;
+  if (target === undefined) return;
+  const onAir = base.detour?.sectionKey ?? base.song.slides[base.slideIndex - 1]?.sectionKey;
+  if (onAir === sectionKey(type, target)) {
+    jumpToSectionStart(sectionKey(type, target));
+    return;
+  }
+  jumpSong({ type, number: target }, shift ? -1 : 1);
+}
+
+/** A key let go — the control window's or one the projector forwards. A held section letter released without a
+ *  digit goes to section 1. */
+export function releaseShortcut(key: string): void {
+  const held = heldLetter;
+  if (!held || SONG_SECTION_LETTERS[key.toLowerCase()] !== held.type) return;
+  heldLetter = null;
+  if (!held.usedDigit) jumpToSection(held.type, 1, held.shift, true);
+}
+
+/** The window lost the keyboard with a letter held: its release never comes, so it is forgotten, not jumped on. */
+export function forgetHeldShortcut(): void {
+  heldLetter = null;
 }
 
 /** Runs the shortcut `key` stands for, if any, and says whether it was one.
@@ -204,9 +249,16 @@ export function runShortcut(key: string, repeat: boolean, shift = false, code = 
   }
   const song = baseKind === "song" ? songKey(key, code) : null;
   if (song) {
-    if (!repeat) {
-      if (song === "lyrics") toggleSongLyrics();
-      else jumpSong(song, shift ? -1 : 1);
+    if (song === "lyrics") {
+      heldLetter = null;
+      if (!repeat) toggleSongLyrics();
+    } else if ("letter" in song) {
+      // Held, not jumped: the release (or a digit while held) decides where to go.
+      if (!repeat && heldLetter?.type !== song.letter) heldLetter = { type: song.letter, shift, usedDigit: false };
+    } else if (!repeat && heldLetter) {
+      // A digit on its own is nobody's (owner, 2026-12-17: verses are V and V+2 like every other section).
+      heldLetter.usedDigit = true;
+      jumpToSection(heldLetter.type, song.digit, heldLetter.shift, false);
     }
     return true;
   }
@@ -230,8 +282,9 @@ export function runShortcut(key: string, repeat: boolean, shift = false, code = 
  * - Enter: send the preview to the projector (the GO LIVE button), also right
  *   after clicking a button with the mouse — see `lib/focus-modality.ts`.
  * - Space: pause/resume a self-advancing deck.
- * - With a song live: 1–9 verse N, C chorus, P bridge, F ending, I intro, R pre-chorus (the next
- *   time it is sung, Shift the previous one), and T hides or shows the lyrics.
+ * - With a song live: V verse, C chorus, P bridge, F ending, I intro, R pre-chorus — section 1 on a tap, the
+ *   numbered one with a digit tapped while the letter is held (hold V, tap 2: Verse 2) —, and T hides or shows
+ *   the lyrics. Pressed again where it already is, a section goes back to its first line.
  * - B (or a remote's «.»)/L: toggle BLACK/LOGO overlay.
  * - Delete/Backspace: remove the selected library or schedule item.
  * - Escape in a text field gives the keys back: it leaves the field.
@@ -265,12 +318,21 @@ export function useGlobalShortcuts(suspended: boolean): void {
       if (runShortcut(e.key, e.repeat, e.shiftKey, e.code)) e.preventDefault();
     }
 
+    function onKeyUp(e: KeyboardEvent): void {
+      releaseShortcut(e.key);
+    }
+
     window.addEventListener("keydown", onKeyDown);
-    const stopProjectorKeys = onIpc("projector-key", ({ code, key, repeat, shift }) => {
-      runShortcut(key, repeat, shift, code);
+    window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", forgetHeldShortcut);
+    const stopProjectorKeys = onIpc("projector-key", ({ code, key, repeat, shift, up }) => {
+      if (up) releaseShortcut(key);
+      else runShortcut(key, repeat, shift, code);
     });
     return () => {
       window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", forgetHeldShortcut);
       stopProjectorKeys();
     };
   }, [suspended]);

@@ -167,6 +167,21 @@ describe("the overlay wins over the base", () => {
 });
 
 describe("each kind of base content", () => {
+  test("the BG on its own carries the shared background and nothing over it (owner, 2026-12-16)", () => {
+    const store = useProjectionStore.getState();
+    store.setActiveBackground({ kind: "image", assetId: 7 });
+    // With nothing live the projector shows the LOGO, without the background.
+    expect(output()).toMatchObject({ kind: "logo" });
+    expect(output().stageBackgroundImage).toBeUndefined();
+    store.setBase({ kind: "background" });
+    expect(output()).toMatchObject({ kind: "background", stageBackgroundImage: assetUrl(7) });
+    // LOGO and BLACK still cover it.
+    store.setOverlay("logo");
+    expect(output()).toMatchObject({ kind: "logo" });
+    store.setOverlay("black");
+    expect(output()).toMatchObject({ kind: "black" });
+  });
+
   test("an image", () => {
     useProjectionStore.getState().setBase({ kind: "image", assetId: 12 });
     expect(output()).toMatchObject({ kind: "image", url: assetUrl(12) });

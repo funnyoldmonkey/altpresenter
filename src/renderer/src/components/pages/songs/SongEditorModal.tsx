@@ -67,6 +67,9 @@ type SongEditorModalProps = {
   songId: number | null;
 };
 
+/** The «Order» group, off while songs are projected as written (owner, 2026-12-17). */
+const SHOW_ORDER_FIELD = false;
+
 /**
  * One song, full screen (2026-11-04 redesign): its slides on the left, its
  * lyrics as text in the middle, and on the right the slide chosen — drawn by
@@ -342,8 +345,9 @@ export function SongEditorModal({ initialDraft = null, onOpenChange, onSaved, op
               </div>
             </div>
 
-            {/* Nothing to order before the first section exists. */}
-            {parsed.sections.length > 0 ? (
+            {/* Hidden (owner, 2026-12-17): songs are projected as written, each section once, so an order changes
+                nothing on the projector. A song's saved order is kept untouched. */}
+            {SHOW_ORDER_FIELD && parsed.sections.length > 0 ? (
               <InspectorSection id="order" title={t("songs.groups.order")}>
                 <SongOrderField
                   custom={draft.order !== null}

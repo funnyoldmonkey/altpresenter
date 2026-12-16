@@ -159,6 +159,14 @@ test("a time scene draws over the BG too: the engine keeps playing its video und
   expect(liveEngineSongVideo(liveTimer, false)?.paused).toBe(true);
 });
 
+test("the BG on its own plays its video in the engine, and BLACK pauses it (owner, 2026-12-16)", () => {
+  const songVideo = { url: engineAssetUrl(9), epoch: 2, fit: "cover" as const, posterUrl: "worship://asset/9/thumb?v=" };
+  const base = { videoUnderlay: null, slideVideo: null, songVideo, plates: [], transition: INSTANT_TRANSITION };
+  const background = { kind: "background", ...base } as ProjectionOutput;
+  expect(liveEngineSongVideo(background, true)).toEqual({ url: engineAssetUrl(9), epoch: 2, startAtSeconds: 0, paused: false, volume: 0, loop: true });
+  expect(liveEngineSongVideo({ kind: "black", ...base }, true)?.paused).toBe(true);
+});
+
 test("BLACK pauses the running engine in place, and GO LIVE again is a new engine", () => {
   const sent: string[] = [];
   const engine = {

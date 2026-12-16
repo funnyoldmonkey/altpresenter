@@ -120,8 +120,9 @@ function logPlacement(win: BrowserWindow, target: Display, windowed: boolean): v
  *  control window as if pressed there (see the comment above its call). */
 export function forwardKeysToControl(win: BrowserWindow): void {
   win.webContents.on("before-input-event", (event, input) => {
-    if (input.type !== "keyDown" || input.control || input.meta || input.alt) return;
+    if ((input.type !== "keyDown" && input.type !== "keyUp") || input.control || input.meta || input.alt) return;
     event.preventDefault();
-    broadcast("projector-key", { key: input.key, repeat: input.isAutoRepeat, shift: input.shift, code: input.code });
+    const up = input.type === "keyUp";
+    broadcast("projector-key", { key: input.key, repeat: input.isAutoRepeat, shift: input.shift, code: input.code, ...(up ? { up } : {}) });
   });
 }

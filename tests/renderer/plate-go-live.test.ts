@@ -82,7 +82,7 @@ describe("goLive with a plate", () => {
     expect(usePreviewStore.getState().target).toMatchObject({ kind: "scheduleItem" });
   });
 
-  test("does not lift BLACK: the plate goes up covered", async () => {
+  test("does not lift BLACK: the plate goes up over it", async () => {
     useProjectionStore.getState().setOverlay("black");
     usePreviewStore.getState().setTarget({ kind: "plate", plateId: pastor.id });
     await goLive();
@@ -90,7 +90,8 @@ describe("goLive with a plate", () => {
     const state = useProjectionStore.getState();
     expect(state.overlay).toBe("black");
     expect(state.livePlates).toHaveLength(1);
-    expect(selectOutput(state).plates).toEqual([]);
+    expect(selectOutput(state)).toMatchObject({ kind: "black" });
+    expect(selectOutput(state).plates).toHaveLength(1);
   });
 
   test("does not supersede a deck still converting from an earlier GO LIVE", async () => {

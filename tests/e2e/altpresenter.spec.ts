@@ -20,7 +20,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.23")).toBeVisible();
+  await expect(dialog.getByText("v1.0.24")).toBeVisible();
   await expect(dialog.getByText("Free and open-source, for every church.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -55,7 +55,7 @@ test.describe("Update checker", () => {
     "",
     "- **Even Faster Updates:** Upcoming improvement ready to download.",
     "",
-    "### `v1.0.23`",
+    "### `v1.0.24`",
     "",
     "**Auto-Scanned OpenRouter :free Models & Consistency Ranking**",
     "",
@@ -115,7 +115,7 @@ test.describe("Update checker", () => {
       "new",
     );
     await expect(changelogPanel.locator('[data-changelog-version="9.9.9"]')).toContainText("New");
-    await expect(changelogPanel.locator('[data-changelog-version="1.0.23"]')).toHaveAttribute(
+    await expect(changelogPanel.locator('[data-changelog-version="1.0.24"]')).toHaveAttribute(
       "data-changelog-status",
       "current",
     );
@@ -242,7 +242,7 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-    await expect(splash.getByText("v1.0.23")).toBeVisible();
+    await expect(splash.getByText("v1.0.24")).toBeVisible();
     await expect(splash.getByText("Live Projection")).toHaveCount(0);
     await expect(splash.getByText("Stage & NDI®")).toHaveCount(0);
     await expect(splash.getByText("Free and open-source, for every church.")).toBeVisible();
@@ -438,6 +438,7 @@ test("Single Song Style, Verse Style without background picker, and Settings Bac
   await expect(youtubeTab).toBeVisible();
   await youtubeTab.click();
   await expect(settings.getByTestId("youtube-url-input")).toBeVisible();
+  await expect(settings.getByTestId("youtube-url-input")).toHaveAttribute("placeholder", "Or paste a YouTube link");
   await expect(settings.getByTestId("youtube-reset-btn")).toBeVisible();
   await expect(settings.getByRole("button", { name: "Video (MP4)" })).toBeVisible();
   await expect(settings.getByRole("button", { name: "Audio (MP3)" })).toBeVisible();
@@ -590,7 +591,7 @@ test.describe("Backgrounds migration modal & independent persistent BG layer", (
     // Also verify shortcut keycap badges on LIVE song section buttons and compact SongSlideList
     const v1Btn = control.getByRole("group", { name: "Song sections" }).getByRole("button", { name: "Verse 1", exact: true });
     await expect(v1Btn).toBeVisible();
-    await expect(v1Btn.locator("kbd")).toHaveText("1");
+    await expect(v1Btn.locator("kbd")).toHaveText("V");
 
     const liveSongList = control.getByTestId("song-slide-list");
     await expect(liveSongList).toBeVisible();
@@ -633,7 +634,7 @@ test.describe("Backgrounds migration modal & independent persistent BG layer", (
 
     await control.keyboard.press("c");
     await expect(chorusSlideRow).toHaveAttribute("data-live", "true");
-    await control.keyboard.press("1");
+    await control.keyboard.press("v");
     await expect(firstSlideRow).toHaveAttribute("data-live", "true");
     await expect(projector.getByText("Amazing grace", { exact: true })).toBeVisible();
     await control.keyboard.press("ArrowDown");
@@ -2721,5 +2722,202 @@ test.describe("v1.0.23: Presentation Editor Minimize & Top Bar Resume Pill", () 
     await control.getByRole("button", { name: "Discard" }).click();
     await expect(editor).toBeHidden();
     await expect(pill).toBeHidden();
+  });
+});
+
+test.describe("v1.0.24: YouTube search, BG on its own, overlays over everything, compact song list", () => {
+  test.use({ appLocale: "en" });
+
+  test("YouTube search lists results with stills, loads more as it scrolls, and a pick fills the link", async ({ app }) => {
+    test.setTimeout(120_000);
+    const { control } = app;
+    // A stand-in yt-dlp in the profile's tools folder, answering as the real one does (flat search JSON, a lookup).
+    const tools = path.join(app.profile, "tools");
+    fs.mkdirSync(tools, { recursive: true });
+    const fake = path.join(tools, process.platform === "win32" ? "yt-dlp.cmd" : "yt-dlp");
+    fs.writeFileSync(
+      fake,
+      [
+        "#!/usr/bin/env node",
+        "const a = process.argv.slice(2);",
+        'if (a[0] === "--version") { console.log("2026.12.01"); process.exit(0); }',
+        'if (a.includes("--flat-playlist")) {',
+        '  const q = a[0].replace(/^ytsearch\\d+:/, "");',
+        '  const [s, e] = a[a.indexOf("--playlist-items") + 1].split(":").map(Number);',
+        "  const entries = [];",
+        '  for (let i = s; i <= e; i++) { const id = "v" + String(i).padStart(10, "0"); entries.push({ _type: "url", ie_key: "Youtube", id, url: "https://www.youtube.com/watch?v=" + id, title: q + " " + i, channel: "Channel " + i, duration: 200 + i, view_count: 1000 * i }); }',
+        '  console.log(JSON.stringify({ _type: "playlist", entries }));',
+        "  process.exit(0);",
+        "}",
+        'if (a.includes("--dump-single-json")) { const u = a[a.length - 1]; console.log(JSON.stringify({ title: "Picked " + u.slice(-11), channel: "Picked channel", duration: 245, formats: [] })); process.exit(0); }',
+        "process.exit(1);",
+      ].join("\n"),
+    );
+    fs.chmodSync(fake, 0o755);
+    test.skip(process.platform === "win32", "the stand-in yt-dlp is a Node script");
+
+    await control.getByRole("button", { name: "Settings" }).click();
+    const settings = control.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("tab", { name: "YouTube Downloader" }).click();
+    const input = settings.getByTestId("youtube-search-input");
+    await expect(input).toBeEnabled({ timeout: 30_000 });
+    await input.fill("amazing grace");
+    await input.press("Enter");
+
+    const results = settings.getByTestId("youtube-search-results");
+    const items = settings.getByTestId("youtube-search-item");
+    await expect(items).toHaveCount(20, { timeout: 30_000 });
+    await expect(items.first()).toContainText("amazing grace 1");
+    await expect(items.first()).toContainText("Channel 1");
+    await expect(items.first()).toContainText("3:21");
+
+    // Scrolled to its end, the list asks for the next page, like a browser's endless results.
+    await results.evaluate((el) => el.scrollTo({ top: el.scrollHeight }));
+    await expect(items).toHaveCount(40, { timeout: 30_000 });
+    await expect(items.nth(39)).toContainText("amazing grace 40");
+
+    // A pick looks it up right under the search, as pasting its link did; the link box is left alone.
+    await expect(settings.getByTestId("youtube-chosen-empty")).toBeVisible();
+    await items.nth(2).click();
+    await expect(items.nth(2)).toHaveAttribute("aria-pressed", "true");
+    await expect(settings.getByTestId("youtube-url-input")).toHaveValue("");
+    await expect(settings.getByTestId("youtube-preview-card")).toContainText("Picked v0000000003", { timeout: 30_000 });
+    await expect(settings.getByTestId("youtube-download-btn")).toBeEnabled();
+
+    // The search's refresh starts over: results, the chosen video and its lookup.
+    await settings.getByTestId("youtube-search-reset").click();
+    await expect(items).toHaveCount(0);
+    await expect(settings.getByTestId("youtube-preview-card")).toHaveCount(0);
+    await expect(settings.getByTestId("youtube-chosen-empty")).toBeVisible();
+    await expect(settings.getByTestId("youtube-url-input")).toHaveValue("");
+    await expect(settings.getByTestId("youtube-download-btn")).toBeDisabled();
+  });
+
+  test("a double-clicked BG goes on the screen by itself, and an overlay stays up over it, BLACK and LOGO", async ({ app }) => {
+    test.setTimeout(120_000);
+    const { control } = app;
+    await app.invoke("backgrounds:setup", { folder: path.join(app.profile, "Backgrounds") });
+
+    // An overlay to put up.
+    await app.openResources("Funciones", "Placas");
+    const overlaysPanel = control.getByRole("tabpanel", { name: "Overlays" });
+    await overlaysPanel.getByRole("button", { name: "Edit overlays", exact: true }).click();
+    const plateEditor = control.getByRole("dialog", { name: "Overlays" });
+    await plateEditor.getByRole("group", { name: "Title", exact: true }).first().getByRole("textbox").fill("Speaker Name");
+    await plateEditor.getByRole("button", { name: "Save", exact: true }).click();
+    await plateEditor.getByRole("button", { name: "Close" }).click();
+    await expect(plateEditor).toBeHidden();
+
+    // Nothing live: double-click a background in the BG popup.
+    await control.getByTestId("bg-picker-button").click();
+    const popover = control.getByTestId("bg-picker-popover");
+    await popover.locator('[data-bg-kind="image"]').first().dblclick();
+    const projector = await app.projector();
+    await expect(projector.locator("[data-stage-background-image] img")).toBeVisible();
+    await expect(app.liveColumn().getByText("Background", { exact: true }).first()).toBeVisible();
+    await control.keyboard.press("Escape");
+
+    // The overlay goes up over the background, and stays up over BLACK and LOGO.
+    await app.openResources("Funciones", "Placas");
+    await overlaysPanel.getByRole("listitem").first().dblclick();
+    await expect(projector.getByText("Speaker Name")).toBeVisible();
+    await control.getByRole("button", { name: "BLACK", exact: true }).click();
+    await expect(projector.getByText("Speaker Name")).toBeVisible();
+    await control.getByRole("button", { name: "LOGO", exact: true }).click();
+    await expect(projector.getByText("Speaker Name")).toBeVisible();
+  });
+
+  test("Take off air goes back to the chosen BG; Settings opens where it was left", async ({ app }) => {
+    test.setTimeout(120_000);
+    const { control } = app;
+    await app.invoke("backgrounds:setup", { folder: path.join(app.profile, "Backgrounds") });
+    await control.getByTestId("bg-picker-button").click();
+    await control.getByTestId("bg-picker-popover").locator('[data-bg-kind="image"]').first().click();
+    await control.keyboard.press("Escape");
+
+    await control.getByRole("tab", { name: "Songs" }).click();
+    const songsPanel = control.getByRole("tabpanel", { name: "Songs" });
+    await songsPanel.getByRole("button", { name: "New song" }).click();
+    const editor = control.getByRole("dialog", { name: "Songs" });
+    await editor.getByLabel("Title", { exact: true }).fill("Off Air");
+    await editor.getByLabel("Lyrics", { exact: true }).fill("[Verse 1]\nresting line");
+    await editor.getByRole("button", { name: "Save", exact: true }).click();
+    await editor.getByRole("button", { name: "Close" }).click();
+    await songsPanel.getByText("Off Air", { exact: true }).dblclick();
+    const projector = await app.projector();
+    await expect(projector.getByText("resting line")).toBeVisible();
+
+    // Off the air, the BG stays up on its own.
+    await app.liveColumn().getByRole("button", { name: "Take off air" }).first().click();
+    await expect(projector.getByText("resting line")).toHaveCount(0);
+    await expect(projector.locator("[data-stage-background-image] img")).toBeVisible();
+    await expect(app.liveColumn().getByText("Background", { exact: true }).first()).toBeVisible();
+
+    // Settings starts on Projection, then reopens on the last page within the session.
+    await control.getByRole("button", { name: "Settings" }).click();
+    const settings = control.getByRole("dialog", { name: "Settings" });
+    await expect(settings.getByRole("tab", { name: "Projection" })).toHaveAttribute("aria-selected", "true");
+    await settings.getByRole("tab", { name: "System" }).click();
+    await control.keyboard.press("Escape");
+    await expect(settings).toBeHidden();
+    await control.getByRole("button", { name: "Settings" }).click();
+    await expect(settings.getByRole("tab", { name: "System" })).toHaveAttribute("aria-selected", "true");
+  });
+
+  test("the verse's look has an outline like a song theme's", async ({ app }) => {
+    const { control } = app;
+    await control.getByRole("tab", { name: "Bible" }).click();
+    await control.getByRole("tabpanel", { name: "Bible" }).getByRole("button", { name: "Verse style" }).click();
+    const dialog = control.getByRole("dialog", { name: "Verse style" });
+    const verse = dialog.locator("p[dir='auto']").first();
+    const stroke = () => verse.evaluate((el) => parseFloat(getComputedStyle(el).getPropertyValue("-webkit-text-stroke-width")));
+    expect(await stroke()).toBe(0);
+    const outline = dialog.getByRole("switch", { name: "Outline", exact: true });
+    await outline.click();
+    await expect(outline).toBeChecked();
+    await expect.poll(stroke).toBeGreaterThan(0);
+    await expect(dialog.getByRole("group", { name: "Outline color" }).or(dialog.getByLabel("Outline color")).first()).toBeVisible();
+    await outline.click();
+    await expect.poll(stroke).toBe(0);
+  });
+
+  test("the live song list is one tight block per section, its slide's lines highlighted inside it", async ({ app }) => {
+    const { control } = app;
+    await control.getByRole("tab", { name: "Songs" }).click();
+    const songsPanel = control.getByRole("tabpanel", { name: "Songs" });
+    await songsPanel.getByRole("button", { name: "New song" }).click();
+    const editor = control.getByRole("dialog", { name: "Songs" });
+    await editor.getByLabel("Title", { exact: true }).fill("Blocks");
+    await editor
+      .getByLabel("Lyrics", { exact: true })
+      .fill("[Verse 1]\nline one\nline two\nline three\nline four\n\n[Chorus 1]\nchorus a\n\n[Chorus 2]\nchorus b");
+    await editor.getByRole("button", { name: "Save", exact: true }).click();
+    await editor.getByRole("button", { name: "Close" }).click();
+    await songsPanel.getByText("Blocks", { exact: true }).dblclick();
+    await app.projector();
+
+    const list = app.liveColumn().getByTestId("song-slide-list");
+    await expect(list).toBeVisible();
+    // Verse 1, Chorus 1, Chorus 2: three blocks, however many slides the verse makes.
+    await expect(list.locator(":scope > li")).toHaveCount(3);
+    await expect(list.locator('[data-live="true"]')).toHaveCount(1);
+    // The verse's lines sit in its block as written.
+    await expect(list.locator(":scope > li").first()).toContainText("line one");
+    await expect(list.locator(":scope > li").first()).toContainText("line four");
+    // Each block's tag sits above its lyrics.
+    await expect(list.locator('[data-section-start="true"]').nth(1)).toHaveText(/^C\s*chorus a$/);
+    // Holding C and tapping 2 is Chorus 2; the section buttons say so. A tap of C alone is Chorus 1, every time.
+    const sections = control.getByRole("group", { name: "Song sections" });
+    await expect(sections.getByRole("button", { name: "Chorus 2" }).locator("kbd")).toHaveText("C+2");
+    await expect(sections.getByRole("button", { name: /^Chorus(?! 2)/ }).locator("kbd")).toHaveText("C");
+    const live = () => app.liveColumn().getByTestId("song-slide-list").locator('[data-live="true"]');
+    await control.keyboard.down("c");
+    await control.keyboard.press("2");
+    await control.keyboard.up("c");
+    await expect(live()).toContainText("chorus b");
+    await control.keyboard.press("c");
+    await expect(live()).toContainText("chorus a");
+    await control.keyboard.press("c");
+    await expect(live()).toContainText("chorus a");
   });
 });

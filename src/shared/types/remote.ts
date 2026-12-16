@@ -28,6 +28,8 @@ export const REMOTE_DEFAULT_PORT = 9999;
 /** What is on the projector, as the phone needs it to drive it. */
 export type RemoteLive =
   | { kind: "none" }
+  /** The shared background on its own (owner, 2026-12-16). */
+  | { kind: "background"; name: string }
   | {
       kind: "song";
       songId: number;
