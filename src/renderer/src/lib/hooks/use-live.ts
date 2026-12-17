@@ -1,4 +1,5 @@
 import { useT } from "@renderer/lib/i18n/i18n-provider";
+import { useSettingsStore } from "@renderer/stores/settings.store";
 import { selectOutputMemo, useProjectionStore } from "@renderer/stores/projection.store";
 import { useDisplayStore } from "@renderer/stores/display.store";
 import { survivingAssetId, useProgramStore } from "@renderer/stores/program.store";
@@ -25,6 +26,7 @@ export function useLiveHeading(): string | null {
   const items = useProgramStore((s) => s.items);
   const activeItem = activeIndex !== null ? items[activeIndex] : undefined;
   const asset = useMediaAsset(liveAssetId(base));
+  const inputs = useSettingsStore((s) => s.settings["inputs.list"]);
 
   if (!base) return null;
 
@@ -45,6 +47,8 @@ export function useLiveHeading(): string | null {
       return base.song.title;
     case "background":
       return t("backgrounds.liveHeading");
+    case "input":
+      return inputs.find((input) => input.id === base.inputId)?.name ?? t("inputs.missing");
   }
 }
 

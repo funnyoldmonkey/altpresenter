@@ -16,6 +16,7 @@ import {
   readMediaAssetDrag,
   readOsFilesDrag,
   readOverlayPlateDrag,
+  readInputDrag,
   readSongDrag,
   readUtilitySceneDrag,
   sortPathsByKind,
@@ -158,6 +159,7 @@ export function SchedulePanel() {
     const draggedScene = readUtilitySceneDrag(e);
     const draggedPlate = readOverlayPlateDrag(e);
     const draggedSong = readSongDrag(e);
+    const draggedInput = readInputDrag(e);
     const osFiles = readOsFilesDrag(e);
     const targetIndex = dropTargetIndex(e);
     setDragOverIndex(null);
@@ -184,6 +186,10 @@ export function SchedulePanel() {
     }
     if (draggedSong !== null) {
       addItem({ kind: "song", songId: draggedSong, title: null }, targetIndex);
+      return;
+    }
+    if (draggedInput !== null) {
+      addItem({ kind: "input", inputId: draggedInput, title: null }, targetIndex);
       return;
     }
     const byKind = new Map<AssetKind, string[]>();

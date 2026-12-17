@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { SongDraft } from "@renderer/components/pages/songs/song-draft";
+import type { IconName } from "@renderer/components/ui/icon";
 
 export type SettingsSection =
   | "projection"
@@ -65,12 +66,28 @@ type UiStoreState = {
   setCloseGuard: (reasons: CloseGuardReasons | null) => void;
   /** Pre-filled New Song draft handed off from Lyrics Finder (opens the global New Song editor). */
   pendingNewSongDraft: Partial<SongDraft> | null;
+  /** Bumped for every draft handed over: a new one remounts the editor, so it never keeps the last one's text. */
+  newSongSession: number;
+  /** A draft handed over while the new-song editor is minimized with unsaved changes: waits for the operator. */
+  replacingNewSongDraft: Partial<SongDraft> | null;
   openNewSongWithDraft: (draft: Partial<SongDraft>) => void;
+  /** The operator's answer to `replacingNewSongDraft`: discard the minimized song for it, or keep the minimized one. */
+  answerReplacingNewSong: (replace: boolean) => void;
   clearPendingNewSongDraft: () => void;
   /** How many full-screen editors are open with unsaved changes: each
    *  `EditorScreen` counts itself in (`holdUnsavedEditor`), so a quit asks
    *  about them like it asks about the schedule (2026-11-06). */
   unsavedEditors: number;
+  /** The full-screen editors folded into the top bar (owner, 2026-12-17), in the order they were minimized: the first
+   *  sits next to GO LIVE, the later ones to its left. At most `MAX_MINIMIZED_EDITORS`. An editor is minimized while
+   *  its key is here; taking the key out shows it again. */
+  minimizedEditors: MinimizedEditor[];
+  minimizeEditor: (editor: MinimizedEditor) => void;
+  restoreEditor: (key: string) => void;
+  /** The editor closed (saved, discarded, or its parent let it go): its pill goes with it. */
+  forgetEditor: (key: string) => void;
+  /** What a minimized editor's pill says: its name and whether it has unsaved changes. */
+  updateMinimizedEditor: (key: string, meta: { label: string; dirty: boolean; busy?: boolean }) => void;
   /** Persistent session state for the global Presentation Editor modal (supports Minimize / Resume). */
   presentationEditor: {
     open: boolean;
@@ -106,7 +123,66 @@ type UiStoreState = {
  *  LOGO): closing silences it. */
 export type CloseGuardReasons = { unsaved: boolean; editor: boolean; onAir: boolean; sound: string | null };
 
+/** How many editors fit in the top bar at once (owner, 2026-12-17): past it, no editor offers to minimize. */
+export const MAX_MINIMIZED_EDITORS = 3;
+
+/** The keys of the editors that can be minimized. One per editor instance. */
+export const EDITOR_KEYS = {
+  presentation: "presentation",
+  song: "song",
+  newSong: "new-song",
+  songThemes: "song-themes",
+  verseStyle: "verse-style",
+  overlays: "overlays",
+  timerScenes: "timer-scenes",
+} as const;
+
+export type MinimizedEditor = {
+  key: string;
+  icon: IconName;
+  label: string;
+  dirty: boolean;
+  /** Working on its own while folded (the presentation editor's AI Builder). */
+  busy?: boolean;
+};
+
+const withoutEditor = (list: MinimizedEditor[], key: string): MinimizedEditor[] =>
+  list.some((editor) => editor.key === key) ? list.filter((editor) => editor.key !== key) : list;
+
 export const useUiStore = create<UiStoreState>((set) => ({
+  minimizedEditors: [],
+  minimizeEditor: (editor) =>
+    set((s) =>
+      s.minimizedEditors.length >= MAX_MINIMIZED_EDITORS || s.minimizedEditors.some((e) => e.key === editor.key)
+        ? s
+        : { minimizedEditors: [...s.minimizedEditors, editor] },
+    ),
+  restoreEditor: (key) =>
+    set((s) => {
+      const minimizedEditors = withoutEditor(s.minimizedEditors, key);
+      if (key !== EDITOR_KEYS.presentation) return minimizedEditors === s.minimizedEditors ? s : { minimizedEditors };
+      return {
+        minimizedEditors,
+        presentationEditor: s.presentationEditor.open ? { ...s.presentationEditor, minimized: false } : s.presentationEditor,
+        pendingPresentationRequest: null,
+      };
+    }),
+  forgetEditor: (key) =>
+    set((s) => {
+      const minimizedEditors = withoutEditor(s.minimizedEditors, key);
+      return minimizedEditors === s.minimizedEditors ? s : { minimizedEditors };
+    }),
+  updateMinimizedEditor: (key, meta) =>
+    set((s) => {
+      const current = s.minimizedEditors.find((e) => e.key === key);
+      if (!current) return s;
+      if (current.label === meta.label && current.dirty === meta.dirty && current.busy === meta.busy) return s;
+      return {
+        minimizedEditors: s.minimizedEditors.map((e) =>
+          e.key === key ? { ...e, label: meta.label, dirty: meta.dirty, ...(meta.busy !== undefined ? { busy: meta.busy } : {}) } : e,
+        ),
+      };
+    }),
   settingsSection: null,
   updateRedirectHighlight: false,
   lastSettingsSection: "projection",
@@ -128,7 +204,29 @@ export const useUiStore = create<UiStoreState>((set) => ({
   closeGuard: null,
   setCloseGuard: (closeGuard) => set({ closeGuard }),
   pendingNewSongDraft: null,
-  openNewSongWithDraft: (pendingNewSongDraft) => set({ settingsSection: null, pendingNewSongDraft }),
+  newSongSession: 0,
+  replacingNewSongDraft: null,
+  openNewSongWithDraft: (draft) =>
+    set((s) => {
+      const minimized = s.minimizedEditors.find((e) => e.key === EDITOR_KEYS.newSong);
+      if (s.pendingNewSongDraft !== null && minimized?.dirty) return { settingsSection: null, replacingNewSongDraft: draft };
+      return {
+        settingsSection: null,
+        pendingNewSongDraft: draft,
+        newSongSession: s.newSongSession + 1,
+        replacingNewSongDraft: null,
+        minimizedEditors: withoutEditor(s.minimizedEditors, EDITOR_KEYS.newSong),
+      };
+    }),
+  answerReplacingNewSong: (replace) =>
+    set((s) => {
+      const draft = s.replacingNewSongDraft;
+      if (!draft) return s;
+      const minimizedEditors = withoutEditor(s.minimizedEditors, EDITOR_KEYS.newSong);
+      return replace
+        ? { replacingNewSongDraft: null, pendingNewSongDraft: draft, newSongSession: s.newSongSession + 1, minimizedEditors }
+        : { replacingNewSongDraft: null, minimizedEditors };
+    }),
   clearPendingNewSongDraft: () => set({ pendingNewSongDraft: null }),
   unsavedEditors: 0,
   presentationEditor: {
@@ -165,10 +263,12 @@ export const useUiStore = create<UiStoreState>((set) => ({
         return {
           presentationEditor: { ...cur, minimized: false },
           pendingPresentationRequest: null,
+          minimizedEditors: withoutEditor(s.minimizedEditors, EDITOR_KEYS.presentation),
         };
       }
       if (!cur.dirty && !cur.aiBusy) {
         return {
+          minimizedEditors: withoutEditor(s.minimizedEditors, EDITOR_KEYS.presentation),
           presentationEditor: {
             open: true,
             minimized: false,
@@ -189,6 +289,7 @@ export const useUiStore = create<UiStoreState>((set) => ({
       const req = s.pendingPresentationRequest;
       if (!req) return s;
       return {
+        minimizedEditors: withoutEditor(s.minimizedEditors, EDITOR_KEYS.presentation),
         presentationEditor: {
           open: true,
           minimized: false,
@@ -204,22 +305,30 @@ export const useUiStore = create<UiStoreState>((set) => ({
     }),
   cancelSwitchPresentationEditor: () => set({ pendingPresentationRequest: null }),
   minimizePresentationEditor: () =>
-    set((s) =>
-      s.presentationEditor.open
-        ? { presentationEditor: { ...s.presentationEditor, minimized: true } }
-        : s,
-    ),
+    set((s) => {
+      const cur = s.presentationEditor;
+      if (!cur.open || s.minimizedEditors.length >= MAX_MINIMIZED_EDITORS) return s;
+      return {
+        presentationEditor: { ...cur, minimized: true },
+        minimizedEditors: [
+          ...withoutEditor(s.minimizedEditors, EDITOR_KEYS.presentation),
+          { key: EDITOR_KEYS.presentation, icon: "ppt", label: cur.title, dirty: cur.dirty, busy: cur.aiBusy },
+        ],
+      };
+    }),
   restorePresentationEditor: () =>
     set((s) =>
       s.presentationEditor.open
         ? {
             presentationEditor: { ...s.presentationEditor, minimized: false },
             pendingPresentationRequest: null,
+            minimizedEditors: withoutEditor(s.minimizedEditors, EDITOR_KEYS.presentation),
           }
         : { pendingPresentationRequest: null },
     ),
   closePresentationEditor: () =>
     set((s) => ({
+      minimizedEditors: withoutEditor(s.minimizedEditors, EDITOR_KEYS.presentation),
       presentationEditor: {
         ...s.presentationEditor,
         open: false,

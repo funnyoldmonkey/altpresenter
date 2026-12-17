@@ -64,7 +64,7 @@ Pre-built installers are published automatically via GitHub Releases from [`funn
 - **Phone Remote (Settings › Remote):** Scan a QR code and run the projection from a phone on the church's network — what's live (with an optional projector picture), **Prev / Next / BLACK / LOGO / LIVE / held STOP**, and **Schedule**, **Bible** (typed references and verse ranges), **Songs** (tap the lyrics to jump), **Media** (with video/audio transport) and **Functions** (timers and overlays). Picks wait in a **Ready** card and only a labelled **GO LIVE** sends them, through the PC's own GO LIVE; off by default, paired phones only, settings stay on the PC.
 - **Built-In Image Finder (Pixabay):** **Settings › Image Finder** (directly below **Lyrics Finder**) works out of the box with a built-in default Pixabay API key (while still letting operators save their own free key or **Restore default** anytime), shows up to **10 landscape, safe-search matches** per search, and lets you select one or more and download them straight into your **Images** folder (**Media › Images**) or your **Backgrounds** folder (top-bar **`BG`** popup) — you choose which. Images are saved at projector-friendly sizes (up to 1920 px wide), and images you already downloaded are skipped instead of duplicated.
 - **Built-In Motion BG Finder (Pixabay):** **Settings › Motion BG Finder** (directly below **Image Finder**) uses the same built-in or custom Pixabay key to search free **motion graphics** (no filmed footage), up to **10 landscape clips** per search, and downloads one or more straight into your **Backgrounds** folder at about **1080p** (H.264 MP4) with live progress, ready to loop from the top-bar **`BG`** popup.
-- **Unified Song Style, Automatic Lyrics Finder & Compact Lyric Lists:** Auto-structures verses and choruses, scales typography uniformly across every slide of a song, includes **Settings › Lyrics Finder** directly above **Image Finder** (searches automatically in the background by **Song title** or **Part of lyrics**, lists up to 10 matches with title/artist for click-to-preview auto-sectioned lyrics and 1-click **New Song** pre-fill, plus an **Open Ultimate Guitar** browser fallback and chord-sheet paste cleaner), displays songs as compact EasyWorship-style text rows in **Preview** and **Live** (`V1`, `C`, etc. shown once per contiguous section with color-coded section bars, no slide-number clutter, and 16:9 visual cards retained inside the Song Editor), lets you customize typography, margins, outline, slide fade, translation styling, and CCLI footers in one **Song Style** editor (under the Songs palette icon), adds an eye toggle (`T`) to hide/show lyrics over the active background, displays live keyboard shortcut badges (`V1 [1]`, `C [C]`, `B [P]`, `PC [R]`, `I [I]`, `E [F]`), supports CCLI CSV reporting, and imports from **EasyWorship**, **OpenLP**, **OpenLyrics**, **SongSelect (`.txt`)**, and **ChordPro**.
+- **Unified Song Style, Automatic Lyrics Finder & Compact Lyric Lists:** Auto-structures verses and choruses, scales typography uniformly across every slide of a song, includes **Settings › Lyrics Finder** directly above **Image Finder** (searches automatically in the background by **Song title** or **Part of lyrics**, lists up to 10 matches with title/artist for click-to-preview auto-sectioned lyrics and 1-click **New Song** pre-fill, plus an **Open Ultimate Guitar** browser fallback and chord-sheet paste cleaner), displays songs as compact EasyWorship-style text rows in **Preview** and **Live** (`V1`, `C`, etc. shown once per contiguous section with color-coded section bars, no slide-number clutter, and 16:9 visual cards retained inside the Song Editor), lets you customize typography, margins, outline, slide fade, and CCLI footers in one **Song Style** editor (under the Songs palette icon), adds an eye toggle (`T`) to hide/show lyrics over the active background, displays live keyboard shortcut badges (`V1 [V]`, `V2 [V+2]`, `C [C]`, `B [P]`, `PC [R]`, `I [I]`, `E [F]`), supports CCLI CSV reporting, and imports from **EasyWorship**, **OpenLP**, **OpenLyrics**, **SongSelect (`.txt`)**, and **ChordPro**.
 
 ### Stage Display, Broadcast NDI® & Reliability
 - **Musician Stage Screen:** Dedicated third-screen layout displaying current/next lyrics with chords, clock, countdowns, and stage alerts.
@@ -102,11 +102,36 @@ While a song is **LIVE**, press a key to jump directly to a section (shortcut ba
 ### Multi-Verse Scripture & Managing Backgrounds
 
 - **Multi-Verse Selection (Bible Tab, Preview, and Live):** Click a starting verse, then hold **`Shift` + Click** another verse in the same chapter to select the full consecutive range (or **`Shift` + Double-Click** to project it immediately). You can also type ranges directly in the reference box (e.g., `John 3:16-18`, or `1-5` inside the currently open chapter) and double-click inside an already-selected range without collapsing it.
+- **Cameras & Capture Devices (Functions › Inputs):** Add a camera or capture card, show it full screen with its sound, put it in the schedule, or use it as a live **BG** behind songs, Scripture and timers.
+- **Minimize Any Editor:** Song, Song style, Verse style, Overlays, Timer scenes and Presentation editors fold into the top bar (up to 3) while you run the service, and come back exactly as you left them.
 - **Persistent Backgrounds (`BG`):** Open the **`BG`** popup from the top bar at any time to switch between **None (Black)**, any still image (**`IMG`**), or any looping video (**`VIDEO`**) stored in your **Backgrounds** folder. Click the folder icon in **`BG`** to drop in new files and click **Refresh** to load them right away. **Double-click** a background to show it on the screen by itself — even with nothing live — and songs, verses and timers then draw over it without it restarting.
 
 ---
 
 ## Changelog
+
+### `v1.0.25`
+
+**Inputs (Cameras & Capture Devices), Minimize Every Editor, Tidier Presentation Editor, Per-Row Mute & No Song Translations**
+
+- **Functions › Inputs (Cameras & Capture Devices):**
+  - *Before:* The Inputs tab only said it was in development.
+  - *Now:* Click **+** to add a camera or capture card connected to the computer, name it, and choose **Fill** or **Fit**, the **Quality** (**Best** by default, or **1080p** / **720p** for an older computer), and its **Sound** (the device's own, none, or another sound device). Each input shows its live picture. Click it to put it in PREVIEW, and press **GO LIVE** (or double-click) to show it full screen with its sound through the LIVE output. **BLACK** and **LOGO** only cover it, and its LIVE row has its own mute. **Add to schedule** (or dragging the input onto the schedule) puts it in the order of service, and it also goes live from the Phone Remote. Inputs are deleted like every other list: the trash icon, tick them, **Delete**.
+  - **As a background:** with **Use as background** on (the default), the input appears in the **BG** popup right after **None**, with a live picture and an **Input** badge. Songs, Scripture and timers then draw over the camera, which stays silent there. Double-click it to show the camera on its own. Turning the switch off takes it out of the popup.
+  - **Unplugged:** the input stays chosen, the projector shows black under the lyrics, and the operator gets a warning. Plugged back in, the picture comes back by itself and the input is listed in the BG popup again.
+  - **In use by another app:** like a file Windows won't delete while it's open, a capture device can only be used by one program at a time (all of AltPresenter's windows count as one). If OBS, Zoom or the card's own software has it, the projector shows black while the PREVIEW/LIVE monitors show a red **Camera in use by another app** note, a toast says so once, and the Inputs list marks it **In use by another app**. AltPresenter keeps trying every few seconds, so closing the other app brings the picture back by itself.
+- **Minimize Every Editor:**
+  - *Before:* Only the Presentation Editor could be minimized, with a **Minimize** button.
+  - *Now:* The Song editor (new or edit), Song style, Verse style, Overlays and Timer scenes minimize too, with just a downward chevron. Each minimized editor becomes a pill in the top bar. The first one sits next to **GO LIVE** and later ones go to its left, above the Preview column, with up to **3** at once (the chevron hides when the bar is full). Click a pill to come back exactly where you left off. Opening a different song while one is minimized with unsaved changes asks first.
+- **Presentation Editor › Insert Sidebar & Floating AI Builder:**
+  - *Before:* The top bar was crowded with Add text, Shape, Add image, Templates and AI Builder, and the sidebar repeated most of them under **Slide actions** (shown only when nothing was selected).
+  - *Now:* The top bar keeps only Close, Minimize, the title, Undo/Redo and Save. A new **Insert** section at the top of the right sidebar is always there, even with something selected. It holds text box, box, rounded box, circle, line, **Image from App Media**, **Image from computer** and **Template slides**. Duplicate and delete slide stay in the slide rail. **AI Builder** is a floating button at the bottom centre of the canvas that steps aside while its panel is open.
+- **LIVE › Mute Each Row:**
+  - *Before:* With the volume strips on, a live video's sound could only be silenced by pausing it.
+  - *Now:* Every LIVE row (video, a slide's clip, each audio track, a camera) has its own mute button, so sounds can play together or be silenced one by one.
+- **Songs › No Translations:**
+  - *Before:* The song editor had a Translation tab, song style had a Translation group, and the LIVE row had an Original/Both/Translation picker.
+  - *Now:* All three are gone and songs always show their own lyrics. A translation that an imported song file carried stays stored with the song, so it is never lost, but it is never shown. Bible **Parallel** (two versions side by side) is unchanged.
 
 ### `v1.0.24`
 
@@ -487,11 +512,11 @@ npm.cmd run build
 
 Releases are automated via [`.github/workflows/release.yml`](.github/workflows/release.yml):
 
-1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.24`).
+1. Update `"version"` in `package.json` and `package-lock.json` (for example, `1.0.25`).
 2. Commit and push to `main`, then push a matching tag:
    ```bash
-   git tag v1.0.24
-   git push origin v1.0.24
+   git tag v1.0.25
+   git push origin v1.0.25
    ```
 3. GitHub Actions validates that the tag matches `package.json`, builds Windows (`AltPresenter-win-x64.exe` + `latest.yml` + `.blockmap`) and macOS (`AltPresenter-mac-arm64.dmg` + `latest-mac.yml` + `.blockmap`) in parallel, and publishes the GitHub Release marked **Latest** so installed copies receive the in-app update notification.
 

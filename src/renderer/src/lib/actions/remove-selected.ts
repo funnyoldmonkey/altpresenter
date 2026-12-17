@@ -24,6 +24,8 @@ function showsItem(base: BaseContent | null, item: ProgramItemDTO): boolean {
       return base?.kind === "utility" && base.sceneId === item.utilitySceneId;
     case "song":
       return base?.kind === "song" && base.songId === item.songId;
+    case "input":
+      return base?.kind === "input" && base.inputId === item.inputId;
     case "plate":
       return false;
   }

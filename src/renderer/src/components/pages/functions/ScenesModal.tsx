@@ -1,4 +1,5 @@
 import { useEffect, useState, type DragEvent } from "react";
+import { EDITOR_KEYS } from "@renderer/stores/ui.store";
 import { useT } from "@renderer/lib/i18n/i18n-provider";
 import { ConfirmModal } from "@renderer/components/shared/modal";
 import { EditorScreen, EditorStage, useEditorDraft } from "@renderer/components/shared/editor-screen";
@@ -271,6 +272,7 @@ export function ScenesModal({ onOpenChange, open }: { onOpenChange: (open: boole
               }
             : undefined
         }
+        minimize={{ key: EDITOR_KEYS.timerScenes, icon: "timer" }}
         onClose={() => leaveEditing(() => onOpenChange(false))}
         open={open}
         save={

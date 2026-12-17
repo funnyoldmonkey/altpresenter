@@ -20,7 +20,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.24")).toBeVisible();
+  await expect(dialog.getByText("v1.0.25")).toBeVisible();
   await expect(dialog.getByText("Free and open-source, for every church.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -55,7 +55,7 @@ test.describe("Update checker", () => {
     "",
     "- **Even Faster Updates:** Upcoming improvement ready to download.",
     "",
-    "### `v1.0.24`",
+    "### `v1.0.25`",
     "",
     "**Auto-Scanned OpenRouter :free Models & Consistency Ranking**",
     "",
@@ -115,7 +115,7 @@ test.describe("Update checker", () => {
       "new",
     );
     await expect(changelogPanel.locator('[data-changelog-version="9.9.9"]')).toContainText("New");
-    await expect(changelogPanel.locator('[data-changelog-version="1.0.24"]')).toHaveAttribute(
+    await expect(changelogPanel.locator('[data-changelog-version="1.0.25"]')).toHaveAttribute(
       "data-changelog-status",
       "current",
     );
@@ -242,7 +242,7 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-    await expect(splash.getByText("v1.0.24")).toBeVisible();
+    await expect(splash.getByText("v1.0.25")).toBeVisible();
     await expect(splash.getByText("Live Projection")).toHaveCount(0);
     await expect(splash.getByText("Stage & NDI®")).toHaveCount(0);
     await expect(splash.getByText("Free and open-source, for every church.")).toBeVisible();
@@ -2547,20 +2547,23 @@ test.describe("v1.0.21 & v1.0.22: 50 Presentation Templates, Shapes, Lines, Grad
     await expect(editor.getByTestId("ppt-editor-slide-thumb")).toHaveCount(3);
     await editor.getByTestId("ppt-editor-title").fill("Easter Worship");
 
+    // The top bar keeps only Close, Minimize, the title, Undo/Redo and Save; everything that adds is in «Insert».
+    await expect(editor.getByTestId("ppt-editor-insert")).toBeVisible();
+    await expect(editor.locator("header").getByRole("button", { name: /Shape|Add image|Templates|AI Builder/ })).toHaveCount(0);
+    await expect(editor.getByText("Slide actions", { exact: true })).toHaveCount(0);
+
     // Add a Rounded Box and a Line on Slide 1
-    await editor.getByTestId("ppt-editor-add-shape").click();
     await editor.getByTestId("ppt-add-shape-roundRect").click();
     await expect(editor.getByTestId("ppt-canvas-el-shape-roundRect").last()).toBeVisible();
 
     // Send the newly added Rounded Box to Back
     await editor.getByTestId("ppt-arrange-back").click();
 
-    await editor.getByTestId("ppt-editor-add-shape").click();
+    // «Insert» stays there with the box still selected.
     await editor.getByTestId("ppt-add-shape-line").click();
     await expect(editor.getByTestId("ppt-canvas-el-shape-line").last()).toBeVisible();
 
     // Add CrossBanner.png via the App Media picker
-    await editor.getByTestId("ppt-editor-add-image").click();
     await editor.getByTestId("ppt-add-image-media").click();
     const mediaPicker = control.getByTestId("ppt-media-picker-modal");
     await expect(mediaPicker).toBeVisible();
@@ -2578,7 +2581,6 @@ test.describe("v1.0.21 & v1.0.22: 50 Presentation Templates, Shapes, Lines, Grad
     await editor.getByTestId("ppt-bg-mode-gradient").click();
 
     // Add nested subfolder image via App Media picker and verify folder badge renders
-    await editor.getByTestId("ppt-editor-add-image").click();
     await editor.getByTestId("ppt-add-image-media").click();
     const nestedPicker = control.getByTestId("ppt-media-picker-modal");
     await expect(nestedPicker).toBeVisible();
@@ -2604,10 +2606,12 @@ test.describe("v1.0.21 & v1.0.22: 50 Presentation Templates, Shapes, Lines, Grad
     await resetRotBtn.click();
     await expect(resetRotBtn).toHaveCount(0);
 
-    // Verify multi-line AI Presentation Builder drawer toggles, pre-prompt chips, and multi-line sermon outline input
+    // Verify multi-line AI Presentation Builder drawer toggles, pre-prompt chips, and multi-line sermon outline input.
+    // Its button floats over the canvas and steps aside while the panel is open.
     await editor.getByTestId("ppt-editor-ai-btn").click();
     const aiPanel = editor.getByTestId("ppt-ai-panel");
     await expect(aiPanel).toBeVisible();
+    await expect(editor.getByTestId("ppt-editor-ai-btn")).toHaveCount(0);
     await expect(aiPanel.getByTestId("ppt-ai-chip-auto")).toHaveText("Outline (auto template)");
     await expect(aiPanel.getByTestId("ppt-ai-chip-current")).toHaveText("Outline (current template)");
     await expect(aiPanel.getByTestId("ppt-ai-chip-duplicate")).toHaveText("Duplicate & edit");
@@ -2919,5 +2923,211 @@ test.describe("v1.0.24: YouTube search, BG on its own, overlays over everything,
     await expect(live()).toContainText("chorus a");
     await control.keyboard.press("c");
     await expect(live()).toContainText("chorus a");
+  });
+});
+
+test.describe("v1.0.25: minimize every editor, Inputs (cameras), row mutes, no translations", () => {
+  test.use({ appLocale: "en" });
+
+  test("editors fold into the top bar, three at most, the first next to GO LIVE, each back as it was", async ({ app }) => {
+    test.setTimeout(120_000);
+    const { control } = app;
+    const pills = control.getByTestId("minimized-editor-pill");
+
+    // Song style, from the Songs tab.
+    await control.getByRole("tab", { name: "Songs" }).click();
+    await control.getByRole("tabpanel", { name: "Songs" }).getByRole("button", { name: "Song style" }).click();
+    const songStyle = control.getByRole("dialog", { name: "Song style" });
+    await expect(songStyle.getByTestId("editor-minimize")).toHaveAccessibleName("Minimize");
+    await expect(songStyle.getByTestId("editor-minimize")).toHaveText("");
+    await songStyle.getByTestId("editor-minimize").click();
+    await expect(songStyle).toBeHidden();
+    await expect(pills).toHaveCount(1);
+
+    // A new song, half typed.
+    await control.getByRole("tabpanel", { name: "Songs" }).getByRole("button", { name: "New song" }).click();
+    const songEditor = control.getByRole("dialog", { name: "Songs" });
+    await songEditor.getByLabel("Title", { exact: true }).fill("Half Typed");
+    await songEditor.getByLabel("Lyrics", { exact: true }).fill("[Verse 1]\nnot finished");
+    await songEditor.getByTestId("editor-minimize").click();
+    await expect(songEditor).toBeHidden();
+
+    // Verse style, from the Bible tab.
+    await control.getByRole("tab", { name: "Bible" }).click();
+    await control.getByRole("tabpanel", { name: "Bible" }).getByRole("button", { name: "Verse style" }).click();
+    const verseStyle = control.getByRole("dialog", { name: "Verse style" });
+    await verseStyle.getByTestId("editor-minimize").click();
+    await expect(pills).toHaveCount(3);
+
+    // The first minimized sits next to GO LIVE: rightmost.
+    const xs = await pills.evaluateAll((els) => els.map((el) => [el.getAttribute("data-minimized-editor"), el.getBoundingClientRect().x] as const));
+    const byX = [...xs].sort((a, b) => b[1] - a[1]).map(([key]) => key);
+    expect(byX).toEqual(["song-themes", "song", "verse-style"]);
+
+    // Three up: the next editor offers no minimize.
+    await app.openResources("Funciones");
+    await control.getByRole("tab", { name: "Overlays" }).click();
+    await control.getByRole("tabpanel", { name: "Overlays" }).getByRole("button", { name: "Edit overlays", exact: true }).click();
+    const overlays = control.getByRole("dialog", { name: "Overlays" });
+    await expect(overlays).toBeVisible();
+    await expect(overlays.getByTestId("editor-minimize")).toHaveCount(0);
+    await overlays.getByRole("button", { name: "Close" }).click();
+
+    // While folded, the keys work: BLACK.
+    await control.keyboard.press("b");
+    await expect(control.getByRole("button", { name: "BLACK", exact: true })).toHaveAttribute("aria-pressed", "true");
+    await control.keyboard.press("b");
+
+    // «New song» while the minimized one has changes asks; «Resume minimized» brings it back, not a blank song.
+    await control.getByRole("tab", { name: "Songs" }).click();
+    await control.getByRole("tabpanel", { name: "Songs" }).getByRole("button", { name: "New song" }).click();
+    await expect(control.getByText("Replace the minimized song?")).toBeVisible();
+    await control.getByRole("button", { name: "Resume minimized" }).click();
+    await expect(songEditor).toBeVisible();
+    await expect(songEditor.getByLabel("Title", { exact: true })).toHaveValue("Half Typed");
+    await expect(songEditor.getByLabel("Lyrics", { exact: true })).toHaveValue("[Verse 1]\nnot finished");
+    await expect(pills).toHaveCount(2);
+    // No translation tab any more.
+    await expect(songEditor.getByRole("tab", { name: "Translation" })).toHaveCount(0);
+    await songEditor.getByRole("button", { name: "Close" }).click();
+    await control.getByRole("button", { name: "Discard" }).last().click();
+    await expect(songEditor).toBeHidden();
+    await expect(pills).toHaveCount(2);
+    await control.locator('[data-minimized-editor="song-themes"]').click();
+    await expect(songStyle).toBeVisible();
+    await expect(songStyle.getByText("Translation", { exact: true })).toHaveCount(0);
+  });
+});
+
+test.describe("v1.0.25: Inputs with a camera", () => {
+  test.use({ appLocale: "en", chromiumArgs: ["--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream"] });
+
+  test("an input goes to PREVIEW, live full screen, into the BG popup and the schedule", async ({ app }) => {
+    test.setTimeout(120_000);
+    const { control } = app;
+    // LIVE through a chosen output, not the default: the camera's silent picture once made it fall back for everyone.
+    const outputs = await control.evaluate(async () =>
+      (await navigator.mediaDevices.enumerateDevices())
+        .filter((d) => d.kind === "audiooutput" && d.deviceId !== "default")
+        .map((d) => ({ label: d.label, deviceId: d.deviceId })),
+    );
+    const chosen = outputs[0]!;
+    await app.invoke("settings:set", { "audio.output.live": chosen });
+    await control.reload();
+    await expect(control.getByRole("button", { name: "GO LIVE", exact: true })).toBeVisible();
+    await app.openResources("Funciones");
+    await control.getByRole("tab", { name: "Inputs" }).click();
+    const panel = control.getByRole("tabpanel", { name: "Inputs" });
+    await expect(panel.getByText("No inputs yet")).toBeVisible();
+
+    await panel.getByTestId("inputs-add").click();
+    const dialog = control.getByRole("dialog", { name: "New input" });
+    await expect(dialog).toBeVisible();
+    await dialog.getByRole("textbox", { name: "Name", exact: true }).fill("Main Camera");
+    // Its sound from another device (the fake camera has no microphone of its own): a beep.
+    await dialog.getByRole("combobox", { name: "Sound" }).click();
+    await control.getByRole("option", { name: "Fake Audio Input 1" }).click();
+    await dialog.getByTestId("input-dialog-save").click();
+    await expect(dialog).toBeHidden();
+    const row = panel.locator("[data-input-row]");
+    await expect(row).toHaveCount(1);
+    await expect(row).toContainText("Main Camera");
+    await expect(row.getByTestId("input-use-as-bg")).toBeChecked();
+    // Its thumbnail is the camera, moving.
+    await expect
+      .poll(() => row.locator("video").evaluate((v: HTMLVideoElement) => v.videoWidth))
+      .toBeGreaterThan(0);
+
+    // PREVIEW, then GO LIVE.
+    await row.click();
+    await expect(app.previewColumn()).toContainText("Main Camera");
+    await expect
+      .poll(() => app.previewColumn().locator('video[data-input-layer="main"]').evaluate((v: HTMLVideoElement) => v.videoWidth))
+      .toBeGreaterThan(0);
+    await control.keyboard.press("Enter");
+    const projector = await app.projector();
+    const live = projector.locator('video[data-input-layer="main"]');
+    await expect(live).toHaveAttribute("data-input-visible", "true");
+    await expect.poll(() => live.evaluate((v: HTMLVideoElement) => v.videoWidth)).toBeGreaterThan(0);
+    // On top of the stage, not under an empty scene layer: what is at the middle of the projector is the camera.
+    expect(
+      await live.evaluate((v: HTMLVideoElement) => {
+        const box = v.getBoundingClientRect();
+        v.style.pointerEvents = "auto";
+        const top = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+        v.style.pointerEvents = "";
+        return top === v;
+      }),
+    ).toBe(true);
+    // And still there seconds later: the level meter used to stop the camera's own tracks (black after a blink).
+    await projector.waitForTimeout(2_500);
+    expect(await live.evaluate((v: HTMLVideoElement) => (v.srcObject as MediaStream | null)?.getVideoTracks()[0]?.readyState)).toBe("live");
+    // Its sound plays, on its own element, and reaches LIVE's meter.
+    const sound = projector.locator("audio[data-input-sound]");
+    expect(
+      await sound.evaluate((a: HTMLAudioElement) => ({
+        muted: a.muted,
+        track: (a.srcObject as MediaStream | null)?.getAudioTracks()[0]?.readyState,
+      })),
+    ).toEqual({ muted: false, track: "live" });
+    // Through the chosen output, and nobody's output moved to the default.
+    await expect.poll(() => sound.evaluate((a: HTMLAudioElement) => a.sinkId)).toBe(chosen.deviceId);
+    await expect(control.getByText("can't be used")).toHaveCount(0);
+    await expect
+      .poll(async () => {
+        const levels = await control.locator("canvas[data-level-db-l]").evaluateAll((els) => els.map((e) => e.getAttribute("data-level-db-l")));
+        return levels.some((level) => level !== null && level !== "-inf");
+      })
+      .toBe(true);
+    await expect(app.liveColumn().getByText("Main Camera").first()).toBeVisible();
+    // Its row has its own mute.
+    await expect(app.liveColumn().getByTestId("media-row-mute")).toBeVisible();
+
+    // BLACK covers it, never closes it.
+    await control.getByRole("button", { name: "BLACK", exact: true }).click();
+    await expect(live).toHaveCount(1);
+    await expect(live).not.toHaveAttribute("data-input-visible", "true");
+    await control.getByRole("button", { name: "BLACK", exact: true }).click();
+    await expect(live).toHaveAttribute("data-input-visible", "true");
+
+    // The BG popup lists it after None, with its badge; double-click shows it on its own.
+    await control.getByTestId("bg-picker-button").click();
+    const popover = control.getByTestId("bg-picker-popover");
+    const tile = popover.locator('[data-bg-kind="input"]');
+    await expect(tile).toHaveCount(1);
+    await expect(tile).toContainText("Main Camera");
+    await expect(tile.locator('[data-bg-badge="input"]')).toHaveText("Input");
+    const order = await popover.locator("button[data-testid^='bg-tile']").evaluateAll((els) => els.map((el) => el.getAttribute("data-testid")));
+    expect(order[0]).toBe("bg-tile-none");
+    expect(order[1]).toMatch(/^bg-tile-input-/);
+    await tile.dblclick();
+    await expect(projector.locator('video[data-input-layer="background"]')).toHaveAttribute("data-input-visible", "true");
+    await control.keyboard.press("Escape");
+
+    // Into the schedule: the button, and a drag.
+    await row.click();
+    await panel.getByTestId("inputs-add-to-schedule").click();
+    const schedule = control.locator("section").filter({ has: control.getByRole("heading", { name: "Schedule" }) });
+    await expect(schedule.getByText("Main Camera")).toHaveCount(1);
+    await row.dragTo(schedule.getByText("Main Camera"));
+    await expect(schedule.getByText("Main Camera")).toHaveCount(2);
+
+    // Its switch off: gone from the popup, and the BG goes back to none.
+    await row.getByTestId("input-use-as-bg").click();
+    await expect(row.getByTestId("input-use-as-bg")).not.toBeChecked();
+    await control.getByTestId("bg-picker-button").click();
+    await expect(popover.locator('[data-bg-kind="input"]')).toHaveCount(0);
+    await expect(popover.getByTestId("bg-tile-none")).toHaveClass(/border-primary/);
+    await control.keyboard.press("Escape");
+
+    // Deleted like every other list: the trash (the previewed one already ticked), Delete, confirm.
+    await panel.getByTestId("inputs-delete-mode").click();
+    await expect(panel.getByTestId("select-delete-submit")).toHaveText("Delete (1)");
+    // With one input it is already all of them: «Select all» reads «Clear».
+    await expect(panel.getByTestId("select-delete-all")).toHaveText("Clear");
+    await panel.getByTestId("select-delete-submit").click();
+    await control.getByRole("button", { name: "Delete", exact: true }).last().click();
+    await expect(row).toHaveCount(0);
+    await expect(panel.getByText("No inputs yet")).toBeVisible();
   });
 });

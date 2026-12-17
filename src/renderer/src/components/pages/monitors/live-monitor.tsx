@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { useInputNotices } from "@renderer/lib/hooks/use-input-notices";
 import { useT } from "@renderer/lib/i18n/i18n-provider";
 import { Monitor } from "@renderer/components/ui";
 import { OutputView } from "@renderer/components/shared/output-view";
@@ -23,6 +24,7 @@ import { useLiveVideoPoster } from "@renderer/lib/hooks/use-live-video-poster";
  * Unless `monitors.liveVideoMotion` is off: then no copy is decoded here at
  * all, and the stage shows the video's thumbnail under a notice saying why. */
 export function LiveMonitor() {
+  const inputNotices = useInputNotices();
   const t = useT();
   // selectOutputMemo keeps object identity stable across unrelated store
   // updates, so the default comparator is enough here — without it,
@@ -101,6 +103,7 @@ export function LiveMonitor() {
       <OutputView
         // A slide or a picture is shown, not played: said as what it is (2026-11-10 review, agent5-08).
         errorLabel={output.kind === "slide" || output.kind === "image" ? t("media.showError") : t("media.loadError")}
+        inputNotices={inputNotices}
         liveVideoStatus={liveVideoStatus}
         mode="monitor"
         noticeDetail={

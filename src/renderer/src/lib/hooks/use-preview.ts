@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { inputFeed, type VideoInput } from "@shared/types/inputs";
 import { bibleVersionLabel, parallelAt, useBibleStore } from "@renderer/stores/bible.store";
 import { passageReference, passageText, type BibleProjectedVerse } from "@shared/types/bible";
 import { scheduleItemParallel, type BibleScheduleItem } from "@renderer/lib/actions/bible";
@@ -93,7 +94,9 @@ export type PreviewContent =
     }
   | { kind: "utility"; scene: UtilityScene }
   | { kind: "plate"; plate: Plate }
-  | { kind: "song"; song: Song; resolved: ResolvedSong; theme: SongTheme };
+  | { kind: "song"; song: Song; resolved: ResolvedSong; theme: SongTheme }
+  /** A camera or capture device; `null` input: its row is gone (a schedule row that outlived it). */
+  | { kind: "input"; input: VideoInput };
 
 export function usePreviewContent(): PreviewContent | null {
   const target = usePreviewStore((s) => s.target);
@@ -108,6 +111,11 @@ export function usePreviewContent(): PreviewContent | null {
   const songs = useSongStore((s) => s.songs);
   const songStyle = useSettingsStore((s) => s.settings["songs.style"]);
   const license = useSettingsStore((s) => s.settings["songs.ccliLicense"]);
+  const inputs = useSettingsStore((s) => s.settings["inputs.list"]);
+  const inputContent = (id: string): PreviewContent | null => {
+    const input = inputs.find((candidate) => candidate.id === id);
+    return input ? { kind: "input", input } : null;
+  };
   const songContent = (id: number): PreviewContent | null => {
     const song = findSong(songs, id);
     if (!song) return null;
@@ -160,6 +168,8 @@ export function usePreviewContent(): PreviewContent | null {
   }
 
   if (target.kind === "song") return songContent(target.songId);
+
+  if (target.kind === "input") return inputContent(target.inputId);
 
   if (target.kind === "asset") {
     if (!directAsset) return null;
@@ -214,6 +224,8 @@ export function usePreviewContent(): PreviewContent | null {
     }
     case "song":
       return songContent(scheduleItem.songId);
+    case "input":
+      return inputContent(scheduleItem.inputId);
   }
 }
 
@@ -259,6 +271,13 @@ function usePreviewOutputWithoutPlates(content: PreviewContent | null): Projecti
           posterUrl: assetThumbUrl(activeBackground.assetId, ""),
         }
       : undefined;
+  // A camera as the BG, under a previewed song, verse or timer as it will be in the room — silent.
+  const inputs = useSettingsStore((s) => s.settings["inputs.list"]);
+  const bgInput =
+    activeBackground.kind === "input" ? inputs.find((candidate) => candidate.id === activeBackground.inputId) : undefined;
+  const previewBgInput: ProjectionOutput["inputFeed"] = bgInput
+    ? { feed: inputFeed(bgInput, false), role: "background", volume: 0 }
+    : undefined;
   const deckEntry = useDeckStore((s) => (content?.kind === "deck" ? s.byAssetId[content.assetId] : undefined));
   const playableUrl = usePlayableAssetUrl(content?.kind === "media" ? content.asset.id : null);
   // The size the projector will get: the same measurement, the same cache.
@@ -351,6 +370,7 @@ function usePreviewOutputWithoutPlates(content: PreviewContent | null): Projecti
         ...bibleOutputFor(content, bibleStyle),
         ...(previewStageBgImage !== null ? { stageBackgroundImage: previewStageBgImage } : {}),
         ...(previewStageVideo ? { songVideo: previewStageVideo } : {}),
+        ...(previewBgInput ? { inputFeed: previewBgInput } : {}),
         videoUnderlay: null,
         slideVideo: null,
         plates: [],
@@ -359,6 +379,17 @@ function usePreviewOutputWithoutPlates(content: PreviewContent | null): Projecti
     case "plate":
       // Drawn over the live stage by `usePreviewOutput`, never from here.
       return null;
+    case "input":
+      // The camera as it will be live, at PREVIEW's own volume: heard only because `PreviewMonitor` passes `audible`,
+      // like a previewed video.
+      return {
+        kind: "input",
+        inputFeed: { feed: inputFeed(content.input, true), role: "main", volume },
+        videoUnderlay: null,
+        slideVideo: null,
+        plates: [],
+        transition: INSTANT_TRANSITION,
+      };
     case "song":
       // Nothing until the song is measured — a frame, the first time — so the
       // monitor never shows it at a size the projector will not use.
@@ -375,6 +406,7 @@ function usePreviewOutputWithoutPlates(content: PreviewContent | null): Projecti
         ),
         ...(previewStageBgImage !== null ? { stageBackgroundImage: previewStageBgImage } : {}),
         ...(previewStageVideo ? { songVideo: previewStageVideo } : {}),
+        ...(previewBgInput ? { inputFeed: previewBgInput } : {}),
         videoUnderlay: null,
         slideVideo: null,
         plates: [],
@@ -395,6 +427,7 @@ function usePreviewOutputWithoutPlates(content: PreviewContent | null): Projecti
         // Over the BG it will be shown on, like a song's or a verse's preview.
         ...(previewStageBgImage !== null ? { stageBackgroundImage: previewStageBgImage } : {}),
         ...(previewStageVideo ? { songVideo: previewStageVideo } : {}),
+        ...(previewBgInput ? { inputFeed: previewBgInput } : {}),
       };
   }
 }

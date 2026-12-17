@@ -6,6 +6,8 @@ import { findPlate, useOverlayStore } from "@renderer/stores/overlay.store";
 import { PLATE_KIND_ICON } from "@renderer/components/pages/functions/plate-display";
 import { findSong, useSongStore } from "@renderer/stores/song.store";
 import { useMediaAsset } from "./use-media-asset";
+import { useSettingsStore } from "@renderer/stores/settings.store";
+import { useT } from "@renderer/lib/i18n/i18n-provider";
 
 const ICON_BY_KIND: Record<ProgramItemDTO["kind"], IconName> = {
   media: "video",
@@ -14,6 +16,7 @@ const ICON_BY_KIND: Record<ProgramItemDTO["kind"], IconName> = {
   utility: "clock",
   plate: "overlay",
   song: "song",
+  input: "camera",
 };
 
 const BADGE_BY_KIND: Record<ProgramItemDTO["kind"], BadgeVariant> = {
@@ -29,6 +32,8 @@ const BADGE_BY_KIND: Record<ProgramItemDTO["kind"], BadgeVariant> = {
   plate: "neutral",
   // Same again; a song's row shows its first slide anyway.
   song: "neutral",
+  // Same again; the camera icon tells it apart.
+  input: "neutral",
 };
 
 /** The scene a `utility` item points at, or `null` for anything else. Its own
@@ -56,6 +61,9 @@ export function useItemLabel(item: ProgramItemDTO): string {
   const scene = useItemScene(item);
   const plate = useItemPlate(item);
   const songs = useSongStore((s) => s.songs);
+  const inputs = useSettingsStore((s) => s.settings["inputs.list"]);
+  const t = useT();
+  if (item.kind === "input") return item.title ?? inputs.find((input) => input.id === item.inputId)?.name ?? t("inputs.missing");
   if (item.kind === "song") return item.title ?? findSong(songs, item.songId)?.title ?? "…";
   if (item.kind === "media" || item.kind === "ppt") return item.title ?? asset?.name ?? "…";
   if (item.kind === "utility") return item.title ?? scene?.name ?? "…";

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { EDITOR_KEYS } from "@renderer/stores/ui.store";
 import { useI18n } from "@renderer/lib/i18n/i18n-provider";
 import { ConfirmModal } from "@renderer/components/shared/modal";
 import { EditorScreen, useEditorDraft } from "@renderer/components/shared/editor-screen";
@@ -14,13 +15,12 @@ import {
   InspectorSection,
   Monitor,
   Textarea,
-  Tabs,
   Title,
   type MenuOption,
 } from "@renderer/components/ui";
 import { toast } from "@renderer/lib/toast";
 import { useSettledSongFit } from "@renderer/lib/song-fit";
-import { footerAt, previewStageBackgroundFields, slideLines, slideTranslation, songOutputFor } from "@renderer/lib/song-output";
+import { footerAt, previewStageBackgroundFields, slideLines, songOutputFor } from "@renderer/lib/song-output";
 import { duplicateSong, saveSong, songDeleteTarget, type SongDeleteTarget } from "@renderer/lib/actions/songs";
 import { findSong, resolveSong, useSongStore } from "@renderer/stores/song.store";
 import { useSettingsStore } from "@renderer/stores/settings.store";
@@ -30,9 +30,7 @@ import {
   missingOrderKeys,
   parseSectionKey,
   sectionLabel,
-  serializeLyrics,
   slideAtCaret,
-  translationFor,
 } from "@shared/song-text";
 import {
   SONG_FIELD_MAX_LENGTH,
@@ -65,6 +63,8 @@ type SongEditorModalProps = {
   open: boolean;
   /** `null` = a new song. */
   songId: number | null;
+  /** Which minimizable editor this is (`EDITOR_KEYS`): the Songs tab's, or the one a Lyrics Finder import opens. */
+  minimizeKey?: string;
 };
 
 /** The «Order» group, off while songs are projected as written (owner, 2026-12-17). */
@@ -84,7 +84,7 @@ const SHOW_ORDER_FIELD = false;
  * it is edited — and a live song is re-dressed in place on save
  * (`refreshLiveSong`), on the same section and slide.
  */
-export function SongEditorModal({ initialDraft = null, onOpenChange, onSaved, open, songId }: SongEditorModalProps) {
+export function SongEditorModal({ initialDraft = null, minimizeKey = EDITOR_KEYS.song, onOpenChange, onSaved, open, songId }: SongEditorModalProps) {
   const { locale, t } = useI18n();
   const songs = useSongStore((s) => s.songs);
   const theme = useSettingsStore((s) => s.settings["songs.style"]);
@@ -97,8 +97,6 @@ export function SongEditorModal({ initialDraft = null, onOpenChange, onSaved, op
   const [selected, setSelected] = useState(1);
   /** Where the caret is in the lyrics; `null` until the operator puts it there. */
   const [caret, setCaret] = useState<number | null>(null);
-  /** Which text the lyrics zone shows: the lyrics, or their translation. */
-  const [textTab, setTextTab] = useState<"lyrics" | "translation">("lyrics");
   /** Leaving with unsaved changes: what to do once the operator discards them. */
   const [pendingDiscard, setPendingDiscard] = useState<(() => void) | null>(null);
   const [deleting, setDeleting] = useState<SongDeleteTarget | null>(null);
@@ -127,7 +125,6 @@ export function SongEditorModal({ initialDraft = null, onOpenChange, onSaved, op
     setBaseline(song ? loaded : base);
     setSelected(1);
     setCaret(null);
-    setTextTab("lyrics");
     setPendingDiscard(null);
     setDeleting(null);
     // A new song is named first (2026-11-05 review: the caret went to the
@@ -218,7 +215,6 @@ export function SongEditorModal({ initialDraft = null, onOpenChange, onSaved, op
             fit.sizeCqw,
             footerAt(preview, theme, { slideIndex, detour: null }),
             null,
-            slideTranslation(preview, slideIndex),
           ),
           ...previewStageBackgroundFields(activeBackground),
           videoUnderlay: null,
@@ -472,6 +468,7 @@ export function SongEditorModal({ initialDraft = null, onOpenChange, onSaved, op
           ref: nameRef,
           value: draft.title,
         }}
+        minimize={{ key: minimizeKey, icon: "song" }}
         onClose={() => leaveEditing(() => onOpenChange(false))}
         open={open}
         save={{
@@ -484,28 +481,15 @@ export function SongEditorModal({ initialDraft = null, onOpenChange, onSaved, op
         title={t("songs.tab")}
       >
         <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col gap-2 p-6">
+          {/* The lyrics only (owner, 2026-12-17): no translation tab in an English-only app. A translation a song
+              file brought stays in the draft untouched, so saving never drops it. */}
           <div className="flex items-center gap-2">
-            <div className="flex-1">
-              <Tabs
-                // Not a bar of the main window: as tall as the button beside it.
-                className="h-auto py-0.5"
-                onChange={setTextTab}
-                tabs={[
-                  { label: t("songs.groups.lyrics"), value: "lyrics" },
-                  { label: t("songs.groups.translation"), value: "translation" },
-                ]}
-                value={textTab}
-                variant="segment"
-              />
-            </div>
+            <Title as="h3" className="flex-1">
+              {t("songs.groups.lyrics")}
+            </Title>
             <Button
-              disabled={textTab === "lyrics" ? parsed.sections.length === 0 : draft.translation.trim() === ""}
-              onClick={() =>
-                textTab === "lyrics"
-                  ? replaceDraft(withHeadersWritten(draft, parsed, locale))
-                  : // Pasted without headers, it gets the lyrics' own: paired as before.
-                    patch({ translation: serializeLyrics(translationFor(draft.lyrics, draft.translation, locale), locale) })
-              }
+              disabled={parsed.sections.length === 0}
+              onClick={() => replaceDraft(withHeadersWritten(draft, parsed, locale))}
               size="xs"
               title={t("songs.writeHeadersHint")}
               variant="outline"
@@ -513,32 +497,20 @@ export function SongEditorModal({ initialDraft = null, onOpenChange, onSaved, op
               {t("songs.writeHeaders")}
             </Button>
           </div>
-          {textTab === "lyrics" ? (
-            <Textarea
-              aria-label={t("songs.groups.lyrics")}
-              className="min-h-0 flex-1"
-              onChange={(e) => {
-                patch({ lyrics: e.target.value });
-                setCaret(e.target.selectionStart);
-              }}
-              onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
-              placeholder={t("songs.lyricsPlaceholder")}
-              ref={lyricsRef}
-              spellCheck={false}
-              value={draft.lyrics}
-            />
-          ) : (
-            // Its own text: the caret ↔ slide link stays with the lyrics.
-            <Textarea
-              aria-label={t("songs.groups.translation")}
-              className="min-h-0 flex-1"
-              onChange={(e) => patch({ translation: e.target.value })}
-              placeholder={t("songs.translationPlaceholder")}
-              spellCheck={false}
-              value={draft.translation}
-            />
-          )}
-          <Caption>{textTab === "lyrics" ? t("songs.lyricsHint") : t("songs.translationHint")}</Caption>
+          <Textarea
+            aria-label={t("songs.groups.lyrics")}
+            className="min-h-0 flex-1"
+            onChange={(e) => {
+              patch({ lyrics: e.target.value });
+              setCaret(e.target.selectionStart);
+            }}
+            onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
+            placeholder={t("songs.lyricsPlaceholder")}
+            ref={lyricsRef}
+            spellCheck={false}
+            value={draft.lyrics}
+          />
+          <Caption>{t("songs.lyricsHint")}</Caption>
           {/* Not before anything was typed: a new song opened under a warning. */}
           {problem && dirty ? (
             <Callout className="py-2" role="status" tone="warning">

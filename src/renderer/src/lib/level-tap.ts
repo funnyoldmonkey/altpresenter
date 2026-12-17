@@ -7,6 +7,11 @@
  * (`setSinkId`) would stop applying, and a Web Audio failure would silence the room. A cross-origin element cannot be
  * captured, hence `crossOrigin="anonymous"` on every media element (the `worship://` scheme needs nothing else). One analyser pair per sounding
  * element, gone when it stops; nothing runs while nothing plays.
+ *
+ * An element playing a live stream (`srcObject`: a camera's sound) is measured off CLONES of its sound tracks, never
+ * `captureStream()`: for such an element Chromium hands back the stream's own tracks, and stopping the picture track
+ * this tap does not want switched the camera off (owner, 2026-12-17: a camera live for a split second, then black,
+ * and its sound silent). A clone stops alone.
  */
 
 /** Left and right in dBFS (sample peak); `-Infinity` is silence. */
@@ -21,6 +26,15 @@ const windowFor = (sampleRate: number): number => 2 ** Math.ceil(Math.log2((samp
 type Tap = { stream: MediaStream; nodes: AudioNode[]; analysers: AnalyserNode[] };
 type Capturable = HTMLMediaElement & { captureStream(): MediaStream };
 
+/** The live stream an element plays (`srcObject`), if it plays one. */
+const liveStreamOf = (element: HTMLMediaElement): MediaStream | null =>
+  typeof MediaStream !== "undefined" && element.srcObject instanceof MediaStream ? element.srcObject : null;
+
+const sourceOf = (element: HTMLMediaElement): string => {
+  const live = liveStreamOf(element);
+  return live ? `stream:${live.id}` : element.currentSrc;
+};
+
 const audible = (element: HTMLMediaElement): boolean =>
   element.isConnected && !element.paused && !element.ended && !element.muted && element.volume > 0;
 
@@ -32,7 +46,8 @@ const audible = (element: HTMLMediaElement): boolean =>
 export function startLevelTap(elements: () => Iterable<HTMLMediaElement>, send: (level: TapLevel) => void): () => void {
   let context: AudioContext | null = null;
   const taps = new Map<HTMLMediaElement, Tap>();
-  /** An element whose source could not be measured (no sound in it, or refused), with that source: not asked again. */
+  /** An element whose source could not be measured (no sound in it, or refused), with that source: not asked again. A
+   *  live stream's source is its id (`currentSrc` is empty for every one of them). */
   const unmeasurable = new WeakMap<HTMLMediaElement, string>();
   let samples = new Float32Array(0);
   let timer: ReturnType<typeof setInterval> | null = null;
@@ -42,19 +57,26 @@ export function startLevelTap(elements: () => Iterable<HTMLMediaElement>, send: 
     // Elements play() on mount, so one can be "playing" with nothing loaded: a copy taken then has no tracks, and
     // Chromium adds live ones to it at `loadedmetadata`, to a stream nobody holds. Ask again on the next tick.
     if (element.readyState < HTMLMediaElement.HAVE_METADATA) return null;
-    let captured: MediaStream;
-    try {
-      captured = (element as Capturable).captureStream();
-    } catch (error) {
-      console.warn(`[level-tap] cannot measure ${element.currentSrc}: ${String(error)}`);
-      unmeasurable.set(element, element.currentSrc);
-      return null;
+    let sound: MediaStreamTrack[];
+    const live = liveStreamOf(element);
+    if (live) {
+      // A live stream: its own tracks must never be stopped here — clones are.
+      sound = live.getAudioTracks().map((track) => track.clone());
+    } else {
+      let captured: MediaStream;
+      try {
+        captured = (element as Capturable).captureStream();
+      } catch (error) {
+        console.warn(`[level-tap] cannot measure ${element.currentSrc}: ${String(error)}`);
+        unmeasurable.set(element, sourceOf(element));
+        return null;
+      }
+      // Only its sound: a captured picture would copy every frame.
+      for (const track of captured.getVideoTracks()) track.stop();
+      sound = captured.getAudioTracks();
     }
-    // Only its sound: a captured picture would copy every frame.
-    for (const track of captured.getVideoTracks()) track.stop();
-    const sound = captured.getAudioTracks();
     if (!sound.length) {
-      unmeasurable.set(element, element.currentSrc);
+      unmeasurable.set(element, sourceOf(element));
       return null;
     }
     try {
@@ -107,7 +129,7 @@ export function startLevelTap(elements: () => Iterable<HTMLMediaElement>, send: 
     const level: TapLevel = [-Infinity, -Infinity];
     const sounding = new Set<HTMLMediaElement>();
     for (const element of elements()) {
-      if (!audible(element) || unmeasurable.get(element) === element.currentSrc) continue;
+      if (!audible(element) || unmeasurable.get(element) === sourceOf(element)) continue;
       sounding.add(element);
       let tap = taps.get(element) ?? null;
       if (!tap) {

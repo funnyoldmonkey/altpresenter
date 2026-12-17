@@ -38,6 +38,7 @@ import {
 import { isRecord, isSceneBackground } from "../style-validators";
 import { isAudioOutputChoice, type AudioOutputChoice } from "./audio";
 import { LOGO_URL } from "../urls";
+import { isVideoInputList, normalizeVideoInputs, type VideoInput } from "./inputs";
 import { PROJECTOR_FIT_MAX_SCREENS, PROJECTOR_FIT_MIN } from "./display";
 import {
   NDI_AUDIO_DELAY_DEFAULT_MS,
@@ -245,6 +246,8 @@ export type SettingsMap = {
   "backgrounds.migrated": boolean;
   /** The currently active persistent background rendered behind Songs and Bible verses. */
   "backgrounds.active": ActiveBackground;
+  /** The cameras and capture devices the operator added in Functions › Inputs (owner, 2026-12-17). */
+  "inputs.list": VideoInput[];
   /** The operator's own Pixabay API key for Settings › Image Finder; kept only in this profile. */
   "images.pixabayKey": string | null;
   /** Optional custom Google AI Studio (Gemini) API key; `null` uses the built-in default key. */
@@ -397,6 +400,7 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   "backgrounds.folder": null,
   "backgrounds.migrated": false,
   "backgrounds.active": DEFAULT_ACTIVE_BACKGROUND,
+  "inputs.list": [],
   "images.pixabayKey": null,
   "ai.geminiApiKey": null,
   "ai.model": AI_DEFAULT_MODEL,
@@ -575,6 +579,7 @@ export const SETTINGS_VALIDATORS: Record<keyof SettingsMap, (value: unknown) => 
   "backgrounds.folder": isNullOr(isString),
   "backgrounds.migrated": isBoolean,
   "backgrounds.active": isActiveBackground,
+  "inputs.list": isVideoInputList,
   "images.pixabayKey": (v) => v === null || (typeof v === "string" && v.length <= 200),
   "ai.geminiApiKey": (v) => v === null || (typeof v === "string" && v.length <= 300),
   "ai.model": isOneOf(AI_MODEL_IDS),
@@ -650,6 +655,7 @@ export const SETTINGS_NORMALIZERS: {
   "bible.style": normalizeBibleStyle,
   "songs.style": normalizeSongTheme,
   "backgrounds.active": normalizeActiveBackground,
+  "inputs.list": normalizeVideoInputs,
   // Phrase by phrase: one too long, or one too many, from another build or a hand-edited row, threw the operator's
   // whole list away for the language's own (final pass of the 2026-11-15 audit, D13).
   "stage.phrases": (v) =>

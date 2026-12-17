@@ -7,6 +7,9 @@ import { cn } from "@renderer/lib/utils";
 import { useSettingsStore } from "@renderer/stores/settings.store";
 import type { ActiveBackground, BackgroundItem } from "@shared/types/backgrounds";
 import { assetThumbUrl } from "@shared/urls";
+import { InputPicture } from "@renderer/components/shared/input-picture";
+import { findInputDevice, listInputDevices } from "@renderer/lib/input-streams";
+import { useInputDevicesStore } from "@renderer/stores/input-devices.store";
 
 /**
  * Top-bar BG selector: opens a compact grid popover of images and looping videos
@@ -18,6 +21,14 @@ export function BackgroundPicker() {
   const active = useSettingsStore((s) => s.settings["backgrounds.active"]);
   const folder = useSettingsStore((s) => s.settings["backgrounds.folder"]);
   const update = useSettingsStore((s) => s.update);
+  // The cameras and capture devices listed as backgrounds (owner, 2026-12-17), after «None» and before the folder's
+  // files — only while their device is connected: unplugged, one leaves the list, and comes back with its device.
+  const inputs = useSettingsStore((s) => s.settings["inputs.list"]);
+  const devicesReady = useInputDevicesStore((s) => s.ready);
+  const videoDevices = useInputDevicesStore((s) => s.video);
+  const bgInputs = inputs.filter(
+    (input) => input.useAsBackground && (!devicesReady || findInputDevice(input, videoDevices) !== undefined),
+  );
   const [open, setOpen] = useState(false);
   const [items, setItems] = useState<BackgroundItem[]>([]);
   const [loading, setLoading] = useState(false);
@@ -26,8 +37,9 @@ export function BackgroundPicker() {
   const refresh = useCallback(async () => {
     setLoading(true);
     try {
-      const next = await api.backgrounds.list();
+      const [next, devices] = await Promise.all([api.backgrounds.list(), listInputDevices()]);
       setItems(next);
+      useInputDevicesStore.getState().setDevices(devices);
     } catch (error) {
       console.warn("[backgrounds] failed listing folder", error);
     } finally {
@@ -148,8 +160,46 @@ export function BackgroundPicker() {
               </span>
             </button>
 
+            {bgInputs.map((input) => {
+              const selected = active.kind === "input" && active.inputId === input.id;
+              return (
+                <button
+                  className={cn(
+                    "bg-surface group relative flex flex-col overflow-hidden rounded-md border text-left transition",
+                    selected
+                      ? "border-primary ring-primary/40 ring-2"
+                      : "border-border hover:border-foreground/40",
+                  )}
+                  data-bg-kind="input"
+                  data-testid={`bg-tile-input-${input.id}`}
+                  key={input.id}
+                  onClick={() => select({ kind: "input", inputId: input.id })}
+                  onDoubleClick={() => void show({ kind: "input", inputId: input.id })}
+                  title={input.name}
+                  type="button"
+                >
+                  <div className="relative aspect-video w-full overflow-hidden bg-black">
+                    <InputPicture input={input} />
+                    <span
+                      className="absolute bottom-1 left-1 inline-flex items-center gap-0.5 rounded-sm bg-black/75 px-1 py-0.5 text-[10px] font-semibold leading-none tracking-wide text-white"
+                      data-bg-badge="input"
+                    >
+                      <Icon className="size-2.5" name="camera" />
+                      {t("inputs.badge")}
+                    </span>
+                    {selected ? (
+                      <span className="bg-primary text-primary-foreground absolute right-1 top-1 flex size-4 items-center justify-center rounded-full">
+                        <Icon className="size-3" name="check" />
+                      </span>
+                    ) : null}
+                  </div>
+                  <span className="truncate px-1.5 py-1 text-[11px] font-medium text-foreground">{input.name}</span>
+                </button>
+              );
+            })}
+
             {items.map((item) => {
-              const selected = active.kind === item.kind && active.assetId === item.assetId;
+              const selected = active.kind === item.kind && "assetId" in active && active.assetId === item.assetId;
               const badge = item.kind === "video" ? t("backgrounds.videoBadge") : t("backgrounds.imageBadge");
               return (
                 <button
@@ -198,7 +248,7 @@ export function BackgroundPicker() {
             })}
           </div>
 
-          {items.length === 0 && !loading ? (
+          {items.length === 0 && bgInputs.length === 0 && !loading ? (
             <Caption className="py-1 text-center">{t("backgrounds.empty")}</Caption>
           ) : null}
         </div>

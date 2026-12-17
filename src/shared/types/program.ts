@@ -41,7 +41,10 @@ export type ProgramItemDTO =
   | { id: number; position: number; kind: "plate"; overlayPlateId: number; title: string | null }
   /** A song, held by reference (`song_id`, `ON DELETE restrict`): a word
    *  corrected in the library is corrected in every program that sings it. */
-  | { id: number; position: number; kind: "song"; songId: number; title: string | null };
+  | { id: number; position: number; kind: "song"; songId: number; title: string | null }
+  /** A camera or capture device (owner, 2026-12-17), by its id in `settings["inputs.list"]`: no foreign key, so a
+   *  deleted input leaves its rows, shown as missing. */
+  | { id: number; position: number; kind: "input"; inputId: string; title: string | null };
 
 export type ProgramDTO = ProgramSummary & {
   items: ProgramItemDTO[];
@@ -66,7 +69,8 @@ export type ProgramItemUpsert =
     }
   | { id?: number; kind: "utility"; utilitySceneId: number; title: string | null }
   | { id?: number; kind: "plate"; overlayPlateId: number; title: string | null }
-  | { id?: number; kind: "song"; songId: number; title: string | null };
+  | { id?: number; kind: "song"; songId: number; title: string | null }
+  | { id?: number; kind: "input"; inputId: string; title: string | null };
 
 export type ProgramUpsert = {
   id?: number;

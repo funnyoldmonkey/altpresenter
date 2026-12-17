@@ -1,10 +1,11 @@
 import { useState } from "react";
+import { useMuteToggle } from "@renderer/components/ui/use-mute-toggle";
 import { Button, IconButton, Icon, MediaScrubber, VolumeControl, type IconName } from "@renderer/components/ui";
 import { useT } from "@renderer/lib/i18n/i18n-provider";
 import { cn, formatClock } from "@renderer/lib/utils";
 import { useSettingsStore } from "@renderer/stores/settings.store";
 
-export type MediaTrackKind = "video" | "audio" | "image" | "bible" | "utility" | "plate" | "song";
+export type MediaTrackKind = "video" | "audio" | "image" | "bible" | "utility" | "plate" | "song" | "input";
 
 type MediaTrackRowProps = {
   className?: string;
@@ -101,6 +102,7 @@ const kindIcon: Record<MediaTrackKind, IconName> = {
   utility: "clock",
   plate: "overlay",
   song: "song",
+  input: "camera",
 };
 // "bible" never carries a duration, so this is never actually read for it —
 // present only to keep the Record exhaustive.
@@ -112,6 +114,7 @@ const kindTone: Record<MediaTrackKind, "accent" | "audio"> = {
   utility: "accent",
   plate: "accent",
   song: "accent",
+  input: "accent",
 };
 
 /**
@@ -159,6 +162,8 @@ function clockWidthClass(durationSeconds: number): string {
  * Content with no timeline (an image, a verse, a text) renders the first line
  * only — see `durationSeconds`.
  */
+const NO_VOLUME = (): void => undefined;
+
 export function MediaTrackRow({
   className,
   currentSeconds = 0,
@@ -186,6 +191,7 @@ export function MediaTrackRow({
 }: MediaTrackRowProps) {
   const t = useT();
   const strips = useSettingsStore((s) => s.settings["audio.strips"]);
+  const toggleMute = useMuteToggle(volume ?? 0, onVolumeChange ?? NO_VOLUME);
   const hasTiming = durationSeconds !== undefined;
   // Where the scrubber is painting while it is ahead of the reported position
   // — dragging, or holding a committed seek until the projector confirms it.
@@ -260,6 +266,21 @@ export function MediaTrackRow({
           </IconButton>
         ) : null}
 
+        {/* With the strips on, the slider is the strip's, but each row keeps its own mute (owner, 2026-12-17): a
+            video, a slide's clip, an audio track or a camera silenced without pausing it, the others still sounding. */}
+        {onVolumeChange && volume !== undefined && strips ? (
+          <IconButton
+            aria-label={volume === 0 ? t("media.unmute") : t("media.mute")}
+            aria-pressed={volume === 0}
+            data-testid="media-row-mute"
+            onClick={toggleMute}
+            size="sm"
+            title={volume === 0 ? t("media.unmute") : t("media.mute")}
+            variant="ghost"
+          >
+            <Icon className={cn(volume === 0 && "text-danger-ink")} name={volume === 0 ? "volumeOff" : "volume"} />
+          </IconButton>
+        ) : null}
         {onVolumeChange && volume !== undefined && !strips ? (
           <VolumeControl
             label={t("media.volumeFor", { name: label })}

@@ -30,6 +30,11 @@ export function LiveTab({ context }: { context: RemoteContext }) {
           <p className="text-sm">{live.name}</p>
         </TabSection>
       ) : null}
+      {live.kind === "input" ? (
+        <TabSection title={t("remote.liveInput")}>
+          <p className="text-sm">{live.name}</p>
+        </TabSection>
+      ) : null}
       {media.audio.length > 0 ? <LiveAudio context={context} /> : null}
       <PlatesUp context={context} />
     </div>

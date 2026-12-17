@@ -29,6 +29,8 @@ export const OVERLAY_PLATE_MIME = "application/x-worship-overlay-plate";
 /** A song of the Songs tab, dropped onto the order of service. Its id, for
  *  the programs one's reason. */
 export const SONG_MIME = "application/x-worship-song";
+/** A camera or capture device of Functions › Inputs, dropped onto the order of service (owner, 2026-12-17). Its id. */
+export const INPUT_MIME = "application/x-worship-input";
 /** A row of the installed-bibles list in Settings, dropped on another row to
  *  reorder the list — which is also the order the version picker offers, so
  *  this is an arrangement and not a cosmetic one. Carries the version's **id**
@@ -118,6 +120,16 @@ export function readOverlayPlateDrag(e: DragEvent): number | null {
   if (!raw) return null;
   const id = Number(raw);
   return Number.isFinite(id) ? id : null;
+}
+
+export function setInputDrag(e: DragEvent, inputId: string): void {
+  e.dataTransfer.effectAllowed = "copy";
+  e.dataTransfer.setData(INPUT_MIME, inputId);
+}
+
+/** The dragged input's id, or `null` when this drag is something else. */
+export function readInputDrag(e: DragEvent): string | null {
+  return e.dataTransfer.getData(INPUT_MIME) || null;
 }
 
 export function setSongDrag(e: DragEvent, songId: number): void {

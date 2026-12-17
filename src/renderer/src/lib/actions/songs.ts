@@ -43,7 +43,7 @@ export async function loadSongs(): Promise<void> {
  *  projector's proportion. `null` when the song is gone. */
 export async function prepareSong(
   songId: number,
-  language: SongLanguage = "both",
+  language: SongLanguage = "original",
 ): Promise<{ resolved: ResolvedSong; theme: SongTheme; sizeCqw: number } | null> {
   const { songs } = useSongStore.getState();
   const song = findSong(songs, songId);

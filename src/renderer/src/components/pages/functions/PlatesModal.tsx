@@ -1,4 +1,5 @@
 import { useEffect, useState, type DragEvent } from "react";
+import { EDITOR_KEYS } from "@renderer/stores/ui.store";
 import { useT } from "@renderer/lib/i18n/i18n-provider";
 import { ConfirmModal } from "@renderer/components/shared/modal";
 import { EditorScreen, useEditorDraft } from "@renderer/components/shared/editor-screen";
@@ -254,6 +255,7 @@ export function PlatesModal({ onOpenChange, open }: { onOpenChange: (open: boole
               }
             : undefined
         }
+        minimize={{ key: EDITOR_KEYS.overlays, icon: "overlay" }}
         onClose={() => leaveEditing(() => onOpenChange(false))}
         open={open}
         save={

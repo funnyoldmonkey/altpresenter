@@ -335,8 +335,8 @@ async function goLiveWithSong(songId: number, startSlideIndex: number, intent: n
     theme: prepared.theme,
     sizeCqw: prepared.sizeCqw,
     backgroundVideo: songBackgroundVideo(prepared.theme, null),
-    // Both languages first (owner, 2026-11-05); the LIVE row switches.
-    language: "both",
+    // The original only (owner, 2026-12-17): translations are never shown.
+    language: "original",
   });
   store.setOverlay("none");
   return true;
@@ -472,6 +472,29 @@ export async function goLiveWithBackground(): Promise<boolean> {
   return true;
 }
 
+/**
+ * A camera or capture device full screen (owner, 2026-12-17), with its sound through LIVE's output. Picked again while
+ * it is the one on the projector, it is only uncovered. False when its row is gone or the operator acted meanwhile.
+ * The rail is the caller's: a schedule row claims it, the Inputs list does not.
+ */
+export async function goLiveWithInput(inputId: string, intent: number = claimLiveIntent()): Promise<boolean> {
+  const input = useSettingsStore.getState().settings["inputs.list"].find((candidate) => candidate.id === inputId);
+  if (!input) return false;
+  await useDisplayStore.getState().openIfNeeded();
+  if (!isCurrentLiveIntent(intent)) return false;
+  useAudioStore.getState().setDeckTrack(null);
+  useBibleStore.getState().setCurrentVerseIndex(null);
+  const store = useProjectionStore.getState();
+  if (store.base?.kind === "input" && store.base.inputId === inputId) {
+    uncoverLive();
+    return true;
+  }
+  store.beginScene();
+  store.setBase({ kind: "input", inputId });
+  store.setOverlay("none");
+  return true;
+}
+
 /** The plate a preview target puts up, if it is one — straight from the
  *  Overlays list or from a `plate` row of the schedule (`item`). */
 function previewedPlateId(target: PreviewTarget, item: ProgramItemDTO | undefined): number | null {
@@ -561,6 +584,11 @@ async function goLiveWithScheduleItem(
     }
     case "song": {
       const live = await goLiveWithSong(item.songId, startSlideIndex, intent);
+      if (live) settleRail();
+      return live ? "base" : "failed";
+    }
+    case "input": {
+      const live = await goLiveWithInput(item.inputId, intent);
       if (live) settleRail();
       return live ? "base" : "failed";
     }
@@ -801,6 +829,12 @@ async function sendPreviewed(
     case "song": {
       // Not in the schedule: no row may claim the rail.
       const live = await goLiveWithSong(target.songId, slideIndex, intent);
+      if (live) useProgramStore.getState().setActive(null);
+      return live;
+    }
+    case "input": {
+      // Not in the schedule: no row may claim the rail.
+      const live = await goLiveWithInput(target.inputId, intent);
       if (live) useProgramStore.getState().setActive(null);
       return live;
     }

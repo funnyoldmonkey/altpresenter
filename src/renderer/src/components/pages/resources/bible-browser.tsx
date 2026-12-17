@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { EDITOR_KEYS, useUiStore } from "@renderer/stores/ui.store";
 import type { KeyboardEvent } from "react";
 import { useI18n } from "@renderer/lib/i18n/i18n-provider";
 import {
@@ -691,7 +692,10 @@ export function BibleBrowser() {
         {/* Bottom left, like the Songs tab's «Themes»: the tab's own tools, an
             icon with a tooltip (owner, 2026-11-05). */}
         <Tooltip content={t("bible.styleHint")}>
-          <IconButton aria-label={t("bible.styleTitle")} onClick={() => setStyleOpen(true)} size="sm" variant="ghost">
+          <IconButton aria-label={t("bible.styleTitle")} onClick={() => {
+                useUiStore.getState().restoreEditor(EDITOR_KEYS.verseStyle);
+                setStyleOpen(true);
+              }} size="sm" variant="ghost">
             <Icon name="palette" />
           </IconButton>
         </Tooltip>

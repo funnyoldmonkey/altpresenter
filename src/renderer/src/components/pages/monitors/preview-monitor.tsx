@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { useInputNotices } from "@renderer/lib/hooks/use-input-notices";
 import { useT } from "@renderer/lib/i18n/i18n-provider";
 import { Monitor } from "@renderer/components/ui";
 import { OutputView } from "@renderer/components/shared/output-view";
@@ -19,6 +20,7 @@ import { attachPreviewVideo } from "@renderer/lib/actions/preview-playback";
  *  is `useState`, not a plain ref, so `usePreviewMediaStatus` re-attaches its
  *  listeners whenever the element itself mounts/unmounts, not just once. */
 export function PreviewMonitor() {
+  const inputNotices = useInputNotices();
   const t = useT();
   const content = usePreviewContent();
   const output = usePreviewOutput(content);
@@ -65,6 +67,7 @@ export function PreviewMonitor() {
           // PREVIEW's own monitor sounds, at PREVIEW's volume (0 to start).
           audible
           errorLabel={t("media.loadError")}
+          inputNotices={inputNotices}
           mode="preview"
           output={output}
           reportedErrorUrls={engineFailedUrl ? [engineFailedUrl] : []}

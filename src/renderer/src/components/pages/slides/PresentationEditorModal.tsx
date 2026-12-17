@@ -27,7 +27,7 @@ import {
 import { api } from "@renderer/lib/api";
 import { cn, describeError } from "@renderer/lib/utils";
 import { toast } from "@renderer/lib/toast";
-import { holdUnsavedEditor } from "@renderer/stores/ui.store";
+import { holdUnsavedEditor, MAX_MINIMIZED_EDITORS, useUiStore } from "@renderer/stores/ui.store";
 import { applyAiPresentationOps, summarizeDeckForAi, summarizeDeckStyleForAi } from "@shared/ai-presentation-ops";
 import { AI_DEFAULT_MODEL, AI_MODELS, type AiModelId } from "@shared/types/ai";
 import {
@@ -247,6 +247,8 @@ export function PresentationEditorModal({
   onMetaChange,
   onSaved,
 }: PresentationEditorModalProps) {
+  // The top bar holds three minimized editors at most (owner, 2026-12-17): past that, no chevron.
+  const roomToMinimize = useUiStore((s) => s.minimizedEditors.length < MAX_MINIMIZED_EDITORS);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -269,8 +271,6 @@ export function PresentationEditorModal({
   // Template gallery & dropdown menus & media picker & AI Builder state
   const [templateGalleryMode, setTemplateGalleryMode] = useState<"startup" | "insert" | null>(null);
   const [mediaPickerTarget, setMediaPickerTarget] = useState<"element" | "background" | null>(null);
-  const [shapeMenuOpen, setShapeMenuOpen] = useState(false);
-  const [imageMenuOpen, setImageMenuOpen] = useState(false);
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
@@ -282,8 +282,6 @@ export function PresentationEditorModal({
     text: string;
   } | null>(null);
 
-  const shapeMenuRef = useRef<HTMLDivElement>(null);
-  const imageMenuRef = useRef<HTMLDivElement>(null);
   const dragSnapshotRef = useRef<EditorSnapshot | null>(null);
   const textBatchTimerRef = useRef<number | null>(null);
   const lastTextUndoAtRef = useRef<number>(0);
@@ -344,22 +342,6 @@ export function PresentationEditorModal({
     };
   }, [open, aiPanelOpen]);
 
-  // Close toolbar dropdowns on click-outside
-  useEffect(() => {
-    if (!shapeMenuOpen && !imageMenuOpen) return;
-    const onPointerDown = (e: PointerEvent) => {
-      const target = e.target as Node | null;
-      if (shapeMenuOpen && shapeMenuRef.current && !shapeMenuRef.current.contains(target)) {
-        setShapeMenuOpen(false);
-      }
-      if (imageMenuOpen && imageMenuRef.current && !imageMenuRef.current.contains(target)) {
-        setImageMenuOpen(false);
-      }
-    };
-    window.addEventListener("pointerdown", onPointerDown);
-    return () => window.removeEventListener("pointerdown", onPointerDown);
-  }, [imageMenuOpen, shapeMenuOpen]);
-
   // Load or initialize new presentation when opened (preserved across minimize/restore via sessionKey)
   useEffect(() => {
     if (!open) {
@@ -370,8 +352,6 @@ export function PresentationEditorModal({
       lastLoadedSessionKeyRef.current = null;
       setTemplateGalleryMode(null);
       setMediaPickerTarget(null);
-      setShapeMenuOpen(false);
-      setImageMenuOpen(false);
       setAiPanelOpen(false);
       setAiPrompt("");
       setAiFeedback(null);
@@ -390,8 +370,6 @@ export function PresentationEditorModal({
     setPast([]);
     setFuture([]);
     setDiscardConfirmOpen(false);
-    setShapeMenuOpen(false);
-    setImageMenuOpen(false);
     setMediaPickerTarget(null);
     setActiveTemplateId(null);
 
@@ -742,7 +720,6 @@ export function PresentationEditorModal({
 
   function handleAddShape(shapeKind: EditableShapeKind) {
     if (!activeSlide) return;
-    setShapeMenuOpen(false);
     const isLine = shapeKind === "line";
     const newEl: EditableShapeElement = isLine
       ? {
@@ -1233,19 +1210,17 @@ export function PresentationEditorModal({
             >
               <Icon name="close" />
             </IconButton>
-            {onMinimize ? (
-              <Tooltip content="Minimize editor to control LIVE">
-                <Button
-                  aria-label="Minimize presentation editor"
-                  data-testid="ppt-editor-minimize"
-                  onClick={onMinimize}
-                  size="sm"
-                  variant="ghost"
-                >
-                  <Icon name="chevronDown" />
-                  Minimize
-                </Button>
-              </Tooltip>
+            {onMinimize && roomToMinimize ? (
+              <IconButton
+                aria-label="Minimize"
+                data-testid="ppt-editor-minimize"
+                onClick={onMinimize}
+                size="sm"
+                title="Minimize"
+                variant="ghost"
+              >
+                <Icon name="chevronDown" />
+              </IconButton>
             ) : null}
             <div className="flex min-w-0 flex-1 items-center gap-2">
               <ModalTitle className="shrink-0 text-muted-foreground">Presentation</ModalTitle>
@@ -1294,139 +1269,6 @@ export function PresentationEditorModal({
                   <Icon name="redo" />
                 </IconButton>
               </Tooltip>
-              <span aria-hidden="true" className="mx-1 h-5 w-px bg-border" />
-              <Button
-                data-testid="ppt-editor-add-text"
-                disabled={loading || !!loadError || !activeSlide}
-                onClick={handleAddTextBox}
-                size="sm"
-                variant="outline"
-              >
-                <Icon name="text" />
-                Add text
-              </Button>
-
-              {/* Shape menu */}
-              <div className="relative" ref={shapeMenuRef}>
-                <Button
-                  aria-expanded={shapeMenuOpen}
-                  data-testid="ppt-editor-add-shape"
-                  disabled={loading || !!loadError || !activeSlide}
-                  onClick={() => {
-                    setShapeMenuOpen((v) => !v);
-                    setImageMenuOpen(false);
-                  }}
-                  size="sm"
-                  variant="outline"
-                >
-                  <Icon name="shapes" />
-                  Shape
-                  <Icon className="size-3.5 opacity-70" name="chevronDown" />
-                </Button>
-                {shapeMenuOpen ? (
-                  <div
-                    className="absolute left-0 top-full z-40 mt-1 w-44 rounded-md border border-border bg-surface p-1 shadow-xl"
-                    role="menu"
-                  >
-                    {(
-                      [
-                        ["rect", "stop", "Box"],
-                        ["roundRect", "rectangle", "Rounded box"],
-                        ["ellipse", "circle", "Circle"],
-                        ["line", "line", "Line"],
-                      ] as const
-                    ).map(([kind, icon, label]) => (
-                      <button
-                        className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs text-foreground hover:bg-card focus-ring"
-                        data-testid={`ppt-add-shape-${kind}`}
-                        key={kind}
-                        onClick={() => handleAddShape(kind)}
-                        role="menuitem"
-                        type="button"
-                      >
-                        <Icon className="size-3.5 text-muted-foreground" name={icon} />
-                        {label}
-                      </button>
-                    ))}
-                  </div>
-                ) : null}
-              </div>
-
-              {/* Image menu */}
-              <div className="relative" ref={imageMenuRef}>
-                <Button
-                  aria-expanded={imageMenuOpen}
-                  data-testid="ppt-editor-add-image"
-                  disabled={loading || !!loadError || !activeSlide}
-                  onClick={() => {
-                    setImageMenuOpen((v) => !v);
-                    setShapeMenuOpen(false);
-                  }}
-                  size="sm"
-                  variant="outline"
-                >
-                  <Icon name="image" />
-                  Add image
-                  <Icon className="size-3.5 opacity-70" name="chevronDown" />
-                </Button>
-                {imageMenuOpen ? (
-                  <div
-                    className="absolute right-0 top-full z-40 mt-1 w-48 rounded-md border border-border bg-surface p-1 shadow-xl"
-                    role="menu"
-                  >
-                    <button
-                      className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs text-foreground hover:bg-card focus-ring"
-                      data-testid="ppt-add-image-media"
-                      onClick={() => {
-                        setImageMenuOpen(false);
-                        setMediaPickerTarget("element");
-                      }}
-                      role="menuitem"
-                      type="button"
-                    >
-                      <Icon className="size-3.5 text-muted-foreground" name="image" />
-                      From App Media…
-                    </button>
-                    <button
-                      className="flex w-full items-center gap-2 rounded px-2.5 py-1.5 text-left text-xs text-foreground hover:bg-card focus-ring"
-                      data-testid="ppt-add-image-file"
-                      onClick={() => {
-                        setImageMenuOpen(false);
-                        void handleBrowseComputerImage("element");
-                      }}
-                      role="menuitem"
-                      type="button"
-                    >
-                      <Icon className="size-3.5 text-muted-foreground" name="folderOpen" />
-                      From Computer…
-                    </button>
-                  </div>
-                ) : null}
-              </div>
-
-              <Button
-                data-testid="ppt-editor-templates-btn"
-                disabled={loading || !!loadError || !activeSlide}
-                onClick={() => setTemplateGalleryMode("insert")}
-                size="sm"
-                variant="outline"
-              >
-                <Icon name="layoutGrid" />
-                Templates
-              </Button>
-
-              <Button
-                aria-expanded={aiPanelOpen}
-                data-testid="ppt-editor-ai-btn"
-                disabled={loading || !!loadError || !activeSlide}
-                onClick={() => setAiPanelOpen((v) => !v)}
-                size="sm"
-                variant={aiPanelOpen ? "primary" : "outline"}
-              >
-                <Icon name="sparkles" />
-                AI Builder
-              </Button>
-
               <span aria-hidden="true" className="mx-1 h-5 w-px bg-border" />
               {currentAssetId !== null ? (
                 <Button
@@ -1610,7 +1452,7 @@ export function PresentationEditorModal({
               {/* Center stage + optional AI Presentation Builder drawer */}
               <div className="flex min-w-0 flex-1 flex-col overflow-hidden bg-card">
                 <main
-                  className="flex min-h-0 flex-1 items-center justify-center overflow-hidden p-6"
+                  className="relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-6"
                   onPointerDown={(e) => {
                     if (e.target === e.currentTarget) {
                       setSelectedElId(null);
@@ -1671,6 +1513,24 @@ export function PresentationEditorModal({
                           slide={activeSlide}
                         />
                       </div>
+                    </div>
+                  ) : null}
+                  {/* The AI Builder floats over the canvas's foot (owner, 2026-12-17) and steps aside while its
+                      panel is open: the panel's own ✕ closes it. */}
+                  {!aiPanelOpen && activeSlide ? (
+                    <div className="pointer-events-none absolute inset-x-0 bottom-4 flex justify-center">
+                      <Button
+                        aria-expanded={false}
+                        className="pointer-events-auto shadow-overlay"
+                        data-testid="ppt-editor-ai-btn"
+                        disabled={loading || !!loadError}
+                        onClick={() => setAiPanelOpen(true)}
+                        size="sm"
+                        variant="primary"
+                      >
+                        <Icon name="sparkles" />
+                        AI Builder
+                      </Button>
                     </div>
                   ) : null}
                 </main>
@@ -1826,6 +1686,71 @@ export function PresentationEditorModal({
 
               {/* Right inspector */}
               <Inspector id="presentation-editor" label="Presentation inspector">
+                {/* Everything that adds to the slide, in one place and always there — with a box selected too
+                    (owner, 2026-12-17: the top bar's tools and «Slide actions» said it twice). */}
+                {activeSlide ? (
+                  <InspectorSection id="insert" title="Insert">
+                    <div className="flex flex-col gap-1.5 py-1" data-testid="ppt-editor-insert">
+                      <div className="flex items-center gap-1">
+                        {(
+                          [
+                            ["ppt-editor-add-text", "text", "Text box", () => handleAddTextBox()],
+                            ["ppt-add-shape-rect", "stop", "Box", () => handleAddShape("rect")],
+                            ["ppt-add-shape-roundRect", "rectangle", "Rounded box", () => handleAddShape("roundRect")],
+                            ["ppt-add-shape-ellipse", "circle", "Circle", () => handleAddShape("ellipse")],
+                            ["ppt-add-shape-line", "line", "Line", () => handleAddShape("line")],
+                          ] as const
+                        ).map(([testId, icon, label, onAdd]) => (
+                          <Tooltip content={label} key={testId}>
+                            <IconButton
+                              aria-label={`Add ${label.toLowerCase()}`}
+                              data-testid={testId}
+                              disabled={loading || !!loadError}
+                              onClick={onAdd}
+                              size="sm"
+                              variant="outline"
+                            >
+                              <Icon name={icon} />
+                            </IconButton>
+                          </Tooltip>
+                        ))}
+                      </div>
+                      <Button
+                        className="justify-start"
+                        data-testid="ppt-add-image-media"
+                        disabled={loading || !!loadError}
+                        onClick={() => setMediaPickerTarget("element")}
+                        size="sm"
+                        variant="outline"
+                      >
+                        <Icon name="image" />
+                        Image from App Media
+                      </Button>
+                      <Button
+                        className="justify-start"
+                        data-testid="ppt-add-image-file"
+                        disabled={loading || !!loadError}
+                        onClick={() => void handleBrowseComputerImage("element")}
+                        size="sm"
+                        variant="outline"
+                      >
+                        <Icon name="folderOpen" />
+                        Image from computer
+                      </Button>
+                      <Button
+                        className="justify-start"
+                        data-testid="ppt-editor-templates-btn"
+                        disabled={loading || !!loadError}
+                        onClick={() => setTemplateGalleryMode("insert")}
+                        size="sm"
+                        variant="outline"
+                      >
+                        <Icon name="layoutGrid" />
+                        Template slides
+                      </Button>
+                    </div>
+                  </InspectorSection>
+                ) : null}
                 {selectedEl?.kind === "text" ? (
                   <>
                     <InspectorSection id="text-content" title="Text box">
@@ -2813,51 +2738,6 @@ export function PresentationEditorModal({
                       </div>
                     </InspectorSection>
 
-                    <InspectorSection id="slide-actions" title="Slide actions">
-                      <div className="flex flex-col gap-1.5 py-1">
-                        <Button onClick={handleAddTextBox} size="sm" variant="outline">
-                          <Icon name="text" />
-                          Add text box
-                        </Button>
-                        <Button onClick={() => handleAddShape("roundRect")} size="sm" variant="outline">
-                          <Icon name="shapes" />
-                          Add box
-                        </Button>
-                        <Button onClick={() => handleAddShape("line")} size="sm" variant="outline">
-                          <Icon name="line" />
-                          Add line
-                        </Button>
-                        <Button
-                          onClick={() => setMediaPickerTarget("element")}
-                          size="sm"
-                          variant="outline"
-                        >
-                          <Icon name="image" />
-                          Add image
-                        </Button>
-                        <Button
-                          onClick={() => setTemplateGalleryMode("insert")}
-                          size="sm"
-                          variant="outline"
-                        >
-                          <Icon name="layoutGrid" />
-                          Insert template slides
-                        </Button>
-                        <Button onClick={() => handleDuplicateSlide()} size="sm" variant="outline">
-                          <Icon name="copy" />
-                          Duplicate slide
-                        </Button>
-                        <Button
-                          disabled={slides.length <= 1}
-                          onClick={() => handleDeleteSlide()}
-                          size="sm"
-                          variant="danger"
-                        >
-                          <Icon name="remove" />
-                          Delete slide
-                        </Button>
-                      </div>
-                    </InspectorSection>
                   </>
                 ) : null}
               </Inspector>

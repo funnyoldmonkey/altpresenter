@@ -49,7 +49,8 @@ export const CHROMIUM_AUDIO_EXTENSIONS: ReadonlySet<string> = new Set(["mp3", "w
 // service like any other. `plate` (a saved overlay plate) followed on
 // 2026-09-24: not base content, but the operator plans «the pastor's name
 // before the sermon» into the order of service like everything else.
-export const PROGRAM_ITEM_KINDS = ["media", "ppt", "bible", "utility", "plate", "song"] as const;
+// `input` (a camera or capture device, owner 2026-12-17) is full-screen base content too.
+export const PROGRAM_ITEM_KINDS = ["media", "ppt", "bible", "utility", "plate", "song", "input"] as const;
 export type ProgramItemKind = (typeof PROGRAM_ITEM_KINDS)[number];
 
 /** Bump to read every PDF deck again (its page sizes) when the way its pages

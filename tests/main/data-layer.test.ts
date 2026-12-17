@@ -220,9 +220,17 @@ describe("Settings and programs", { shuffle: false }, () => {
   });
 
   test("an item of a kind the repo does not know is refused by name, never saved as an empty verse (2026-11-15 audit, P10)", () => {
-    const item = { kind: "input", inputId: 1, title: null } as unknown as ProgramItemUpsert;
-    expect(() => programsRepo.save({ name: "Con una entrada", items: [item] })).toThrow(/program item kind "input"/);
+    const item = { kind: "hologram", hologramId: 1, title: null } as unknown as ProgramItemUpsert;
+    expect(() => programsRepo.save({ name: "Con una entrada", items: [item] })).toThrow(/program item kind "hologram"/);
     expect(programsRepo.list().map((p) => p.name)).not.toContain("Con una entrada");
+  });
+
+  test("a camera or capture device is a row of the order of service, by its input's id (0026)", () => {
+    const item = { kind: "input", inputId: "cam-1", title: null } as ProgramItemUpsert;
+    const saved = programsRepo.save({ name: "Con una cámara", items: [item] });
+    const loaded = programsRepo.load(saved.id);
+    expect(loaded?.items.map((i) => (i.kind === "input" ? i.inputId : null))).toEqual(["cam-1"]);
+    programsRepo.delete(saved.id);
   });
 
   test("a row an older build wrote for a key that no longer exists is ignored, not an error", () => {

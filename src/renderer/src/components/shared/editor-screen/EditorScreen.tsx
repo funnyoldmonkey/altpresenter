@@ -3,7 +3,8 @@ import { useT } from "@renderer/lib/i18n/i18n-provider";
 import { Modal, ModalTitle } from "@renderer/components/shared/modal";
 import { Button, Icon, IconButton, Menu, type MenuOption } from "@renderer/components/ui";
 import { cn } from "@renderer/lib/utils";
-import { holdUnsavedEditor } from "@renderer/stores/ui.store";
+import { holdUnsavedEditor, MAX_MINIMIZED_EDITORS, useUiStore } from "@renderer/stores/ui.store";
+import type { IconName } from "@renderer/components/ui/icon";
 import { LiveIndicator } from "./LiveIndicator";
 
 const SAVE_SHORTCUT = navigator.userAgent.includes("Mac") ? "⌘S" : "Ctrl+S";
@@ -50,6 +51,9 @@ type EditorScreenProps<T extends string> = {
   save?: SaveActions | undefined;
   /** What kind of thing this edits («Themes»): the dialog's accessible name. */
   title: string;
+  /** Lets the editor fold into the top bar while the operator runs the service (owner, 2026-12-17): `key` names
+   *  this editor (`EDITOR_KEYS`), `icon` is its pill's. Folded, the editor keeps everything it holds. */
+  minimize?: { key: string; icon: IconName } | undefined;
 };
 
 /**
@@ -79,8 +83,27 @@ export function EditorScreen<T extends string>({
   open,
   save,
   title,
+  minimize,
 }: EditorScreenProps<T>) {
   const t = useT();
+  const minimizeKey = minimize?.key ?? null;
+  const minimized = useUiStore((s) => minimizeKey !== null && s.minimizedEditors.some((e) => e.key === minimizeKey));
+  const roomToMinimize = useUiStore((s) => s.minimizedEditors.length < MAX_MINIMIZED_EDITORS);
+  const pillLabel = name?.value.trim() || name?.placeholder || title;
+  const pillDirty = save?.dirty ?? false;
+
+  // Closed by its owner (saved and closed, discarded, its row deleted): no pill stays behind.
+  useEffect(() => {
+    if (!open && minimizeKey !== null) useUiStore.getState().forgetEditor(minimizeKey);
+  }, [open, minimizeKey]);
+  // Unmounted with it: the same.
+  useEffect(() => (minimizeKey === null ? undefined : () => useUiStore.getState().forgetEditor(minimizeKey)), [minimizeKey]);
+  // The pill says what the editor holds now.
+  useEffect(() => {
+    if (minimized && minimizeKey !== null) {
+      useUiStore.getState().updateMinimizedEditor(minimizeKey, { label: pillLabel, dirty: pillDirty });
+    }
+  }, [minimized, minimizeKey, pillLabel, pillDirty]);
   const rootRef = useRef<HTMLDivElement>(null);
   const onSave = save?.onSave;
   const canSave = save ? save.canSave && !save.saving : false;
@@ -105,7 +128,7 @@ export function EditorScreen<T extends string>({
   }, [open, onSave, canSave]);
 
   return (
-    <Modal onOpenChange={(next) => (next ? undefined : onClose())} open={open} size="screen">
+    <Modal onOpenChange={(next) => (next ? undefined : onClose())} open={open && !minimized} size="screen">
       <div className="flex min-h-0 flex-1 flex-col" ref={rootRef}>
         {/* The window's title bar while it is open, one height with the main top bar's (owner, 2026-12-11). */}
         <header className="app-drag titlebar-inset-left titlebar-inset-right flex h-strip shrink-0 items-center gap-3 border-b border-border">
@@ -119,6 +142,23 @@ export function EditorScreen<T extends string>({
               {t("editor.back")}
             </Button>
           )}
+          {/* Only while the top bar has room for one more (owner, 2026-12-17: three at most). */}
+          {minimize && roomToMinimize ? (
+            <IconButton
+              aria-label={t("editor.minimize")}
+              data-testid="editor-minimize"
+              onClick={() =>
+                useUiStore
+                  .getState()
+                  .minimizeEditor({ key: minimize.key, icon: minimize.icon, label: pillLabel, dirty: pillDirty })
+              }
+              size="sm"
+              title={t("editor.minimize")}
+              variant="ghost"
+            >
+              <Icon name="chevronDown" />
+            </IconButton>
+          ) : null}
           <div className="flex min-w-0 flex-1 items-center gap-2">
             <ModalTitle className={cn("shrink-0", name && "text-muted-foreground")}>{title}</ModalTitle>
             {name ? (

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { EDITOR_KEYS, useUiStore } from "@renderer/stores/ui.store";
 import { useI18n } from "@renderer/lib/i18n/i18n-provider";
 import { Button, EmptyState, Icon, IconButton, ListRow, Tooltip } from "@renderer/components/ui";
 import { PanelBody, PanelFooter } from "@renderer/components/shared/panel";
@@ -181,7 +182,10 @@ export function OverlaysPanel() {
         ) : (
           <>
             <Tooltip content={t("overlays.manageHint")}>
-              <IconButton aria-label={t("overlays.manage")} onClick={() => setEditorOpen(true)} size="sm" variant="ghost">
+              <IconButton aria-label={t("overlays.manage")} onClick={() => {
+                useUiStore.getState().restoreEditor(EDITOR_KEYS.overlays);
+                setEditorOpen(true);
+              }} size="sm" variant="ghost">
                 <Icon name="overlay" />
               </IconButton>
             </Tooltip>

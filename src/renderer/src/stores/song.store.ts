@@ -96,7 +96,9 @@ export function resolveSong(
   song: Song,
   theme: SongTheme,
   license: string | null = churchLicense(),
-  language: SongLanguage = "both",
+  // The original only (owner, 2026-12-17: an English-only app shows no translations). A translation a song file
+  // brought stays stored with the song, never drawn.
+  language: SongLanguage = "original",
 ): ResolvedSong {
   const key = JSON.stringify([theme.maxLines, theme.footer.fields, license, language]);
   let byKey = resolved.get(song);

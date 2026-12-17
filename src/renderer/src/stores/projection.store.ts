@@ -36,6 +36,7 @@ import { linesAt, translationAt, type SongPosition } from "@shared/song-jump";
 import type { ResolvedSong, SongLanguage, SongTheme } from "@shared/types/song";
 import { defaultMediaVolume, useSettingsStore } from "@renderer/stores/settings.store";
 import { busVolume, DEFAULT_AUDIO_OUT, type AudioOut } from "@shared/types/audio";
+import { inputFeed, type VideoInput } from "@shared/types/inputs";
 
 /** The deck currently loaded for projection — slide urls are durable, DB-backed
  *  and stable across restarts, so this is plain data with no session lifecycle. */
@@ -179,6 +180,13 @@ export type ProjectionStoreState = {
   activeBackground: ActiveBackground;
   stageBackgroundImage: string | null;
   stageBackgroundVideo: SongVideo | null;
+  /** The cameras and capture devices (`settings["inputs.list"]`), mirrored like `bibleStyle`: an input live or as the
+   *  BG travels to the projector resolved (`InputLayer`), never as an id it would have to look up. */
+  inputs: VideoInput[];
+  /** The live input's own level (its LIVE row's mute), times LIVE's master. Back to full with every new GO LIVE. */
+  inputVolume: number;
+  setInputs: (inputs: VideoInput[]) => void;
+  setInputVolume: (volume: number) => void;
   /** `slides.fallbackFont` and `ui.locale`, mirrored by `App` like `bibleStyle`
    *  and carried by every `slide` output: the projector has no settings. */
   slideText: SlideTextSettings;
@@ -459,6 +467,14 @@ export const useProjectionStore = create<ProjectionStoreState>()(
     activeBackground: DEFAULT_ACTIVE_BACKGROUND,
     stageBackgroundImage: null,
     stageBackgroundVideo: null,
+    inputs: [],
+    inputVolume: 1,
+    setInputs: (inputs) => set({ inputs }),
+    setInputVolume: (volume) =>
+      set((state) => {
+        const clamped = Math.min(1, Math.max(0, volume));
+        return state.inputVolume === clamped ? state : { inputVolume: clamped };
+      }),
     slideText: { fallbackFont: null, locale: "es" },
     livePlates: [],
     plateHideClocks: {},
@@ -471,6 +487,7 @@ export const useProjectionStore = create<ProjectionStoreState>()(
           songSectionJump: null,
           videoPaused: false,
           videoVolume: defaultMediaVolume(),
+          inputVolume: 1,
           slideEntry: null,
           slideEntryMs: 0,
           ...freshSlideVideo(state.slideVideoEpoch),
@@ -754,6 +771,23 @@ export const useProjectionStore = create<ProjectionStoreState>()(
     setBibleStyle: (bibleStyle) => set({ bibleStyle }),
     setActiveBackground: (bg) =>
       set((state) => {
+        // An input's picture is resolved at every output from `inputs` (`selectInputLayer`): nothing to keep here.
+        if (bg.kind === "input") {
+          if (
+            state.activeBackground.kind === "input" &&
+            state.activeBackground.inputId === bg.inputId &&
+            state.stageBackgroundImage === null &&
+            state.stageBackgroundVideo === null
+          ) {
+            return state;
+          }
+          return {
+            activeBackground: bg,
+            stageBackgroundImage: null,
+            stageBackgroundVideo: null,
+            mediaErrors: withoutErrors(state.mediaErrors, [mediaErrorKey({ kind: "songVideo" })]),
+          };
+        }
         if (bg.kind === "none") {
           if (state.activeBackground.kind === "none" && state.stageBackgroundImage === null && state.stageBackgroundVideo === null) {
             return state;
@@ -970,6 +1004,8 @@ function selectOutputWithoutUnderlay(state: ProjectionStoreState): ProjectionOut
   switch (state.base.kind) {
     case "background":
       return { kind: "background" };
+    case "input":
+      return { kind: "input" };
     case "deck": {
       const deck = state.liveDeck;
       // Defensive: presentSelected() doesn't set `base` until the deck is
@@ -1055,12 +1091,33 @@ function selectPlates(state: ProjectionStoreState): ProjectionOutput["plates"] {
   return state.livePlates.map(plateOutputFor);
 }
 
+/**
+ * The camera or capture device the projector draws, if any (owner, 2026-12-17): the input live full screen — with its
+ * sound —, else the input chosen as the BG under what draws over it — silent. An input whose row is gone draws
+ * nothing; one whose device is unplugged is still sent, and the projector shows black until it is back.
+ */
+function selectInputLayer(state: ProjectionStoreState): ProjectionOutput["inputFeed"] {
+  const { base } = state;
+  if (base?.kind === "input") {
+    const input = state.inputs.find((candidate) => candidate.id === base.inputId);
+    return input
+      ? { feed: inputFeed(input, true), role: "main", volume: busVolume(state.inputVolume, state.liveMasterVolume) }
+      : undefined;
+  }
+  const bg = state.activeBackground;
+  if (bg.kind !== "input" || !drawsOverBackground(base)) return undefined;
+  const input = state.inputs.find((candidate) => candidate.id === bg.inputId);
+  return input ? { feed: inputFeed(input, false), role: "background", volume: 0 } : undefined;
+}
+
 export function selectOutput(state: ProjectionStoreState): ProjectionOutput {
   const songVideo = selectSongVideo(state);
   const stageBackgroundImage = selectStageBackgroundImage(state);
+  const inputLayer = selectInputLayer(state);
   return {
     ...selectOutputWithoutUnderlay(state),
     videoUnderlay: selectVideoUnderlay(state),
+    ...(inputLayer ? { inputFeed: inputLayer } : {}),
     slideVideo: selectSlideVideo(state),
     ...(stageBackgroundImage !== null ? { stageBackgroundImage } : {}),
     ...(songVideo ? { songVideo } : {}),
@@ -1126,6 +1183,9 @@ type OutputInputs = readonly [
   ProjectionStoreState["stageBackgroundVideo"],
   ProjectionStoreState["slideText"],
   ProjectionStoreState["livePlates"],
+  ProjectionStoreState["activeBackground"],
+  ProjectionStoreState["inputs"],
+  ProjectionStoreState["inputVolume"],
 ];
 
 function outputInputs(state: ProjectionStoreState): OutputInputs {
@@ -1137,7 +1197,9 @@ function outputInputs(state: ProjectionStoreState): OutputInputs {
     state.videoEnd === "loop",
     state.videoPaused,
     state.videoVolume,
-    state.base?.kind === "video" || liveSlideClip(state) !== null ? state.liveMasterVolume : null,
+    state.base?.kind === "video" || state.base?.kind === "input" || liveSlideClip(state) !== null
+      ? state.liveMasterVolume
+      : null,
     state.liveMeters,
     state.liveAudioOut,
     state.slideVideoEpoch,
@@ -1155,6 +1217,9 @@ function outputInputs(state: ProjectionStoreState): OutputInputs {
     state.stageBackgroundVideo,
     state.slideText,
     state.livePlates,
+    state.activeBackground,
+    state.inputs,
+    state.inputVolume,
   ];
 }
 

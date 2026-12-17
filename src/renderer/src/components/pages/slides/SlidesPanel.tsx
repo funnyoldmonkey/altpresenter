@@ -52,6 +52,8 @@ export function SlidesPanel() {
   // The slide the PREVIEW monitor draws — the same pick `usePreviewOutput`
   // makes.
   const previewSlideIndex = usePreviewStore((s) => s.slideIndex);
+  const previewVolume = usePreviewStore((s) => s.volume);
+  const setPreviewVolume = usePreviewStore((s) => s.setVolume);
   const previewModelUrl = useDeckStore((s) => {
     if (content?.kind !== "deck") return null;
     const slides = s.byAssetId[content.assetId]?.deck?.slides ?? [];
@@ -217,6 +219,19 @@ export function SlidesPanel() {
             <PlateTrackRow onDelete={clearPreview} plate={content.plate} withLiveButton />
           </MediaPanel>
         );
+      // A camera: its name, its own mute (PREVIEW's volume, heard in PREVIEW's output only) and the way out.
+      case "input":
+        return (
+          <MediaPanel className="w-full">
+            <MediaTrackRow
+              kind="input"
+              label={content.input.name}
+              onDelete={clearPreview}
+              onVolumeChange={setPreviewVolume}
+              volume={previewVolume}
+            />
+          </MediaPanel>
+        );
       default:
         return content satisfies never;
     }
@@ -266,6 +281,8 @@ function previewHeading(content: PreviewContent): string {
       return content.plate.name;
     case "song":
       return content.song.title;
+    case "input":
+      return content.input.name;
   }
 }
 

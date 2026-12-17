@@ -10,7 +10,7 @@ import { ConfirmModal } from "@renderer/components/shared/modal";
 import { BackgroundPicker } from "./BackgroundPicker";
 import { usePreviewContent } from "@renderer/lib/hooks/use-preview";
 import { useRemoteStore } from "@renderer/stores/remote.store";
-import { useUiStore } from "@renderer/stores/ui.store";
+import { EDITOR_KEYS, useUiStore, type MinimizedEditor } from "@renderer/stores/ui.store";
 
 type TopBarProps = {
   onOpenPrograms: (opts?: { mode: "create" }) => void;
@@ -126,7 +126,7 @@ export function TopBar({ onOpenPrograms, onOpenSettings }: TopBarProps) {
             during a service: the bar is a strip tall like all the others
             (owner, 2026-11-06). They keep their width and their words. */}
         <div className="flex min-w-0 items-center justify-end gap-2 px-3">
-          <MinimizedPresentationPill />
+          <MinimizedEditorPills />
           <RemoteMark />
           <Tooltip content={<>{t("footerHints.goLive")}<Kbd>{t("keys.enter")}</Kbd></>}>
             <Button disabled={previewContent === null} onClick={() => void goLive()} size="sm" variant="live">
@@ -214,27 +214,53 @@ export function TopBar({ onOpenPrograms, onOpenSettings }: TopBarProps) {
   );
 }
 
-function MinimizedPresentationPill() {
-  const editor = useUiStore((s) => s.presentationEditor);
-  const restore = useUiStore((s) => s.restorePresentationEditor);
-  if (!editor.open || !editor.minimized) return null;
-  const label = editor.title.trim() || "Untitled Presentation";
-  const statusSuffix = editor.aiBusy ? " (AI building…)" : editor.dirty ? " (unsaved)" : "";
+/**
+ * The minimized editors (owner, 2026-12-17): up to three, from the Preview column's edge to GO LIVE. The first one
+ * minimized sits next to GO LIVE (past the phone mark), the later ones to its left; they share the room and shrink
+ * with the window, each keeping its icon and its whole name in the tooltip.
+ */
+function MinimizedEditorPills() {
+  const editors = useUiStore((s) => s.minimizedEditors);
+  if (editors.length === 0) return null;
   return (
-    <Tooltip content={`Resume presentation editor: ${label}${statusSuffix}`}>
+    <div className="flex min-w-0 flex-1 flex-row-reverse items-center gap-1.5" data-testid="minimized-editors">
+      {editors.map((editor) => (
+        <MinimizedEditorPill editor={editor} key={editor.key} />
+      ))}
+    </div>
+  );
+}
+
+function MinimizedEditorPill({ editor }: { editor: MinimizedEditor }) {
+  const t = useT();
+  const presentation = useUiStore((s) => s.presentationEditor);
+  // The presentation editor keeps its own name and state as it works (its AI Builder runs on while folded).
+  const isPresentation = editor.key === EDITOR_KEYS.presentation;
+  const label = (isPresentation ? presentation.title : editor.label).trim() || t("header.untitled");
+  const dirty = isPresentation ? presentation.dirty : editor.dirty;
+  const busy = isPresentation ? presentation.aiBusy : (editor.busy ?? false);
+  const tip = busy
+    ? t("editor.resumeBusy", { name: label })
+    : dirty
+      ? t("editor.resumeUnsaved", { name: label })
+      : t("editor.resume", { name: label });
+  return (
+    <Tooltip content={tip}>
       <Button
-        aria-label={`Resume presentation editor: ${label}`}
-        className="max-w-44 gap-1.5 border-accent/45 bg-accent/10 px-2.5 text-foreground hover:bg-accent/20"
-        data-testid="ppt-editor-minimized-pill"
-        onClick={restore}
+        aria-label={tip}
+        className="min-w-0 max-w-44 shrink gap-1.5 px-2"
+        data-minimized-editor={editor.key}
+        data-testid={isPresentation ? "ppt-editor-minimized-pill" : "minimized-editor-pill"}
+        onClick={() => {
+          if (isPresentation) useUiStore.getState().restorePresentationEditor();
+          else useUiStore.getState().restoreEditor(editor.key);
+        }}
         size="sm"
         variant="outline"
       >
-        <Icon className={editor.aiBusy ? "size-3.5 animate-spin text-accent" : "size-3.5 text-accent"} name={editor.aiBusy ? "spinner" : "ppt"} />
-        <span className="truncate text-xs font-medium">{label}</span>
-        {editor.dirty && !editor.aiBusy ? (
-          <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-amber-400" />
-        ) : null}
+        <Icon className={busy ? "animate-spin text-accent-ink" : "text-accent-ink"} name={busy ? "spinner" : editor.icon} />
+        <span className="min-w-0 truncate text-xs">{label}</span>
+        {dirty && !busy ? <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-warning" /> : null}
       </Button>
     </Tooltip>
   );

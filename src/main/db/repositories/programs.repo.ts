@@ -33,6 +33,8 @@ function toItemDTO(row: typeof programItems.$inferSelect): ProgramItemDTO {
       return { ...base, kind: "plate", overlayPlateId: row.overlayPlateId! };
     case "song":
       return { ...base, kind: "song", songId: row.songId! };
+    case "input":
+      return { ...base, kind: "input", inputId: row.inputId! };
     case "bible":
       return {
         id: row.id,
@@ -445,6 +447,8 @@ function toRow(programId: number, position: number, item: ProgramItemUpsert, now
       return { ...common, kind: "plate" as const, overlayPlateId: item.overlayPlateId, title: item.title };
     case "song":
       return { ...common, kind: "song" as const, songId: item.songId, title: item.title };
+    case "input":
+      return { ...common, kind: "input" as const, inputId: item.inputId, title: item.title };
     case "bible":
       return {
         ...common,

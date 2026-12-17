@@ -30,6 +30,8 @@ export type RemoteLive =
   | { kind: "none" }
   /** The shared background on its own (owner, 2026-12-16). */
   | { kind: "background"; name: string }
+  /** A camera or capture device full screen (owner, 2026-12-17). */
+  | { kind: "input"; name: string }
   | {
       kind: "song";
       songId: number;

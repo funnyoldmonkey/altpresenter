@@ -51,6 +51,8 @@ export function toUpsertItems(items: ProgramItemDTO[]): ProgramItemUpsert[] {
         return { kind: "plate", overlayPlateId: item.overlayPlateId, title: item.title };
       case "song":
         return { kind: "song", songId: item.songId, title: item.title };
+      case "input":
+        return { kind: "input", inputId: item.inputId, title: item.title };
       case "bible":
         return {
           kind: "bible",

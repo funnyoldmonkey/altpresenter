@@ -36,6 +36,8 @@ import { loadSlideModel } from "@renderer/lib/slide-models";
 import { api } from "@renderer/lib/api";
 import { isEngineUrl, liveEngineFrameKey, previewEngineFrameKey } from "@shared/urls";
 import { ModelSlide } from "./slide-view/ModelSlide";
+import { useInputSound, useInputState, useInputStream } from "@renderer/lib/input-streams";
+import type { InputLayer } from "@shared/types/projection";
 import { BibleScene } from "./bible-scene";
 import { LogoScene } from "./logo-scene";
 import { TimerScene } from "./timer-scene";
@@ -668,6 +670,79 @@ function StageBackgroundImageLayer({
 }
 
 /**
+ * A camera or capture device (owner, 2026-12-17): opened by this window itself (`useInputStream`), so the projector, the
+ * monitors and the NDI® copy each draw the same device. Live full screen it is the top picture, covered — never closed
+ * — by BLACK and LOGO; as the BG it sits under every scene layer, silent. Heard only where the view is `audible`, only
+ * while live and showing, at its level with LIVE's master already in it. Unplugged, its stream ends: black, until it
+ * is back.
+ */
+/** A camera live full screen sits above every scene layer (`LAYER_Z`: 0–2) and under plates and notices. */
+const INPUT_MAIN_Z = 3;
+
+function InputFeedLayer({
+  audible,
+  durationMs,
+  layer,
+  visible,
+}: {
+  audible: boolean;
+  durationMs: number;
+  layer: InputLayer;
+  visible: boolean;
+}) {
+  const stream = useInputStream(layer.feed);
+  // The sound is a stream of its own on an element of its own (owner, 2026-12-17: a camera's sound broke its picture),
+  // opened only where it can be heard — the projector and PREVIEW's monitor —, for an input live full screen.
+  const wantsSound = audible && layer.role === "main" && layer.feed.audio !== null;
+  const sound = useInputSound(wantsSound ? layer.feed : null);
+  const ref = useRef<HTMLVideoElement>(null);
+  const soundRef = useRef<HTMLAudioElement>(null);
+  const heard = wantsSound && visible && layer.volume > 0;
+  useEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    if (element.srcObject !== stream) element.srcObject = stream;
+    if (stream) void element.play().catch(() => undefined);
+  }, [stream]);
+  useEffect(() => {
+    const element = soundRef.current;
+    if (!element) return;
+    if (element.srcObject !== sound) element.srcObject = sound;
+    if (sound) void element.play().catch(() => undefined);
+  }, [sound]);
+  useEffect(() => {
+    const element = soundRef.current;
+    if (!element) return;
+    element.muted = !heard;
+    element.volume = heard ? layer.volume : 0;
+  }, [heard, layer.volume, sound]);
+  return (
+    <>
+      <video
+        aria-hidden="true"
+        autoPlay
+        className="pointer-events-none absolute inset-0 size-full bg-black"
+        data-input-layer={layer.role}
+        data-input-visible={visible ? "true" : undefined}
+        muted
+        playsInline
+        ref={ref}
+        style={{
+          objectFit: layer.feed.fit,
+          opacity: visible ? 1 : 0,
+          transition: `opacity ${Math.max(0, durationMs)}ms`,
+          // Live full screen it is the picture: above every scene layer (`LAYER_Z`, 0–2), which are opaque for anything
+          // that is not text over the BG — without it the empty «input» layer drew black over the camera (owner,
+          // 2026-12-17). As the BG it stays under them. Plates and notices (`--z-raised`) stay on top.
+          zIndex: layer.role === "main" ? INPUT_MAIN_Z : undefined,
+        }}
+      />
+      {wantsSound ? <audio aria-hidden="true" autoPlay data-input-sound={layer.feed.inputId} muted ref={soundRef} /> : null}
+    </>
+  );
+}
+
+/**
  * A shared stage video background (`SongVideo` used by Songs & Bible), UNDER every scene layer —
  * whose scene is then transparent (`videoBehind`) — and outside all of
  * them, so a slide's fade or Song ↔ Bible switch keeps the loop uninterrupted.
@@ -1071,6 +1146,9 @@ type OutputViewProps = {
    *  one line it has. */
   noticeDetail?: string | undefined;
   noticeLabel?: string | undefined;
+  /** What a monitor says over a camera it cannot show (owner, 2026-12-17): another program holds it (`busy`) or it is
+   *  unplugged (`missing`). Never passed to the projector: the room sees black, never a sign. */
+  inputNotices?: Record<"busy" | "missing", { label: string; detail: string }> | undefined;
   /** One of this view's own elements failed. The projection window forwards
    *  it to main (`projection:reportMediaError`); the monitors don't need to —
    *  a local failure already shows up in this view's own notice. */
@@ -1217,6 +1295,7 @@ export function OutputView({
   audible = false,
   className,
   errorLabel,
+  inputNotices,
   liveVideoStatus,
   mode,
   noticeDetail,
@@ -1577,6 +1656,16 @@ export function OutputView({
   // `mode !== "live"` is belt-and-suspenders on top of the projector simply
   // not passing a label: whatever a future caller does, the congregation
   // never sees this.
+  // The camera this view is showing now, if any — live full screen, or as the BG under what draws over it.
+  const shownInput =
+    output.inputFeed?.role === "main"
+      ? output.kind === "input"
+        ? output.inputFeed
+        : null
+      : output.inputFeed && (output.kind === "song" || output.kind === "bible" || output.kind === "timer" || output.kind === "background")
+        ? output.inputFeed
+        : null;
+  const shownInputState = useInputState(shownInput?.feed.inputId ?? null);
   const errorNotice =
     mode !== "live" &&
     errorLabel &&
@@ -1589,9 +1678,15 @@ export function OutputView({
       : null;
   // Same `mode !== "live"` guard, for the same reason: whatever a future
   // caller passes, the congregation never reads a message off the stage.
+  const inputProblem =
+    mode !== "live" && inputNotices && (shownInputState === "busy" || shownInputState === "missing")
+      ? inputNotices[shownInputState]
+      : null;
   const notice: { detail?: string | undefined; label: string; tone: OutputNoticeTone } | null = errorNotice
     ? { label: errorNotice, tone: "danger" }
-    : mode !== "live" && noticeLabel
+    : inputProblem
+      ? { detail: inputProblem.detail, label: inputProblem.label, tone: "danger" }
+      : mode !== "live" && noticeLabel
       ? { detail: noticeDetail, label: noticeLabel, tone: "notice" }
       : null;
 
@@ -1666,9 +1761,13 @@ export function OutputView({
     !songVideoMounted && songVideo !== null && isTextOutput(output.kind) ? songVideo.posterUrl : null;
   const borrowedImage = !output.stageBackgroundImage;
   const stageBgImage = output.stageBackgroundImage ?? layers[0]?.output.stageBackgroundImage ?? null;
+  // A camera live, or chosen as the BG (owner, 2026-12-17).
+  const mainInput = output.inputFeed?.role === "main" ? output.inputFeed : null;
+  const bgInput = output.inputFeed?.role === "background" ? output.inputFeed : null;
   const videoBehind = (layer: Layer) =>
     isTextOutput(layer.output.kind) &&
-    ((songVideoMounted && (!borrowedVideo || layer === layers[0])) ||
+    (bgInput !== null ||
+      (songVideoMounted && (!borrowedVideo || layer === layers[0])) ||
       (songVideoPoster !== null && (!borrowedVideo || layer === layers[0])) ||
       (stageBgImage !== null && (!borrowedImage || layer === layers[0])));
 
@@ -1687,6 +1786,17 @@ export function OutputView({
       )}
     >
       <StageBackgroundImageLayer imageUrl={stageBgImage ?? songVideoPoster} onImageError={handleImageError} />
+
+      {/* A camera as the BG (owner, 2026-12-17): under every scene layer, like the BG's video. */}
+      {bgInput ? (
+        <InputFeedLayer
+          audible={false}
+          durationMs={transition.durationMs}
+          key={`bg:${bgInput.feed.inputId}`}
+          layer={bgInput}
+          visible={isTextOutput(output.kind)}
+        />
+      ) : null}
 
       {/* First of all: under every scene layer. Keyed by its epoch, so switching Song <-> Bible never restarts it. */}
       {songVideo && songVideoMounted ? (
@@ -1775,6 +1885,18 @@ export function OutputView({
           status={slideVideoStatus}
           transition={transition}
           videoRef={slideVideoRef}
+        />
+      ) : null}
+
+      {/* A camera live full screen: over the scene layers, shown while the output is the input and only covered
+          under BLACK and LOGO, so uncovering it never reopens the device. */}
+      {mainInput ? (
+        <InputFeedLayer
+          audible={mode === "live" || audible}
+          durationMs={transition.durationMs}
+          key={`main:${mainInput.feed.inputId}`}
+          layer={mainInput}
+          visible={output.kind === "input"}
         />
       ) : null}
 

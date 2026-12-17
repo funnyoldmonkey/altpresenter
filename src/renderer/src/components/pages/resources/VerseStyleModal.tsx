@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { EDITOR_KEYS } from "@renderer/stores/ui.store";
 import { useT, type MessageKey } from "@renderer/lib/i18n/i18n-provider";
 import {
   Button,
@@ -299,6 +300,7 @@ export function VerseStyleModal({ onOpenChange, open }: { onOpenChange: (open: b
             </div>
           </Inspector>
         }
+        minimize={{ key: EDITOR_KEYS.verseStyle, icon: "bible" }}
         onClose={() => onOpenChange(false)}
         open={open}
         title={t("bible.styleTitle")}

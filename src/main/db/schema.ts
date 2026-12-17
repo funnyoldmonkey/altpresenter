@@ -131,7 +131,7 @@ export const programItems = sqliteTable(
       .notNull()
       .references(() => programs.id, { onDelete: "cascade" }),
     position: integer("position").notNull(),
-    kind: text("kind", { enum: ["media", "ppt", "bible", "utility", "plate", "song"] }).notNull(),
+    kind: text("kind", { enum: ["media", "ppt", "bible", "utility", "plate", "song", "input"] }).notNull(),
 
     mediaAssetId: integer("media_asset_id").references(() => mediaAssets.id, {
       onDelete: "restrict",
@@ -156,6 +156,10 @@ export const programItems = sqliteTable(
      *  `utility_scene_id`: deleting a song a saved program uses is the
      *  operator's decision (`song:usages`). */
     songId: integer("song_id").references(() => songs.id, { onDelete: "restrict" }),
+
+    /** The camera or capture device an `input` row shows, by its id in `settings["inputs.list"]` (owner,
+     *  2026-12-17). No foreign key: inputs live in the settings, and a deleted one leaves its rows, shown missing. */
+    inputId: text("input_id"),
 
     bibleVersionId: integer("bible_version_id").references(() => bibleVersions.id, {
       onDelete: "set null",

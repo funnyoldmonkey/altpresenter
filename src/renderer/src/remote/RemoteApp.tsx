@@ -256,6 +256,8 @@ function liveCaption(state: RemoteState, t: ReturnType<typeof useT>): string {
       return t("remote.caption.nothing");
     case "background":
       return live.name ? `${t("remote.liveBackground")} · ${live.name}` : t("remote.liveBackground");
+    case "input":
+      return live.name ? `${t("remote.liveInput")} · ${live.name}` : t("remote.liveInput");
     case "song":
       return `${live.title} · ${live.slides[live.slideIndex - 1]?.short ?? ""}`;
     case "bible":

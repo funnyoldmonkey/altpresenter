@@ -52,6 +52,8 @@ export function LiveMediaPanel() {
   const slideVideoPaused = useProjectionStore((s) => s.slideVideoPaused);
   const videoPaused = useProjectionStore((s) => s.videoPaused);
   const videoVolume = useProjectionStore((s) => s.videoVolume);
+  const inputVolume = useProjectionStore((s) => s.inputVolume);
+  const setInputVolume = useProjectionStore((s) => s.setInputVolume);
   // The whole record, not a per-target selector: the number of rows below is
   // dynamic (0..N audio tracks), so there is no fixed set of hooks to call
   // one-per-track — see the Rules of Hooks. Indexing a single subscribed
@@ -95,6 +97,21 @@ export function LiveMediaPanel() {
         onVolumeChange={(volume) => setMediaVolume({ kind: "video" }, volume)}
         paused={videoPaused}
         volume={videoVolume}
+      />,
+    );
+  }
+
+  // A camera live full screen (owner, 2026-12-17): its own mute, apart from every other sound, and off the air.
+  if (base?.kind === "input") {
+    rows.push(
+      <MediaTrackRow
+        key="input"
+        kind="input"
+        label={heading ?? ""}
+        offAir
+        onDelete={clearBaseContent}
+        onVolumeChange={setInputVolume}
+        volume={inputVolume}
       />,
     );
   }

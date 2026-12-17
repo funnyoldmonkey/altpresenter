@@ -4,6 +4,7 @@
  * `selectOutput` switch (renderer/stores/projection.store.ts) is a compile error,
  * not a runtime "stuck on logo" bug like the old `restorePrevious()`.
  */
+import type { InputFeed } from "./inputs";
 import type { BibleProjectedVerse } from "./bible";
 import type { StageCountdown, StageLayout, StageMessage } from "./stage";
 import type { BibleStyle } from "./bible-style";
@@ -114,6 +115,9 @@ export type ProjectionOutputKind =
   /** The shared background (BG) alone, nothing drawn over it (owner, 2026-12-16): `stageBackgroundImage` / `songVideo`
    *  carry the picture, as they do under a song, a verse or a timer. */
   | { kind: "background" }
+  /** A camera or capture device full screen (owner, 2026-12-17): `inputFeed` carries it, as `videoUnderlay` carries a
+   *  video, so BLACK and LOGO only cover it and it never reopens its device. */
+  | { kind: "input" }
   /** `url` is the church's logo image; without one, `scene` is drawn — a
    *  background and the church's name (owner, 2026-11-05), dressed like a
    *  verse: `backgroundUrl` is its image's, resolved here. */
@@ -296,8 +300,23 @@ export type ProjectionPlate = {
  */
 export type SongVideo = { url: string; epoch: number; fit: BackgroundFit; posterUrl: string };
 
+/**
+ * A camera or capture device the projector draws (owner, 2026-12-17). `main` is the input live full screen — shown
+ * while the output's kind is `input`, covered (and silent) under BLACK and LOGO; `background` is the shared BG behind
+ * songs, Scripture and timers, always silent. At the top of the output, never inside a kind, for `videoUnderlay`'s
+ * reason: BLACK makes the kind `black`, and a feed inside it would close the device on every toggle.
+ */
+export type InputLayer = {
+  feed: InputFeed;
+  role: "main" | "background";
+  /** 0..1, LIVE's master already applied; only a `main` feed with sound is ever heard. */
+  volume: number;
+};
+
 export type ProjectionOutput = ProjectionOutputKind & {
   videoUnderlay: VideoUnderlay;
+  /** A camera or capture device, live or as the BG. Absent, none. */
+  inputFeed?: InputLayer;
   slideVideo: SlideVideo;
   /** Persistent stage image background for Song and Bible scenes (from `backgrounds.active`). */
   stageBackgroundImage?: string | null;
@@ -448,6 +467,8 @@ export type BaseContent =
   /** The shared background on its own, sent with a double-click in the BG popup (owner, 2026-12-16). A song, verse or
    *  timer sent after it draws over the same background, which does not start again. */
   | { kind: "background" }
+  /** A camera or capture device full screen, by its id in `settings["inputs.list"]` (owner, 2026-12-17). */
+  | { kind: "input"; inputId: string }
   /** `url` rides along, resolved when it went live, for the reason
    *  `versionLabel` does below: what the projector loads depends on whether
    *  the media engine plays the file (`playableAssetUrl`), and `selectOutput`

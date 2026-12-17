@@ -83,14 +83,22 @@ function assetName(id: number): string {
   return "…";
 }
 
+/** An input's name as the operator gave it, or nothing once its row is gone. */
+function inputName(inputId: string): string {
+  return useSettingsStore.getState().settings["inputs.list"].find((input) => input.id === inputId)?.name ?? "";
+}
+
 function liveState(): RemoteLive {
   const { base, liveDeck } = useProjectionStore.getState();
   if (!base) return { kind: "none" };
   switch (base.kind) {
     case "background": {
       const active = useSettingsStore.getState().settings["backgrounds.active"];
+      if (active.kind === "input") return { kind: "background", name: inputName(active.inputId) };
       return { kind: "background", name: active.kind === "none" ? "" : assetName(active.assetId) };
     }
+    case "input":
+      return { kind: "input", name: inputName(base.inputId) };
     case "song": {
       return {
         kind: "song",
@@ -219,6 +227,8 @@ function rowLabel(item: ProgramItemDTO): { label: string; detail: string | null 
       return { label: item.title ?? useOverlayStore.getState().plates.find((p) => p.id === item.overlayPlateId)?.name ?? "Overlay", detail: null };
     case "bible":
       return { label: item.reference, detail: item.text.length > 90 ? `${item.text.slice(0, 90)}…` : item.text };
+    case "input":
+      return { label: item.title ?? (inputName(item.inputId) || "Input"), detail: null };
   }
 }
 

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { EDITOR_KEYS } from "@renderer/stores/ui.store";
 import { useI18n, type MessageKey } from "@renderer/lib/i18n/i18n-provider";
 import { ConfirmModal } from "@renderer/components/shared/modal";
 import { EditorScreen, EditorStage } from "@renderer/components/shared/editor-screen";
@@ -29,14 +30,13 @@ import {
   footerAt,
   previewStageBackgroundFields,
   slideLines,
-  slideTranslation,
   songOutputFor,
 } from "@renderer/lib/song-output";
 import { findSong, resolveSong, useSongStore } from "@renderer/stores/song.store";
 import { usePreviewStore } from "@renderer/stores/preview.store";
 import { useProjectionStore } from "@renderer/stores/projection.store";
 import { useSettingsStore } from "@renderer/stores/settings.store";
-import { parseLyrics, withTranslation } from "@shared/song-text";
+import { parseLyrics } from "@shared/song-text";
 import { BIBLE_LINE_HEIGHT_MAX, BIBLE_LINE_HEIGHT_MIN, TEXT_ALIGNS, type TextAlign } from "@shared/types/bible-style";
 import { INSTANT_TRANSITION, type ProjectionOutput } from "@shared/types/projection";
 import {
@@ -48,8 +48,6 @@ import {
   SONG_MARGIN_MAX_CQW,
   SONG_MAX_LINES_MAX,
   SONG_OUTLINE_MAX_CQW,
-  SONG_TRANSLATION_SCALE_MAX,
-  SONG_TRANSLATION_SCALE_MIN,
   type Song,
   type SongFooterAlign,
   type SongFooterFields,
@@ -93,22 +91,16 @@ const FOOTER_SIZE_RANGE: TextSizeRange = { max: 4, min: 0.5, step: 0.1 };
 
 const SAMPLE: Song = {
   id: 0,
-  title: "Sublime gracia",
+  title: "Amazing Grace",
   number: null,
   authors: "John Newton",
-  copyright: "Dominio público",
+  copyright: "Public domain",
   ccliNumber: "22025",
   notes: null,
-  sections: withTranslation(
-    parseLyrics(
-      "[Estrofa 1]\nSublime gracia del Señor\nque a un pecador salvó\nfui ciego mas hoy veo yo\nperdido y él me halló\n\n[Estrofa 2]\nEn los peligros o aflicción\nque yo he tenido aquí,\nsu gracia siempre me libró\ny me guiará feliz.",
-      "es",
-    ).sections,
-    parseLyrics(
-      "[Estrofa 1]\nAmazing grace, how sweet the sound\nthat saved a wretch like me\nI once was lost, but now am found\nwas blind, but now I see\n\n[Estrofa 2]\n'Twas grace that taught my heart to fear,\nand grace my fears relieved;\nhow precious did that grace appear\nthe hour I first believed.",
-      "es",
-    ).sections,
-  ),
+  sections: parseLyrics(
+    "[Verse 1]\nAmazing grace, how sweet the sound\nthat saved a wretch like me\nI once was lost, but now am found\nwas blind, but now I see\n\n[Verse 2]\n'Twas grace that taught my heart to fear,\nand grace my fears relieved;\nhow precious did that grace appear\nthe hour I first believed.",
+    "en",
+  ).sections,
   order: [],
   themeId: null,
   sourceFolder: null,
@@ -129,7 +121,7 @@ export function SongStyleModal({ onOpenChange, open }: { onOpenChange: (open: bo
   const songs = useSongStore((s) => s.songs);
   const target = usePreviewStore((s) => s.target);
   const liveSongId = useProjectionStore((s) => (s.base?.kind === "song" ? s.base.songId : null));
-  const [sample, setSample] = useState<"first" | "last" | "translation">("first");
+  const [sample, setSample] = useState<"first" | "last">("first");
   const [confirmingReset, setConfirmingReset] = useState(false);
 
   const patchStyle = (next: Partial<SongTheme>) => {
@@ -146,19 +138,9 @@ export function SongStyleModal({ onOpenChange, open }: { onOpenChange: (open: bo
     (liveSongId !== null ? findSong(songs, liveSongId) : null) ??
     SAMPLE;
 
-  const preview = useMemo(() => {
-    const resolved = resolveSong(previewed, style, license);
-    return sample === "translation" && !resolved.slides.some((slide) => slide.translation)
-      ? resolveSong(SAMPLE, style, license)
-      : resolved;
-  }, [previewed, style, license, sample]);
+  const preview = useMemo(() => resolveSong(previewed, style, license), [previewed, style, license]);
   const fit = useSettledSongFit(preview, style);
-  const position =
-    sample === "last"
-      ? preview.slides.length
-      : sample === "translation"
-        ? Math.max(1, preview.slides.findIndex((slide) => slide.translation) + 1)
-        : 1;
+  const position = sample === "last" ? preview.slides.length : 1;
   const output: ProjectionOutput | null = fit
     ? {
         ...songOutputFor(
@@ -168,7 +150,6 @@ export function SongStyleModal({ onOpenChange, open }: { onOpenChange: (open: bo
           fit.sizeCqw,
           footerAt(preview, style, { slideIndex: position, detour: null }),
           null,
-          sample === "translation" ? slideTranslation(preview, position) : null,
         ),
         ...previewStageBackgroundFields(activeBackground),
         videoUnderlay: null,
@@ -333,38 +314,6 @@ export function SongStyleModal({ onOpenChange, open }: { onOpenChange: (open: bo
               )}
             </InspectorSection>
 
-            <InspectorSection
-              defaultOpen={false}
-              id="translation"
-              onFocus={() => setSample("translation")}
-              title={t("songThemes.groups.translation")}
-            >
-              <FieldRow description={t("songThemes.translationScaleHint")} label={t("songThemes.translationScale")}>
-                <Slider
-                  format={(value) => `${Math.round(value * 100)}%`}
-                  label={t("songThemes.translationScale")}
-                  max={SONG_TRANSLATION_SCALE_MAX}
-                  min={SONG_TRANSLATION_SCALE_MIN}
-                  onChange={(scale) => patchStyle({ translation: { ...style.translation, scale: Number(scale.toFixed(2)) } })}
-                  step={0.05}
-                  value={style.translation.scale}
-                />
-              </FieldRow>
-              <FieldRow label={t("songThemes.translationColor")}>
-                <ColorField
-                  label={t("songThemes.translationColor")}
-                  onChange={(color) => patchStyle({ translation: { ...style.translation, color } })}
-                  value={style.translation.color}
-                />
-              </FieldRow>
-              <FieldRow label={t("songThemes.translationItalic")}>
-                <Switch
-                  checked={style.translation.italic}
-                  onChange={(e) => patchStyle({ translation: { ...style.translation, italic: e.target.checked } })}
-                />
-              </FieldRow>
-            </InspectorSection>
-
             <InspectorSection defaultOpen={false} id="transition" title={t("songThemes.groups.transition")}>
               <FieldRow description={t("songThemes.transitionHint")} label={t("songThemes.transition")}>
                 <Select
@@ -404,6 +353,7 @@ export function SongStyleModal({ onOpenChange, open }: { onOpenChange: (open: bo
             </div>
           </Inspector>
         }
+        minimize={{ key: EDITOR_KEYS.songThemes, icon: "palette" }}
         onClose={() => onOpenChange(false)}
         open={open}
         title={t("songs.styleTitle")}
@@ -416,7 +366,6 @@ export function SongStyleModal({ onOpenChange, open }: { onOpenChange: (open: bo
               options={[
                 { label: t("songThemes.sampleFirst"), value: "first" },
                 { label: t("songThemes.sampleLast"), value: "last" },
-                { label: t("songThemes.sampleTranslation"), value: "translation" },
               ]}
               value={sample}
             />

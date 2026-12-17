@@ -34,7 +34,9 @@ export type PreviewTarget =
   | { kind: "plate"; plateId: number }
   /** A song of the library, re-resolved on every render like a scene. Its
    *  slides are walked with `slideIndex`, like a deck's. */
-  | { kind: "song"; songId: number };
+  | { kind: "song"; songId: number }
+  /** A camera or capture device (owner, 2026-12-17), re-resolved on every render like a scene. */
+  | { kind: "input"; inputId: string };
 
 type PreviewStoreState = {
   /** 1-based cursor inside the previewed deck, independent of the live one. */

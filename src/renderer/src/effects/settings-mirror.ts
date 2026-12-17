@@ -60,6 +60,8 @@ export function startSettingsMirror(): () => void {
     ],
     [["bible.style"], (settings) => projection().setBibleStyle(settings["bible.style"])],
     [["backgrounds.active"], (settings) => projection().setActiveBackground(settings["backgrounds.active"])],
+    // The cameras and capture devices: an input live or as the BG is resolved from them at every output.
+    [["inputs.list"], (settings) => projection().setInputs(settings["inputs.list"])],
     [["songs.style"], () => void refreshLiveSong()],
     // What a model slide leaves to the machine: the face for a missing font, the language of chart numbers.
     [

@@ -14,6 +14,7 @@ import {
 import { PanelBody, PanelFooter } from "@renderer/components/shared/panel";
 import { FolderRefreshButton, LibraryFilterBar } from "@renderer/components/shared/library-filter-bar";
 import { ConfirmModal } from "@renderer/components/shared/modal";
+import { EDITOR_KEYS, useUiStore } from "@renderer/stores/ui.store";
 import { ModalBoundary } from "@renderer/components/shared/modal-boundary";
 import { SelectDeleteFooter, SelectionCheckbox, SimpleDeleteConfirm } from "@renderer/components/shared/select-delete-bar";
 import { useRecovering } from "@renderer/components/shared/editor-screen";
@@ -88,7 +89,34 @@ export function SongsBrowser() {
   const addItem = useProgramStore((s) => s.addItem);
   const [query, setQuery] = useState("");
   const [hits, setHits] = useState<SongSearchHit[] | null>(null);
-  const [editing, setEditing] = useState<{ songId: number | null } | null>(null);
+  /** The song being edited; `session` remounts the editor for a different song or a fresh new one. */
+  const [editing, setEditing] = useState<{ songId: number | null; session: number } | null>(null);
+  /** A song asked for while another is minimized with unsaved changes (owner, 2026-12-17: ask first). */
+  const [replacing, setReplacing] = useState<{ songId: number | null } | null>(null);
+  const showEditor = (songId: number | null) => {
+    useUiStore.getState().restoreEditor(EDITOR_KEYS.song);
+    setEditing((current) => ({ songId, session: (current?.session ?? 0) + 1 }));
+  };
+  /** Opens the editor on a song — or a new one —, minding one minimized: the same song comes back as it was left;
+   *  another replaces it, after asking when it has unsaved changes. */
+  const openEditor = (songId: number | null) => {
+    const minimized = useUiStore.getState().minimizedEditors.find((e) => e.key === EDITOR_KEYS.song);
+    if (editing && minimized) {
+      if (songId !== null && editing.songId === songId) {
+        useUiStore.getState().restoreEditor(EDITOR_KEYS.song);
+        return;
+      }
+      if (minimized.dirty) {
+        setReplacing({ songId });
+        return;
+      }
+    }
+    showEditor(songId);
+  };
+  const openThemes = () => {
+    useUiStore.getState().restoreEditor(EDITOR_KEYS.songThemes);
+    setThemesOpen(true);
+  };
   const [themesOpen, setThemesOpen] = useState(false);
   const [importing, setImporting] = useState(false);
   const [confirmUnlink, setConfirmUnlink] = useState<string | null>(null);
@@ -104,7 +132,7 @@ export function SongsBrowser() {
   // «Recuperar» after a crash opens the song editor, or the themes', on what was left unsaved (DU-1).
   const recoveredSong = useRecovering("song");
   useEffect(() => {
-    if (recoveredSong) setEditing({ songId: recoveredSong.id });
+    if (recoveredSong) setEditing((current) => ({ songId: recoveredSong.id, session: (current?.session ?? 0) + 1 }));
   }, [recoveredSong]);
 
   const previewed = findSong(songs, previewedId);
@@ -340,7 +368,7 @@ export function SongsBrowser() {
                 where it would not show, neither is offered (Media's add, too). */}
             {folder === null ? (
               <Tooltip content={t("songs.newHint")}>
-                <IconButton aria-label={t("songs.new")} onClick={() => setEditing({ songId: null })} size="sm" variant="ghost">
+                <IconButton aria-label={t("songs.new")} onClick={() => openEditor(null)} size="sm" variant="ghost">
                   <Icon name="add" />
                 </IconButton>
               </Tooltip>
@@ -368,7 +396,7 @@ export function SongsBrowser() {
               <IconButton
                 aria-label={t("songs.edit")}
                 disabled={!previewed}
-                onClick={() => previewed && setEditing({ songId: previewed.id })}
+                onClick={() => previewed && openEditor(previewed.id)}
                 size="sm"
                 variant="ghost"
               >
@@ -387,7 +415,7 @@ export function SongsBrowser() {
               </Tooltip>
             ) : null}
             <Tooltip content={t("songs.styleHint")}>
-              <IconButton aria-label={t("songs.styleTitle")} onClick={() => setThemesOpen(true)} size="sm" variant="ghost">
+              <IconButton aria-label={t("songs.styleTitle")} onClick={openThemes} size="sm" variant="ghost">
                 <Icon name="palette" />
               </IconButton>
             </Tooltip>
@@ -415,6 +443,8 @@ export function SongsBrowser() {
         open={editing !== null}
       >
         <SongEditorModal
+          key={editing?.session ?? 0}
+          minimizeKey={EDITOR_KEYS.song}
           onOpenChange={(open) => {
             if (!open) setEditing(null);
           }}
@@ -447,6 +477,23 @@ export function SongsBrowser() {
 
       {/* Asked first, like Media's: the view the operator had open
           disappearing looks like data loss even though no file is touched. */}
+      <ConfirmModal
+        confirmLabel={t("editor.discard")}
+        danger
+        description={t("editor.replaceMinimizedBody", {
+          name: useUiStore.getState().minimizedEditors.find((e) => e.key === EDITOR_KEYS.song)?.label ?? "",
+        })}
+        onConfirm={() => {
+          if (replacing) showEditor(replacing.songId);
+        }}
+        onOpenChange={(open) => {
+          if (!open) setReplacing(null);
+        }}
+        open={replacing !== null}
+        // Not `onSave`: that one runs the confirm after it, and «Resume» then opened the other song anyway.
+        secondary={{ label: t("editor.resumeMinimized"), onClick: () => useUiStore.getState().restoreEditor(EDITOR_KEYS.song) }}
+        title={t("editor.replaceMinimizedTitle")}
+      />
       <ConfirmModal
         confirmLabel={t("resources.removeFolder")}
         description={t("resources.removeFolderConfirmBody", { folder: confirmUnlink ? folderName(confirmUnlink) : "" })}

@@ -75,3 +75,33 @@ test("at 96 kHz a peak 30 ms before the read still reaches the meter (2026-11-15
   vi.unstubAllGlobals();
   expect(levels.at(-1)?.[0]).toBeCloseTo(20 * Math.log10(0.5), 1);
 });
+
+test("an element playing a live stream (a camera's sound) is measured from clones: its own tracks are never stopped", () => {
+  vi.useFakeTimers();
+  const own = { readyState: "live", stop: vi.fn(), clone: vi.fn() };
+  const clone = { readyState: "live", stop: vi.fn() };
+  own.clone.mockReturnValue(clone);
+  class FakeStream {
+    id = "live-1";
+    constructor(readonly tracks: unknown[] = []) {}
+    getAudioTracks = () => this.tracks;
+    getVideoTracks = () => [];
+    getTracks = () => this.tracks;
+  }
+  vi.stubGlobal("MediaStream", FakeStream);
+  const live = new FakeStream([own]);
+  const captureStream = vi.fn();
+  const element = Object.assign(document.createElement("audio"), { captureStream });
+  Object.defineProperties(element, {
+    readyState: { get: () => HTMLMediaElement.HAVE_METADATA },
+    paused: { get: () => false },
+    srcObject: { get: () => live },
+  });
+  document.body.append(element);
+  const stop = startLevelTap(() => [element], () => {});
+  vi.advanceTimersByTime(80);
+  stop();
+  expect(captureStream).not.toHaveBeenCalled();
+  expect(own.stop).not.toHaveBeenCalled();
+  vi.unstubAllGlobals();
+});

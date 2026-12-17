@@ -47,7 +47,7 @@ import { useSettingsStore } from "@renderer/stores/settings.store";
 import { useBibleStore } from "@renderer/stores/bible.store";
 import { useDisplayStore } from "@renderer/stores/display.store";
 import { useLibraryStore } from "@renderer/stores/library.store";
-import { useUiStore } from "@renderer/stores/ui.store";
+import { EDITOR_KEYS, useUiStore } from "@renderer/stores/ui.store";
 import { startProjectionEffects } from "@renderer/effects/projection-sync";
 import { startLibrarySyncEffects } from "@renderer/effects/library-sync";
 import { quitRiskText, startDraftAutosave } from "@renderer/effects/draft-autosave";
@@ -59,6 +59,7 @@ import { startAudioRouteEffects } from "@renderer/effects/audio-route";
 import { startSettingsMirror } from "@renderer/effects/settings-mirror";
 import { startYoutubeEffects } from "@renderer/effects/youtube-sync";
 import { startRemoteBridge } from "@renderer/effects/remote-bridge";
+import { startInputDevicesEffects } from "@renderer/effects/input-devices";
 import { finishRecovery, startLiveCopy, wasRecovered } from "@renderer/effects/live-copy";
 import { useAudioRouteStore } from "@renderer/stores/audio-route.store";
 import { useAudioSink } from "@renderer/lib/hooks/use-audio-sink";
@@ -103,6 +104,9 @@ export function App() {
   const setCloseGuard = useUiStore((s) => s.setCloseGuard);
   const pendingNewSongDraft = useUiStore((s) => s.pendingNewSongDraft);
   const clearPendingNewSongDraft = useUiStore((s) => s.clearPendingNewSongDraft);
+  const newSongSession = useUiStore((s) => s.newSongSession);
+  const replacingNewSongDraft = useUiStore((s) => s.replacingNewSongDraft);
+  const answerReplacingNewSong = useUiStore((s) => s.answerReplacingNewSong);
   const presentationEditor = useUiStore((s) => s.presentationEditor);
   const pendingPresentationRequest = useUiStore((s) => s.pendingPresentationRequest);
   const minimizePresentationEditor = useUiStore((s) => s.minimizePresentationEditor);
@@ -260,12 +264,14 @@ export function App() {
     const stopLiveCopy = startLiveCopy();
     const stopYoutube = startYoutubeEffects();
     const stopRemote = startRemoteBridge();
+    const stopInputDevices = startInputDevicesEffects();
     // Only once every effect listens: a video's end the projector reported while no page listened runs «Al terminar».
     finishRecovery();
     return () => {
       stopLiveCopy();
       stopYoutube();
       stopRemote();
+      stopInputDevices();
       stopAudioRoute();
       stopSettingsMirror();
       stopProjectionEffects();
@@ -355,6 +361,7 @@ export function App() {
       >
         <SongEditorModal
           initialDraft={pendingNewSongDraft}
+          key={newSongSession}
           onOpenChange={(open) => {
             if (!open) clearPendingNewSongDraft();
           }}
@@ -362,6 +369,7 @@ export function App() {
             previewSong(song.id);
             clearPendingNewSongDraft();
           }}
+          minimizeKey={EDITOR_KEYS.newSong}
           open={pendingNewSongDraft !== null}
           songId={null}
         />
@@ -492,6 +500,20 @@ export function App() {
           sessionKey={presentationEditor.sessionKey}
         />
       </ModalBoundary>
+      <ConfirmModal
+        confirmLabel={t("editor.discard")}
+        danger
+        description={t("editor.replaceMinimizedBody", {
+          name: useUiStore.getState().minimizedEditors.find((e) => e.key === EDITOR_KEYS.newSong)?.label ?? "",
+        })}
+        onConfirm={() => answerReplacingNewSong(true)}
+        onOpenChange={(open) => {
+          if (!open && useUiStore.getState().replacingNewSongDraft) answerReplacingNewSong(false);
+        }}
+        open={replacingNewSongDraft !== null}
+        secondary={{ label: t("editor.resumeMinimized"), onClick: () => answerReplacingNewSong(false) }}
+        title={t("editor.replaceMinimizedTitle")}
+      />
       <ConfirmModal
         confirmLabel="Discard & switch"
         danger
