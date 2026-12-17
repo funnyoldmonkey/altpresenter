@@ -19,8 +19,9 @@ type ConfirmModalProps = {
   /** The save button's words when what follows is not leaving: «Guardar y
    *  abrir», «Guardar y empezar». */
   saveLabel?: string | undefined;
-  /** Another way out than the confirm, beside it: «Guardar los dos» next to «Reemplazar». Closes the dialog. */
-  secondary?: { label: string; onClick: () => Promise<void> | void } | undefined;
+  /** Another way out than the confirm, beside it: «Guardar los dos» next to «Reemplazar». Closes the dialog. `danger`
+   *  when it throws something away (the drafts notice's «Discard»): every discard is red (owner, 2026-12-17). */
+  secondary?: { label: string; onClick: () => Promise<void> | void; danger?: boolean } | undefined;
   open: boolean;
   title: string;
 };
@@ -73,7 +74,7 @@ export function ConfirmModal({
             disabled={loading !== null && loading !== "secondary"}
             loading={loading === "secondary"}
             onClick={() => void run("secondary")}
-            variant="outline"
+            variant={secondary.danger ? "danger" : "outline"}
           >
             {secondary.label}
           </Button>
@@ -82,7 +83,9 @@ export function ConfirmModal({
           disabled={loading === "save" || loading === "secondary"}
           loading={loading === "confirm"}
           onClick={() => void run("confirm")}
-          variant={danger ? "danger" : onSave ? "outline" : "primary"}
+          // Beside a «Save and …» the confirm is always the discard, and every discard is red, filled (owner,
+          // 2026-12-17: some were red, some outline, some the primary blue).
+          variant={danger || onSave ? "danger" : "primary"}
         >
           {confirmLabel ?? t("common.confirm")}
         </Button>

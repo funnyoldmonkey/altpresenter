@@ -22,6 +22,7 @@ import { audioRouteHandlers } from "./handlers/audio-route";
 import { backgroundsHandlers } from "./handlers/backgrounds";
 import { youtubeHandlers } from "./handlers/youtube";
 import { lyricsHandlers } from "./handlers/lyrics";
+import { canvaHandlers } from "./handlers/canva";
 import { imagesHandlers } from "./handlers/images";
 import { motionHandlers } from "./handlers/motion";
 import { remoteHandlers } from "./handlers/remote";
@@ -58,6 +59,7 @@ export function registerAllIpcHandlers(): void {
     ...backgroundsHandlers,
     ...youtubeHandlers,
     ...lyricsHandlers,
+    ...canvaHandlers,
     ...imagesHandlers,
     ...motionHandlers,
     ...remoteHandlers,

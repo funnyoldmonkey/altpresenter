@@ -25,6 +25,7 @@ import type { CloseDecision } from "@shared/types/window";
 import type { DecoderSupport } from "@shared/types/media";
 import type { YoutubeDownloadRequest, YoutubeToolId } from "@shared/types/youtube";
 import type { LyricsOpenSearchRequest } from "@shared/types/lyrics";
+import type { CanvaSaveRequest } from "@shared/types/canva";
 import type { ImageDestination, ImageDownloadRequest } from "@shared/types/images";
 import type { MotionDownloadRequest } from "@shared/types/motion";
 import type { RemoteResponse, RemoteState } from "@shared/types/remote";
@@ -268,6 +269,21 @@ export const api = {
     scanPage: () => invoke("lyrics:scanPage", undefined),
     closeBrowser: () => invoke("lyrics:closeBrowser", undefined),
     status: () => invoke("lyrics:status", undefined),
+  },
+  canva: {
+    open: () => invoke("canva:open", undefined),
+    state: () => invoke("canva:state", undefined),
+    minimize: () => invoke("canva:minimize", undefined),
+    toggleMaximize: () => invoke("canva:toggleMaximize", undefined),
+    back: () => invoke("canva:back", undefined),
+    close: () => invoke("canva:close", undefined),
+    reload: () => invoke("canva:reload", undefined),
+    setLayout: (layout: { panel: boolean; covered: boolean }) => invoke("canva:setLayout", layout),
+    listFolder: (path: string) => invoke("canva:listFolder", { path }),
+    thumbnail: (path: string) => invoke("canva:thumbnail", { path }),
+    startDrag: (paths: string[]) => invoke("canva:startDrag", { paths }),
+    saveDownload: (req: CanvaSaveRequest) => invoke("canva:saveDownload", req),
+    discardDownload: (id: string) => invoke("canva:discardDownload", { id }),
   },
   images: {
     search: (query: string) => invoke("images:search", { query }),

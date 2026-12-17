@@ -11,6 +11,8 @@ import { BackgroundPicker } from "./BackgroundPicker";
 import { usePreviewContent } from "@renderer/lib/hooks/use-preview";
 import { useRemoteStore } from "@renderer/stores/remote.store";
 import { EDITOR_KEYS, useUiStore, type MinimizedEditor } from "@renderer/stores/ui.store";
+import { useCanvaWindow } from "@renderer/lib/hooks/use-canva-window";
+import { api } from "@renderer/lib/api";
 
 type TopBarProps = {
   onOpenPrograms: (opts?: { mode: "create" }) => void;
@@ -221,13 +223,37 @@ export function TopBar({ onOpenPrograms, onOpenSettings }: TopBarProps) {
  */
 function MinimizedEditorPills() {
   const editors = useUiStore((s) => s.minimizedEditors);
-  if (editors.length === 0) return null;
+  const canva = useCanvaWindow();
+  const canvaFolded = canva.open && canva.minimized;
+  if (editors.length === 0 && !canvaFolded) return null;
   return (
     <div className="flex min-w-0 flex-1 flex-row-reverse items-center gap-1.5" data-testid="minimized-editors">
       {editors.map((editor) => (
         <MinimizedEditorPill editor={editor} key={editor.key} />
       ))}
+      {/* Canva's pill is its own, past the editors' three (owner, 2026-12-17). */}
+      {canvaFolded ? <CanvaPill /> : null}
     </div>
+  );
+}
+
+/** Canva's window folded into the top bar (`main/windows/canva-window.ts`): clicked, it comes back as it was. */
+function CanvaPill() {
+  const t = useT();
+  return (
+    <Tooltip className="min-w-0 shrink" content={t("canva.resume")}>
+      <Button
+        aria-label={t("canva.resume")}
+        className="w-full min-w-0 max-w-44 shrink gap-1.5 px-2"
+        data-testid="canva-pill"
+        onClick={() => void api.canva.open()}
+        size="sm"
+        variant="outline"
+      >
+        <Icon className="text-accent-ink" name="palette" />
+        <span className="min-w-0 truncate text-xs">{t("canva.title")}</span>
+      </Button>
+    </Tooltip>
   );
 }
 
@@ -245,10 +271,12 @@ function MinimizedEditorPill({ editor }: { editor: MinimizedEditor }) {
       ? t("editor.resumeUnsaved", { name: label })
       : t("editor.resume", { name: label });
   return (
-    <Tooltip content={tip}>
+    // The tooltip's wrapper is the flex item, so it is what has to give way: left `inline-flex` at its content's
+    // width, the pills spilled over «Save» on a smaller screen instead of shrinking (owner, 2026-12-17).
+    <Tooltip className="min-w-0 shrink" content={tip}>
       <Button
         aria-label={tip}
-        className="min-w-0 max-w-44 shrink gap-1.5 px-2"
+        className="w-full min-w-0 max-w-44 shrink gap-1.5 px-2"
         data-minimized-editor={editor.key}
         data-testid={isPresentation ? "ppt-editor-minimized-pill" : "minimized-editor-pill"}
         onClick={() => {

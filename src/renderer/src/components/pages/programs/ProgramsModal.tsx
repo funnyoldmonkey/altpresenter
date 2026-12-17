@@ -784,7 +784,8 @@ export function ProgramsModal({ initialMode, onOpenChange, open }: ProgramsModal
               ? t("programs.discardConfirm")
               : t("programs.leave")
         }
-        danger={pending?.kind === "delete"}
+        // A delete or a discard: red either way (owner, 2026-12-17).
+        danger
         description={
           pending?.kind === "delete" ? (
             <>

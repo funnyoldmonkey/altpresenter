@@ -190,7 +190,8 @@ export function EditorScreen<T extends string>({
           {save ? (
             <div className="flex shrink-0 items-center gap-2">
               {save.dirty ? (
-                <Button onClick={save.onDiscard} size="sm" variant="ghost">
+                // Red like every discard (owner, 2026-12-17).
+                <Button onClick={save.onDiscard} size="sm" variant="danger">
                   {t("editor.discard")}
                 </Button>
               ) : null}

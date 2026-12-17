@@ -1,5 +1,7 @@
 import { session, type WebContents } from "electron";
 import { LYRICS_BROWSER_PARTITION } from "@shared/types/lyrics";
+import { CANVA_PARTITION } from "@shared/types/canva";
+import { canvaWindowOpen } from "./canva-window";
 
 /**
  * The two lines Electron's security checklist has called mandatory for years,
@@ -46,12 +48,15 @@ function isHttpUrl(rawUrl: string): boolean {
 
 export function installNavigationGuards(contents: WebContents): void {
   const isLyricsBrowser = contents.session === session.fromPartition(LYRICS_BROWSER_PARTITION);
+  // canva.com and the windows it opens (`canva-window.ts`): a website in a session of its own, with no preload, that
+  // goes wherever its sign-in and its pages take it.
+  const isCanva = contents.session === session.fromPartition(CANVA_PARTITION);
 
   // `loadURL`/`loadFile` are programmatic and never emit this, so the app's
   // own startup and the projection window's rebuild are unaffected. A reload
   // (⌘R, HMR) targets the same page and is allowed through.
   contents.on("will-navigate", (event, url) => {
-    if (isLyricsBrowser) {
+    if (isLyricsBrowser || isCanva) {
       if (isHttpUrl(url)) return;
     } else if (isSamePage(contents.getURL(), url)) {
       return;
@@ -64,7 +69,9 @@ export function installNavigationGuards(contents: WebContents): void {
   // window is created by main, on request, over IPC.
   // The sandboxed Lyrics Finder browser attaches its own `setWindowOpenHandler`
   // to open external links inside the same browser window.
-  if (!isLyricsBrowser) {
+  if (isCanva) {
+    contents.setWindowOpenHandler(canvaWindowOpen);
+  } else if (!isLyricsBrowser) {
     contents.setWindowOpenHandler(({ url }) => {
       console.warn("[security] blocked window.open to", url);
       return { action: "deny" };

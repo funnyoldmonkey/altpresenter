@@ -1,5 +1,6 @@
 import { type ReactNode, useState } from "react";
 import { useT } from "@renderer/lib/i18n/i18n-provider";
+import { api } from "@renderer/lib/api";
 import { EditorScreen } from "@renderer/components/shared/editor-screen";
 import { PageHeader, TabPanel, TabPanels, Tabs, type TabItem } from "@renderer/components/ui";
 import { ProjectionSection } from "./sections/projection-section";
@@ -76,7 +77,7 @@ export function SettingsModal() {
     setVisited(open ? [...visited, section] : []);
   }
 
-  const sections: readonly TabItem<SettingsSection>[] = [
+  const sections: readonly TabItem<SettingsSection | "canva">[] = [
     { icon: "display", label: t("settings.sections.projection"), value: "projection" },
     { icon: "columns", label: t("settings.sections.screens"), value: "screens" },
     { icon: "broadcast", label: t("settings.sections.stream"), value: "stream" },
@@ -90,6 +91,8 @@ export function SettingsModal() {
     { icon: "image", label: t("settings.sections.images"), value: "images" },
     { icon: "loop", label: t("settings.sections.motion"), value: "motion" },
     { icon: "youtube", label: t("settings.sections.youtube"), value: "youtube" },
+    // Not a page: Canva opens in its own window, owned by this one (owner, 2026-12-17).
+    { icon: "palette", label: t("settings.sections.canva"), opens: true, value: "canva" },
     { icon: "sparkles", label: "AI Settings", value: "ai" },
     { icon: "backup", label: t("settings.sections.backups"), value: "backups" },
     { icon: "info", label: t("settings.sections.about"), value: "about" },
@@ -101,7 +104,7 @@ export function SettingsModal() {
         <Tabs
           className="min-h-0 w-full flex-1 border-r-0"
           idBase={SECTION_ID_BASE}
-          onChange={openSettings}
+          onChange={(value) => (value === "canva" ? void api.canva.open() : openSettings(value))}
           tabs={sections}
           value={section}
           variant="sidebar"
@@ -113,7 +116,7 @@ export function SettingsModal() {
     >
       <TabPanels>
         {sections
-          .filter(({ value }) => visited.includes(value))
+          .filter((tab): tab is TabItem<SettingsSection> => tab.value !== "canva" && visited.includes(tab.value))
           .map(({ label, value }) => (
             <TabPanel active={value === section} idBase={SECTION_ID_BASE} key={value} value={value}>
               {/* The page is centred in the canvas, like every other screen's

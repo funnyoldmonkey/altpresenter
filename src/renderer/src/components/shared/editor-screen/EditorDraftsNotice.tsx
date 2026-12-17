@@ -28,7 +28,7 @@ export function EditorDraftsNotice({ blocked }: { blocked: boolean }) {
         if (!open) postponeEditorDrafts();
       }}
       open={asking && pending.length > 0 && !blocked}
-      secondary={{ label: t("editorDrafts.discard"), onClick: discardEditorDrafts }}
+      secondary={{ danger: true, label: t("editorDrafts.discard"), onClick: discardEditorDrafts }}
       title={t("editorDrafts.title")}
     />
   );

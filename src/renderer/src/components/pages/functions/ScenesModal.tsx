@@ -335,7 +335,8 @@ export function ScenesModal({ onOpenChange, open }: { onOpenChange: (open: boole
               ? t("scenes.deleteAnyway")
               : t("common.delete")
         }
-        danger={pending?.kind === "delete"}
+        // A discard or a delete: red either way (owner, 2026-12-17).
+        danger
         onSave={pending?.kind === "discard" && canSave ? handleSave : undefined}
         description={
           pending?.kind !== "delete" ? (

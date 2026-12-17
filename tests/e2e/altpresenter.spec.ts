@@ -5,6 +5,8 @@ import http from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
+import { strToU8, zipSync } from "fflate";
 import type { UpdateStatus } from "../../src/shared/types/updates";
 import { expect, test } from "./support/app";
 import { fixture } from "./support/paths";
@@ -20,7 +22,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.25")).toBeVisible();
+  await expect(dialog.getByText("v1.0.26")).toBeVisible();
   await expect(dialog.getByText("Free and open-source, for every church.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -55,7 +57,7 @@ test.describe("Update checker", () => {
     "",
     "- **Even Faster Updates:** Upcoming improvement ready to download.",
     "",
-    "### `v1.0.25`",
+    "### `v1.0.26`",
     "",
     "**Auto-Scanned OpenRouter :free Models & Consistency Ranking**",
     "",
@@ -115,7 +117,7 @@ test.describe("Update checker", () => {
       "new",
     );
     await expect(changelogPanel.locator('[data-changelog-version="9.9.9"]')).toContainText("New");
-    await expect(changelogPanel.locator('[data-changelog-version="1.0.25"]')).toHaveAttribute(
+    await expect(changelogPanel.locator('[data-changelog-version="1.0.26"]')).toHaveAttribute(
       "data-changelog-status",
       "current",
     );
@@ -242,7 +244,7 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-    await expect(splash.getByText("v1.0.25")).toBeVisible();
+    await expect(splash.getByText("v1.0.26")).toBeVisible();
     await expect(splash.getByText("Live Projection")).toHaveCount(0);
     await expect(splash.getByText("Stage & NDI®")).toHaveCount(0);
     await expect(splash.getByText("Free and open-source, for every church.")).toBeVisible();
@@ -2963,6 +2965,23 @@ test.describe("v1.0.25: minimize every editor, Inputs (cameras), row mutes, no t
     const xs = await pills.evaluateAll((els) => els.map((el) => [el.getAttribute("data-minimized-editor"), el.getBoundingClientRect().x] as const));
     const byX = [...xs].sort((a, b) => b[1] - a[1]).map(([key]) => key);
     expect(byX).toEqual(["song-themes", "song", "verse-style"]);
+    // In a narrow window they shrink inside their column instead of spilling over «Save» (owner, 2026-12-17).
+    await app.electron.evaluate(({ BrowserWindow }) => {
+      const win = BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes("/index.html"))!;
+      win.unmaximize();
+      win.setSize(1000, 700);
+    });
+    await expect
+      .poll(() =>
+        control.getByTestId("minimized-editors").evaluate((row) => {
+          const column = row.parentElement!.getBoundingClientRect();
+          return [...row.children].every((pill) => pill.getBoundingClientRect().left >= column.left - 0.5);
+        }),
+      )
+      .toBe(true);
+    await app.electron.evaluate(({ BrowserWindow }) => {
+      BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes("/index.html"))!.maximize();
+    });
 
     // Three up: the next editor offers no minimize.
     await app.openResources("Funciones");
@@ -2990,6 +3009,8 @@ test.describe("v1.0.25: minimize every editor, Inputs (cameras), row mutes, no t
     // No translation tab any more.
     await expect(songEditor.getByRole("tab", { name: "Translation" })).toHaveCount(0);
     await songEditor.getByRole("button", { name: "Close" }).click();
+    // Every discard is red, filled (owner, 2026-12-17).
+    await expect(control.getByRole("button", { name: "Discard" }).last()).toHaveClass(/bg-danger/);
     await control.getByRole("button", { name: "Discard" }).last().click();
     await expect(songEditor).toBeHidden();
     await expect(pills).toHaveCount(2);
@@ -3129,5 +3150,147 @@ test.describe("v1.0.25: Inputs with a camera", () => {
     await control.getByRole("button", { name: "Delete", exact: true }).last().click();
     await expect(row).toHaveCount(0);
     await expect(panel.getByText("No inputs yet")).toBeVisible();
+  });
+});
+
+test.describe("v1.0.26: Canva", () => {
+  test.use({ appLocale: "en" });
+  // A local page stands in for canva.com (`WORSHIP_CANVA_URL`): the suite never reaches the internet.
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), "canva-e2e-"));
+  const fakePage = path.join(root, "fake-designer.html");
+  fs.writeFileSync(fakePage, "<!doctype html><title>Fake Designer</title><h1>Fake Designer</h1>");
+  process.env["WORSHIP_CANVA_URL"] = pathToFileURL(fakePage).href;
+  const PNG = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAACAAAAAgCAYAAABzenr0AAAAL0lEQVR4nO3OIQEAAAgDMBqRhjxEhxg3E/Ornr2kEhAQEBAQEBAQEBAQEBAQSAceJ1EIeUfKj/AAAAAASUVORK5CYII=",
+    "base64",
+  );
+
+  test("Settings ▸ Canva opens its own window: files to drag, downloads saved where asked, folded into a pill", async ({ app }) => {
+    test.setTimeout(120_000);
+    const { control, electron } = app;
+    const images = path.join(root, "Images");
+    fs.mkdirSync(path.join(images, "Sub"), { recursive: true });
+    fs.writeFileSync(path.join(images, "Existing.png"), PNG);
+    await app.invoke("settings:set", { "library.linkedFolders": { video: [], image: [images], audio: [], ppt: [] } });
+
+    await control.getByRole("button", { name: "Settings" }).click();
+    const dialog = control.getByRole("dialog", { name: "Settings" });
+    const names = (await dialog.getByRole("tab").allTextContents()).map((name) => name.trim());
+    expect(names.indexOf("Canva")).toBe(names.indexOf("AI Settings") - 1);
+    const canvaTab = dialog.getByRole("tab", { name: "Canva" });
+    const opened = electron.waitForEvent("window", { predicate: (page) => page.url().endsWith("/canva.html") });
+    await canvaTab.click();
+    const canva = await opened;
+    await canva.waitForLoadState("domcontentloaded");
+    // Not a page of Settings: it stays where it was.
+    await expect(canvaTab).toHaveAttribute("aria-selected", "false");
+    await expect(dialog.getByRole("tab", { name: "Projection" })).toHaveAttribute("aria-selected", "true");
+
+    const windowInfo = () =>
+      electron.evaluate(({ BrowserWindow }) => {
+        const win = BrowserWindow.getAllWindows().find((w) => !w.isDestroyed() && w.webContents.getURL().endsWith("/canva.html"));
+        if (!win) return null;
+        const view = win.contentView.children[0];
+        return {
+          owner: win.getParentWindow()?.webContents.getURL() ?? null,
+          visible: win.isVisible(),
+          viewX: view?.getBounds().x ?? -1,
+          viewY: view?.getBounds().y ?? -1,
+          viewVisible: view?.getVisible() ?? false,
+        };
+      });
+    // Owned by AltPresenter's window, Canva's page laid out right of the panel and under the bar.
+    await expect.poll(async () => (await windowInfo())?.visible).toBe(true);
+    expect((await windowInfo())?.owner).toMatch(/index\.html/);
+    expect(await windowInfo()).toMatchObject({ viewX: 288, viewY: 41, viewVisible: true });
+    await expect
+      .poll(() =>
+        electron.evaluate(({ webContents }) => webContents.getAllWebContents().some((w) => w.getTitle() === "Fake Designer")),
+      )
+      .toBe(true);
+    expect(await electron.evaluate(({ session }) => session.fromPartition("persist:canva").isPersistent())).toBe(true);
+    // A page of Canva's own opened «in a new tab» (its editor) loads in this window, not a window of its own; Back returns.
+    const designPage = path.join(root, "fake-design.html");
+    fs.writeFileSync(designPage, "<!doctype html><title>Fake Design</title><h1>Fake Design</h1>");
+    const windowCount = () => electron.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().filter((w) => !w.isDestroyed()).length);
+    const before = await windowCount();
+    await electron.evaluate(({ webContents }, url) => {
+      void webContents.getAllWebContents().find((w) => w.getTitle() === "Fake Designer")!.executeJavaScript(`window.open(${JSON.stringify(url)}, "_blank")`);
+    }, pathToFileURL(designPage).href);
+    await expect
+      .poll(() => electron.evaluate(({ webContents }) => webContents.getAllWebContents().some((w) => w.getTitle() === "Fake Design")))
+      .toBe(true);
+    expect(await windowCount()).toBe(before);
+    await expect(canva.getByTestId("canva-back")).toBeEnabled();
+    await canva.getByTestId("canva-back").click();
+    await expect
+      .poll(() => electron.evaluate(({ webContents }) => webContents.getAllWebContents().some((w) => w.getTitle() === "Fake Designer")))
+      .toBe(true);
+
+    // The file panel: the connected folder, its subfolder and its files.
+    const files = canva.getByTestId("canva-files");
+    await expect(files.locator('[data-canva-file="Existing.png"]')).toBeVisible();
+    await expect(files.getByTestId("canva-subfolder")).toHaveText("Sub");
+    await files.getByTestId("canva-subfolder").click();
+    await expect(files.getByText("No images, videos, audio or presentations here.")).toBeVisible();
+    await files.getByTestId("canva-folder-up").click();
+    await expect(files.locator('[data-canva-file="Existing.png"]')).toBeVisible();
+    // Hidden, the panel gives Canva its column.
+    await canva.getByTestId("canva-toggle-files").click();
+    await expect(files).toHaveCount(0);
+    await expect.poll(async () => (await windowInfo())?.viewX).toBe(0);
+    await canva.getByTestId("canva-toggle-files").click();
+    await expect.poll(async () => (await windowInfo())?.viewX).toBe(288);
+
+    // A multi-page download: a .zip, unpacked before the box asks where.
+    const zip = path.join(root, "Sunday Slides.zip");
+    fs.writeFileSync(
+      zip,
+      zipSync({ "Sunday Slides/1.png": new Uint8Array(PNG), "Sunday Slides/2.png": new Uint8Array(PNG), "notes.txt": strToU8("x") }),
+    );
+    const download = (file: string) =>
+      electron.evaluate(({ webContents }, url) => {
+        webContents.getAllWebContents().find((w) => w.getTitle() === "Fake Designer")!.downloadURL(url);
+      }, pathToFileURL(file).href);
+    await download(zip);
+    const save = canva.getByTestId("canva-save-dialog");
+    await expect(save).toContainText("Unpacked from “Sunday Slides.zip”");
+    await expect(save).toContainText("1 file AltPresenter can't use was left out.");
+    const imagesChoice = canva.getByRole("combobox", { name: "2 images" });
+    await expect(imagesChoice).toContainText("Images");
+    // Canva's view hides while AltPresenter's box is over its area.
+    await expect.poll(async () => (await windowInfo())?.viewVisible).toBe(false);
+    await canva.getByTestId("canva-save").click();
+    await expect(save).toBeHidden();
+    await expect(canva.getByTestId("canva-status")).toContainText("Saved 2 files to Images");
+    expect(fs.existsSync(path.join(images, "1.png"))).toBe(true);
+    expect(fs.existsSync(path.join(images, "2.png"))).toBe(true);
+    expect(fs.existsSync(path.join(images, "notes.txt"))).toBe(false);
+    await expect(files.locator('[data-canva-file="1.png"]')).toBeVisible();
+    await expect.poll(async () => (await windowInfo())?.viewVisible).toBe(true);
+
+    // One file: the last folder already chosen; Cancel keeps nothing.
+    fs.writeFileSync(path.join(root, "Poster.png"), PNG);
+    await download(path.join(root, "Poster.png"));
+    await expect(save).toContainText("From “Poster.png”");
+    await expect(canva.getByRole("combobox", { name: "1 image" })).toContainText("Images");
+    await canva.getByTestId("canva-save-cancel").click();
+    await expect(save).toBeHidden();
+    expect(fs.existsSync(path.join(images, "Poster.png"))).toBe(false);
+
+    // Minimized, it is a pill next to GO LIVE (Settings, a full-screen page, covers the top bar until it is closed),
+    // and comes back as it was.
+    await canva.getByTestId("canva-minimize").click();
+    await control.keyboard.press("Escape");
+    await expect(dialog).toBeHidden();
+    await expect(control.getByTestId("canva-pill")).toBeVisible();
+    await expect.poll(async () => (await windowInfo())?.visible).toBe(false);
+    await control.getByTestId("canva-pill").click();
+    await expect.poll(async () => (await windowInfo())?.visible).toBe(true);
+    await expect(control.getByTestId("canva-pill")).toHaveCount(0);
+    await expect(files.locator('[data-canva-file="1.png"]')).toBeVisible();
+
+    await canva.getByTestId("canva-close").click();
+    await expect.poll(windowInfo).toBeNull();
   });
 });

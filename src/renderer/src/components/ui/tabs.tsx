@@ -11,6 +11,10 @@ export type TabItem<T extends string> = {
   /** What the tab shows instead of `label` when the whole label does not fit in it, all tabs keeping their equal
    *  share (owner, 2026-11-16: «Presentaciones» at 1000 px; 2026-11-15 audit, U14). The hover says the whole one. */
   short?: string;
+  /** A tab that opens something elsewhere instead of showing a panel (Settings ▸ Canva opens its window, owner
+   *  2026-12-17): clicked, it calls `onChange` like any tab, but it is never the selected one, has no panel, and the
+   *  arrow keys walk past it — walking the list must not open a window. */
+  opens?: boolean;
   value: T;
 };
 
@@ -128,18 +132,19 @@ export function Tabs<T extends string>({
     // the tabs. See `use-global-shortcuts.ts`.
     if (isPointerFocused(event.target)) return;
     event.preventDefault();
-    const index = tabs.findIndex((tab) => tab.value === value);
+    const walkable = tabs.filter((tab) => !tab.opens);
+    const index = walkable.findIndex((tab) => tab.value === value);
     const delta = event.key === nextKey ? 1 : -1;
-    const nextIndex = (index + delta + tabs.length) % tabs.length;
-    const next = tabs[nextIndex];
+    const next = walkable[(index + delta + walkable.length) % walkable.length];
     if (!next) return;
     onChange(next.value);
     // Roving tabindex is only half the contract: selection moves the `0` to
     // the new tab, and focus has to follow it, or the next arrow key is read
     // by a button that is now `tabIndex={-1}` and the operator is stranded
     // one tab behind what is actually selected.
-    const buttons = event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]');
-    buttons[nextIndex]?.focus();
+    for (const button of event.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')) {
+      if (button.dataset["tab"] === next.value) button.focus();
+    }
   }
 
   return (
@@ -156,11 +161,11 @@ export function Tabs<T extends string>({
       role="tablist"
     >
       {tabs.map((tab) => {
-        const active = tab.value === value;
+        const active = tab.value === value && !tab.opens;
         const short = tab.short !== undefined && cramped.has(tab.value);
         return (
           <button
-            aria-controls={idBase ? panelDomId(idBase, tab.value) : undefined}
+            aria-controls={idBase && !tab.opens ? panelDomId(idBase, tab.value) : undefined}
             aria-label={short ? tab.label : undefined}
             aria-selected={active}
             className={cn(

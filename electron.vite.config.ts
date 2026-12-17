@@ -103,6 +103,8 @@ export default defineConfig({
           projection: resolve("src/renderer/projection.html"),
           // The musicians' screen (`main/windows/stage-window.ts`).
           stage: resolve("src/renderer/stage.html"),
+          // Canva's own window (`main/windows/canva-window.ts`): its bar, file panel and save box.
+          canva: resolve("src/renderer/canva.html"),
           // Offscreen worker window: renders PDF pages to images with pdf.js.
           // It's a renderer (not a Node worker) because rasterizing needs a
           // real Canvas2D — see src/main/slides/rasterizer.ts.

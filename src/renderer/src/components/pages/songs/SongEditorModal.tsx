@@ -527,6 +527,7 @@ export function SongEditorModal({ initialDraft = null, minimizeKey = EDITOR_KEYS
 
       <ConfirmModal
         confirmLabel={t("songs.discard")}
+        danger
         description={t("songs.discardBody")}
         onConfirm={() => pendingDiscard?.()}
         onSave={canSave ? handleSave : undefined}

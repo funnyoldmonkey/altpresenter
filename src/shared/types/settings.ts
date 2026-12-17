@@ -39,6 +39,7 @@ import { isRecord, isSceneBackground } from "../style-validators";
 import { isAudioOutputChoice, type AudioOutputChoice } from "./audio";
 import { LOGO_URL } from "../urls";
 import { isVideoInputList, normalizeVideoInputs, type VideoInput } from "./inputs";
+import { isCanvaLastFolders, type CanvaFileGroup } from "./canva";
 import { PROJECTOR_FIT_MAX_SCREENS, PROJECTOR_FIT_MIN } from "./display";
 import {
   NDI_AUDIO_DELAY_DEFAULT_MS,
@@ -248,6 +249,12 @@ export type SettingsMap = {
   "backgrounds.active": ActiveBackground;
   /** The cameras and capture devices the operator added in Functions › Inputs (owner, 2026-12-17). */
   "inputs.list": VideoInput[];
+  /** The Canva window's file panel (owner, 2026-12-17): the folder it shows (a connected one or any other), and whether
+   *  the panel is shown. */
+  "canva.panelFolder": string | null;
+  "canva.panelOpen": boolean;
+  /** Where the last Canva download of each kind was saved: the save box offers it first. */
+  "canva.lastFolders": Partial<Record<CanvaFileGroup, string>>;
   /** The operator's own Pixabay API key for Settings › Image Finder; kept only in this profile. */
   "images.pixabayKey": string | null;
   /** Optional custom Google AI Studio (Gemini) API key; `null` uses the built-in default key. */
@@ -401,6 +408,9 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   "backgrounds.migrated": false,
   "backgrounds.active": DEFAULT_ACTIVE_BACKGROUND,
   "inputs.list": [],
+  "canva.panelFolder": null,
+  "canva.panelOpen": true,
+  "canva.lastFolders": {},
   "images.pixabayKey": null,
   "ai.geminiApiKey": null,
   "ai.model": AI_DEFAULT_MODEL,
@@ -580,6 +590,9 @@ export const SETTINGS_VALIDATORS: Record<keyof SettingsMap, (value: unknown) => 
   "backgrounds.migrated": isBoolean,
   "backgrounds.active": isActiveBackground,
   "inputs.list": isVideoInputList,
+  "canva.panelFolder": (v) => v === null || (typeof v === "string" && v.length <= 4096),
+  "canva.panelOpen": isBoolean,
+  "canva.lastFolders": isCanvaLastFolders,
   "images.pixabayKey": (v) => v === null || (typeof v === "string" && v.length <= 200),
   "ai.geminiApiKey": (v) => v === null || (typeof v === "string" && v.length <= 300),
   "ai.model": isOneOf(AI_MODEL_IDS),

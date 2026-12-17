@@ -15,6 +15,14 @@ import type {
   LyricsFetchTabRequest,
   LyricsOpenSearchRequest,
 } from "../types/lyrics";
+import type {
+  CanvaDownloadReady,
+  CanvaDownloadStatus,
+  CanvaFolderListing,
+  CanvaSaveRequest,
+  CanvaSaveResult,
+  CanvaWindowState,
+} from "../types/canva";
 import type { ImageDestination, ImageDownloadRequest, ImageDownloadResult, ImageSearchResponse } from "../types/images";
 import type { MotionDownloadProgress, MotionDownloadRequest, MotionDownloadResult, MotionSearchResponse } from "../types/motion";
 import type { RemoteRequest, RemoteResponse, RemoteState, RemoteStatus } from "../types/remote";
@@ -577,6 +585,28 @@ export type IpcContract = {
   "lyrics:closeBrowser": { req: void; res: void };
   "lyrics:status": { req: void; res: LyricsBrowserStatus };
 
+  /** Canva in its own window (`main/windows/canva-window.ts`): opened from Settings, or brought back from its pill. */
+  "canva:open": { req: void; res: void };
+  "canva:state": { req: void; res: CanvaWindowState };
+  /** The Canva window's bar: fold into the pill next to GO LIVE, maximize, close, canva.com back and reload. */
+  "canva:minimize": { req: void; res: void };
+  "canva:toggleMaximize": { req: void; res: void };
+  "canva:back": { req: void; res: void };
+  "canva:close": { req: void; res: void };
+  "canva:reload": { req: void; res: void };
+  /** Whether the file panel takes its column, and whether something of AltPresenter's covers canva.com's area (the
+   *  save box), which hides the view: it floats above every DOM of its window. */
+  "canva:setLayout": { req: { panel: boolean; covered: boolean }; res: void };
+  /** The file panel: one folder's subfolders and usable files. Throws `FOLDER_MISSING`. */
+  "canva:listFolder": { req: { path: string }; res: CanvaFolderListing };
+  /** A listed file's small picture as a data URL, or null. */
+  "canva:thumbnail": { req: { path: string }; res: string | null };
+  /** Starts an OS file drag of listed files, for Canva to upload them. */
+  "canva:startDrag": { req: { paths: string[] }; res: void };
+  /** The save box's answer: each kind's files into the folder chosen for it. */
+  "canva:saveDownload": { req: CanvaSaveRequest; res: CanvaSaveResult };
+  "canva:discardDownload": { req: { id: string }; res: void };
+
   "images:search": { req: { query: string }; res: ImageSearchResponse };
   "images:download": { req: ImageDownloadRequest; res: ImageDownloadResult };
   "images:openFolder": { req: { destination: ImageDestination }; res: void };
@@ -699,6 +729,13 @@ export type IpcEvents = {
   "youtube-tools-status": YoutubeToolsState;
   "youtube-download-status": YoutubeDownloadState;
   "lyrics-browser-status": LyricsBrowserStatus;
+  /** The Canva window: open, folded into its pill, maximized, canva.com loading or not and able to go back. To the control
+   *  window (its pill) and to the Canva window itself. */
+  "canva-window": CanvaWindowState;
+  /** To the Canva window: a download coming in, being unpacked, or failed. */
+  "canva-download-status": CanvaDownloadStatus;
+  /** To the Canva window: a download ready for the save box. */
+  "canva-download": CanvaDownloadReady;
   /** Motion BG Finder download progress, at most 4/s. */
   "motion-download-progress": MotionDownloadProgress;
   /** Settings ▸ Remote and the top bar's «remote connected» mark. */

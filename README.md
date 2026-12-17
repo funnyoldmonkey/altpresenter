@@ -104,11 +104,27 @@ While a song is **LIVE**, press a key to jump directly to a section (shortcut ba
 - **Multi-Verse Selection (Bible Tab, Preview, and Live):** Click a starting verse, then hold **`Shift` + Click** another verse in the same chapter to select the full consecutive range (or **`Shift` + Double-Click** to project it immediately). You can also type ranges directly in the reference box (e.g., `John 3:16-18`, or `1-5` inside the currently open chapter) and double-click inside an already-selected range without collapsing it.
 - **Cameras & Capture Devices (Functions › Inputs):** Add a camera or capture card, show it full screen with its sound, put it in the schedule, or use it as a live **BG** behind songs, Scripture and timers.
 - **Minimize Any Editor:** Song, Song style, Verse style, Overlays, Timer scenes and Presentation editors fold into the top bar (up to 3) while you run the service, and come back exactly as you left them.
+- **Canva Inside AltPresenter (Settings › Canva):** Design in Canva in AltPresenter's own window, stay signed in, drag files from your AltPresenter folders straight into Canva, and have Canva's downloads saved where you choose, a multi-page .zip unpacked for you.
 - **Persistent Backgrounds (`BG`):** Open the **`BG`** popup from the top bar at any time to switch between **None (Black)**, any still image (**`IMG`**), or any looping video (**`VIDEO`**) stored in your **Backgrounds** folder. Click the folder icon in **`BG`** to drop in new files and click **Refresh** to load them right away. **Double-click** a background to show it on the screen by itself — even with nothing live — and songs, verses and timers then draw over it without it restarting.
 
 ---
 
 ## Changelog
+
+### `v1.0.26`
+
+**Canva Inside AltPresenter**
+
+- **Settings › Canva:**
+  - *Before:* Designing a slide or a background in Canva meant a separate browser, downloading the file, finding it in Downloads and copying it into a folder AltPresenter uses.
+  - *Now:* **Canva** sits in the Settings list right above **AI Settings**. Clicking it opens Canva maximized in AltPresenter's own window (Settings stays on the page you were on). That window belongs to AltPresenter: it has no taskbar button of its own, it minimizes and comes back with AltPresenter, and it always stays in front of it. A design Canva would open in a new tab opens right in that window instead, and **Back** returns to where you were. The bar has **Back**, **Reload**, **Minimize**, **Maximize/Restore** and **Close**. Minimize folds it into a **Canva** pill next to **GO LIVE**, separate from the 3 editor pills. Click the pill and Canva comes back exactly as you left it. To work in both at once, drag the Canva window to your second screen.
+  - **Signing in:** sign in once with the code Canva emails you. Canva keeps its own saved sign-in, separate from the rest of the app, so it stays signed in after restarting AltPresenter and after updates, like a browser. How long a sign-in lasts is Canva's decision, and **Sign out** inside Canva signs out as usual. AltPresenter never sees or stores your sign-in. Google sign-in doesn't work in apps like this one; the emailed code does.
+- **Canva › Files Panel:**
+  - *Before:* Canva's own **Upload** button opened the Windows file picker wherever it liked.
+  - *Now:* A panel on the left lists the folders connected to AltPresenter (Media's Images, Videos, Audio and Presentations folders). **Other folder…** opens any other folder, and you can switch at any time. Open subfolders and go back up, then **drag a file into Canva** to upload it, the same as dragging from File Explorer. The panel button in the bar hides it to give Canva the whole width.
+- **Canva › Downloads Saved Where You Choose:**
+  - *Before:* Canva's downloads went to the Downloads folder, and a multi-page PNG or JPG came as one .zip.
+  - *Now:* A download is caught first, and a .zip is unpacked in the background (files AltPresenter can't use are left out and counted). Then **Save from Canva** says what came in (for example **2 images**, unpacked from **Sunday Slides.zip**) and asks where to put each kind. It offers only folders that suit the files (images to image folders, MP4 to video folders, PPTX/PDF to presentation folders) plus **Other folder…**, with your last choice already selected. **Save** moves the files there and they appear in Media straight away. A name that already exists gets a number rather than replacing anything. **Cancel** keeps nothing.
 
 ### `v1.0.25`
 
