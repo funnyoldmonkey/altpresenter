@@ -28,6 +28,7 @@ import { type BibleScheduleItem, previewItemVerse } from "@renderer/lib/actions/
 import { type ReactNode, useEffect, useState } from "react";
 import { DeckPreviewBar, DeckSlides } from "./deck-slides";
 import { PreviewMediaBar } from "./preview-media-bar";
+import { PlaylistPreview } from "./playlist-preview";
 
 /**
  * The centre column: the preview monitor pinned on top (a fixed box, the same
@@ -232,6 +233,8 @@ export function SlidesPanel() {
             />
           </MediaPanel>
         );
+      case "playlist":
+        return <PlaylistPreview folderPath={content.folderPath} key={content.folderPath} name={content.name} />;
       default:
         return content satisfies never;
     }
@@ -283,6 +286,8 @@ function previewHeading(content: PreviewContent): string {
       return content.song.title;
     case "input":
       return content.input.name;
+    case "playlist":
+      return content.name;
   }
 }
 

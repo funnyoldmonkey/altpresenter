@@ -19,7 +19,8 @@ import { useDeckStore } from "@renderer/stores/deck.store";
 import { api } from "@renderer/lib/api";
 import { setMediaAssetDrag, sortPathsByKind } from "@renderer/lib/dnd";
 import { toast } from "@renderer/lib/toast";
-import { applySavedDeckToApp, previewAsset } from "@renderer/lib/actions/preview";
+import { applySavedDeckToApp, previewAsset, previewPlaylist } from "@renderer/lib/actions/preview";
+import { usePreviewStore } from "@renderer/stores/preview.store";
 import { useUiStore } from "@renderer/stores/ui.store";
 import { goLive } from "@renderer/lib/actions/playback";
 import { purgeDeletedMediaAssets } from "@renderer/lib/actions/remove-asset";
@@ -98,6 +99,8 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
   const { locale, t } = useI18n();
   const recentAssets = useLibraryStore((s) => s.byKind[kind]);
   const selectedId = useLibraryStore((s) => s.selectedId);
+  // The folder open here, previewed as a playlist (owner, 2026-12-18): «Add to schedule» then adds the playlist.
+  const previewTarget = usePreviewStore((s) => s.target);
   const refresh = useLibraryStore((s) => s.refresh);
   const addFiles = useLibraryStore((s) => s.addFiles);
   const pendingRemovalIds = useLibraryStore((s) => s.pendingRemovalIds);
@@ -124,6 +127,14 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
   const currentFolderKey = currentFolder ? folderAssetsKey(kind, currentFolder) : null;
   const folderAssets = useLibraryStore((s) => (currentFolderKey ? s.folderAssets[currentFolderKey] : undefined));
   const folderSubfolders = useLibraryStore((s) => (currentFolderKey ? s.folderSubfolders[currentFolderKey] : undefined));
+  // Only the Audio tab's folders play as a playlist: the open folder's own songs, never its subfolders'.
+  const playlistFolder = kind === "audio" && isFolderView && currentFolder !== null ? currentFolder : null;
+  const folderHasAudio = (folderAssets ?? []).some((asset) => asset.kind === "audio");
+  const playlistPicked =
+    playlistFolder !== null &&
+    selectedId === null &&
+    previewTarget?.kind === "playlist" &&
+    isSameDir(previewTarget.folderPath, playlistFolder);
 
   const trimmedQuery = query.trim();
   const activeSearchKey =
@@ -1115,18 +1126,37 @@ export function MediaBrowser({ active, kind }: { active: boolean; kind: AssetKin
                 {itemCountLabel}
               </span>
             ) : null}
-            <Tooltip className="ml-auto" content={t("resources.addToScheduleHint")}>
+            {playlistFolder !== null ? (
+              <Tooltip className="ml-auto" content={t("playlist.buttonHint")}>
+                <Button
+                  data-testid="media-playlist"
+                  disabled={!folderHasAudio}
+                  onClick={() => previewPlaylist(playlistFolder)}
+                  size="sm"
+                  toggled={playlistPicked}
+                  variant="outline"
+                >
+                  <Icon name="audio" />
+                  {t("playlist.button")}
+                </Button>
+              </Tooltip>
+            ) : null}
+            <Tooltip className={playlistFolder !== null ? "" : "ml-auto"} content={t("resources.addToScheduleHint")}>
               <Button
                 aria-label={t("resources.addToSchedule")}
-                disabled={selectedId === null}
-                onClick={() =>
-                  selectedId !== null &&
+                disabled={selectedId === null && !playlistPicked}
+                onClick={() => {
+                  if (selectedId === null && playlistPicked && playlistFolder !== null) {
+                    addItem({ kind: "playlist", folderPath: playlistFolder, title: null });
+                    return;
+                  }
+                  if (selectedId === null) return;
                   addItem(
                     kind === "ppt"
                       ? { kind: "ppt", mediaAssetId: selectedId, title: null }
                       : { kind: "media", mediaAssetId: selectedId, title: null },
-                  )
-                }
+                  );
+                }}
                 size="sm"
                 variant="outline"
               >

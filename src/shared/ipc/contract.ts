@@ -15,6 +15,7 @@ import type {
   LyricsFetchTabRequest,
   LyricsOpenSearchRequest,
 } from "../types/lyrics";
+import type { ChordSheetSave } from "../types/team";
 import type {
   CanvaDownloadReady,
   CanvaDownloadStatus,
@@ -619,6 +620,11 @@ export type IpcContract = {
    *  window's answer to a phone's request, and the live state it publishes for the phones. */
   "remote:status": { req: void; res: RemoteStatus };
   "remote:newKey": { req: void; res: RemoteStatus };
+  /** A new Worship Team key: every team phone scans the Team QR code again. */
+  "remote:newTeamKey": { req: void; res: RemoteStatus };
+  /** Keeps a song's chord sheet for the Worship Team (owner, 2026-12-18): when a song the Lyrics Finder found with
+   *  chords is saved. The same title and artist replaces the sheet kept before. */
+  "team:saveSheet": { req: ChordSheetSave; res: number };
   "remote:respond": { req: { id: number; response: RemoteResponse }; res: void };
   "remote:publish": { req: RemoteState; res: void };
 

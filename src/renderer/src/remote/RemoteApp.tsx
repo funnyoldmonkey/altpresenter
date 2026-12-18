@@ -69,12 +69,13 @@ export function RemoteApp() {
   }, [error]);
 
   if (connection === "unpaired") return <Unpaired />;
-  const online = connection === "online" && state !== null;
+  // Reconnecting, the buttons stay: a tap made meanwhile is sent once the line is back (`rpc` tries twice).
+  const online = (connection === "online" || connection === "reconnecting") && state !== null;
   const context: RemoteContext | null = state ? { state, ready, pick: setReady, act } : null;
 
   return (
     <div className="flex h-dvh flex-col bg-background text-foreground">
-      <header className="flex h-11 shrink-0 items-center gap-2 border-b border-border bg-surface px-3">
+      <header className="flex h-10 shrink-0 items-center gap-2 border-b border-border bg-surface px-2.5">
         <Icon className="text-accent-ink" name="smartphone" />
         <span className="min-w-0 flex-1 truncate text-sm font-medium">{t("remote.title")}</span>
         <ConnectionBadge connection={connection} />
@@ -97,7 +98,7 @@ export function RemoteApp() {
           <button
             aria-selected={tab === id}
             className={cn(
-              "focus-ring-inset flex h-14 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-xs font-medium transition-colors",
+              "focus-ring-inset flex h-11 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-2xs font-medium transition-colors",
               tab === id ? "bg-active text-foreground" : "text-muted-foreground",
             )}
             data-testid={`remote-tab-${id}`}
@@ -106,7 +107,7 @@ export function RemoteApp() {
             role="tab"
             type="button"
           >
-            <Icon className="size-5" name={icon} />
+            <Icon className="size-4" name={icon} />
             <span className="truncate">{t(`remote.tabs.${id}`)}</span>
           </button>
         ))}
@@ -171,7 +172,12 @@ function ConnectionBadge({ connection }: { connection: Connection }) {
   const online = connection === "online";
   return (
     <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground" data-testid="remote-connection" role="status">
-      <span className={cn("size-2 rounded-full", online ? "bg-success" : connection === "connecting" ? "bg-warning" : "bg-danger")} />
+      <span
+        className={cn(
+          "size-2 rounded-full",
+          online ? "bg-success" : connection === "connecting" || connection === "reconnecting" ? "bg-warning" : "bg-danger",
+        )}
+      />
       {t(`remote.connection.${connection}`)}
     </span>
   );
@@ -203,7 +209,7 @@ function LiveBar({ onToggle, showPicture, state }: { onToggle: () => void; showP
   const caption = state ? liveCaption(state, t) : t("remote.connecting");
   const onAir = state !== null && state.overlay === "none" && state.hasBase;
   return (
-    <div className="flex h-11 shrink-0 items-center gap-2 border-b border-border bg-surface px-3">
+    <div className="flex h-10 shrink-0 items-center gap-2 border-b border-border bg-surface px-2.5">
       <span
         className={cn(
           "min-w-0 flex-1 truncate rounded-sm px-2 py-1 text-sm font-medium",
@@ -316,11 +322,11 @@ function ControlStrip({ act, disabled, state }: { act: RemoteContext["act"]; dis
   return (
     <div className="flex flex-col gap-2">
       <div className="grid grid-cols-2 gap-2">
-        <Button aria-label={t("remote.prev")} className="h-14" data-testid="remote-prev" disabled={disabled} onClick={() => void act({ op: "step", direction: -1 })} size="touch" variant="outline">
+        <Button aria-label={t("remote.prev")} className="h-12" data-testid="remote-prev" disabled={disabled} onClick={() => void act({ op: "step", direction: -1 })} size="touch" variant="outline">
           <Icon className="size-6" name="prev" />
           {t("remote.prev")}
         </Button>
-        <Button aria-label={t("remote.next")} className="h-14" data-testid="remote-next" disabled={disabled} onClick={() => void act({ op: "step", direction: 1 })} size="touch" variant="outline">
+        <Button aria-label={t("remote.next")} className="h-12" data-testid="remote-next" disabled={disabled} onClick={() => void act({ op: "step", direction: 1 })} size="touch" variant="outline">
           {t("remote.next")}
           <Icon className="size-6" name="next" />
         </Button>
@@ -435,7 +441,7 @@ export function TabSection({
   trailing?: ReactNode;
 }) {
   return (
-    <section className={cn("flex flex-col gap-2 p-3", pinned && "sticky top-0 z-10 border-b border-border bg-background")}>
+    <section className={cn("flex flex-col gap-1.5 p-2", pinned && "sticky top-0 z-10 border-b border-border bg-background")}>
       {title || trailing ? (
         <div className="flex items-center justify-between gap-2">
           {title ? <h2 className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">{title}</h2> : <span />}
@@ -493,7 +499,7 @@ export function PickRow({
     <button
       aria-pressed={picked}
       className={cn(
-        "focus-ring-inset relative flex min-h-12 w-full items-center gap-3 rounded-md px-3 py-2 text-left select-none transition-colors",
+        "focus-ring-inset relative flex min-h-11 w-full items-center gap-2.5 rounded-md px-2.5 py-1.5 text-left text-sm select-none transition-colors",
         picked ? "bg-active ring-1 ring-accent ring-inset" : "active:bg-muted",
       )}
       data-live={live || undefined}

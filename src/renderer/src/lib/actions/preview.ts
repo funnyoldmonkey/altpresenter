@@ -54,6 +54,14 @@ export function previewAsset(assetId: number, assetKind: AssetKind): void {
   usePreviewStore.getState().setTarget({ kind: "asset", assetId, assetKind });
 }
 
+/** A folder of Media › Audio as a playlist (owner, 2026-12-18): the Audio tab's «Playlist». */
+export function previewPlaylist(folderPath: string): void {
+  setArrowFocus("preview");
+  useProgramStore.getState().select(null);
+  useLibraryStore.getState().select(null);
+  usePreviewStore.getState().setTarget({ kind: "playlist", folderPath });
+}
+
 /** A saved utility scene. Deliberately does NOT arm or start its timer:
  *  selecting is never acting, and a countdown that started because somebody
  *  clicked a row is a countdown nobody asked for. Starting it is the

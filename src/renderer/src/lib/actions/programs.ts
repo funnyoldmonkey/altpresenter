@@ -53,6 +53,8 @@ export function toUpsertItems(items: ProgramItemDTO[]): ProgramItemUpsert[] {
         return { kind: "song", songId: item.songId, title: item.title };
       case "input":
         return { kind: "input", inputId: item.inputId, title: item.title };
+      case "playlist":
+        return { kind: "playlist", folderPath: item.folderPath, title: item.title };
       case "bible":
         return {
           kind: "bible",

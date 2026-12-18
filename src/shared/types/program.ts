@@ -44,7 +44,10 @@ export type ProgramItemDTO =
   | { id: number; position: number; kind: "song"; songId: number; title: string | null }
   /** A camera or capture device (owner, 2026-12-17), by its id in `settings["inputs.list"]`: no foreign key, so a
    *  deleted input leaves its rows, shown as missing. */
-  | { id: number; position: number; kind: "input"; inputId: string; title: string | null };
+  | { id: number; position: number; kind: "input"; inputId: string; title: string | null }
+  /** A folder of Media › Audio played as a playlist (owner, 2026-12-18): the audio files directly inside it, read when
+   *  the row goes live. No foreign key: a folder that is gone leaves its row, which plays nothing. */
+  | { id: number; position: number; kind: "playlist"; folderPath: string; title: string | null };
 
 export type ProgramDTO = ProgramSummary & {
   items: ProgramItemDTO[];
@@ -70,7 +73,8 @@ export type ProgramItemUpsert =
   | { id?: number; kind: "utility"; utilitySceneId: number; title: string | null }
   | { id?: number; kind: "plate"; overlayPlateId: number; title: string | null }
   | { id?: number; kind: "song"; songId: number; title: string | null }
-  | { id?: number; kind: "input"; inputId: string; title: string | null };
+  | { id?: number; kind: "input"; inputId: string; title: string | null }
+  | { id?: number; kind: "playlist"; folderPath: string; title: string | null };
 
 export type ProgramUpsert = {
   id?: number;

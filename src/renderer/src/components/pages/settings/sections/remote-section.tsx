@@ -32,6 +32,17 @@ export function RemoteSection() {
     }
   }
 
+  const teamUrl = status?.teamUrls[0] ?? null;
+
+  async function disconnectTeam() {
+    try {
+      await api.remote.newTeamKey();
+      toast.success(t("remote.team.disconnected"));
+    } catch (error) {
+      toast.danger(describeError(error, t("remote.team.disconnect")));
+    }
+  }
+
   async function disconnectAll() {
     try {
       await api.remote.newKey();
@@ -130,6 +141,58 @@ export function RemoteSection() {
           </FieldRow>
         ) : null}
       </FieldGroup>
+
+      {/* The Worship Team's own QR code (owner, 2026-12-18): a phone that scans it sees the team's chord sheets and
+          sets, and nothing that moves the projector. */}
+      {enabled ? (
+        <FieldGroup description={t("remote.team.groupDesc")} title={t("remote.team.groupTitle")}>
+          <div className="flex flex-col gap-4 p-4" data-testid="team-pairing">
+            {teamUrl && status?.running ? (
+              <div className="flex flex-wrap items-start gap-6">
+                <QrCode className="size-48 shrink-0" label={t("remote.team.scan")} value={teamUrl} />
+                <div className="flex min-w-0 flex-1 flex-col gap-3">
+                  <div className="flex flex-col gap-1">
+                    <p className="text-sm font-medium text-foreground">{t("remote.team.scan")}</p>
+                    <Caption>{t("remote.team.scanDesc")}</Caption>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <Caption>{t("remote.settings.address")}</Caption>
+                    <div className="flex items-center gap-2">
+                      <code className="min-w-0 flex-1 truncate rounded-sm bg-muted px-2 py-1 text-xs text-foreground select-all" data-testid="team-url">
+                        {teamUrl}
+                      </code>
+                      <Button
+                        onClick={() =>
+                          void navigator.clipboard
+                            .writeText(teamUrl)
+                            .then(() => toast.success(t("remote.settings.copied")))
+                            .catch(() => undefined)
+                        }
+                        size="sm"
+                        variant="outline"
+                      >
+                        <Icon name="copy" />
+                        {t("remote.settings.copy")}
+                      </Button>
+                    </div>
+                  </div>
+                  <p className="flex items-center gap-2 text-sm text-foreground" data-testid="team-clients">
+                    <Icon name="smartphone" />
+                    {t("remote.team.connected", { count: status.teamClients })}
+                  </p>
+                </div>
+              </div>
+            ) : (
+              <Caption>{t("remote.settings.starting")}</Caption>
+            )}
+          </div>
+          <FieldRow description={t("remote.team.disconnectDesc")} label={t("remote.team.disconnect")}>
+            <Button data-testid="team-disconnect-all" onClick={() => void disconnectTeam()} size="sm" variant="outline">
+              {t("remote.team.disconnect")}
+            </Button>
+          </FieldRow>
+        </FieldGroup>
+      ) : null}
 
       {enabled ? (
         <Callout>

@@ -60,6 +60,7 @@ import { startSettingsMirror } from "@renderer/effects/settings-mirror";
 import { startYoutubeEffects } from "@renderer/effects/youtube-sync";
 import { startRemoteBridge } from "@renderer/effects/remote-bridge";
 import { startInputDevicesEffects } from "@renderer/effects/input-devices";
+import { startPlaylistEffects } from "@renderer/effects/playlist";
 import { finishRecovery, startLiveCopy, wasRecovered } from "@renderer/effects/live-copy";
 import { useAudioRouteStore } from "@renderer/stores/audio-route.store";
 import { useAudioSink } from "@renderer/lib/hooks/use-audio-sink";
@@ -265,6 +266,7 @@ export function App() {
     const stopYoutube = startYoutubeEffects();
     const stopRemote = startRemoteBridge();
     const stopInputDevices = startInputDevicesEffects();
+    const stopPlaylist = startPlaylistEffects();
     // Only once every effect listens: a video's end the projector reported while no page listened runs «Al terminar».
     finishRecovery();
     return () => {
@@ -272,6 +274,7 @@ export function App() {
       stopYoutube();
       stopRemote();
       stopInputDevices();
+      stopPlaylist();
       stopAudioRoute();
       stopSettingsMirror();
       stopProjectionEffects();
@@ -366,6 +369,14 @@ export function App() {
             if (!open) clearPendingNewSongDraft();
           }}
           onSaved={(song) => {
+            // What the Lyrics Finder found with it: the Worship Team's copy of its chords, under the name it was saved
+            // with (owner, 2026-12-18). Quietly: the song saved is what the operator asked for.
+            const chords = useUiStore.getState().pendingChordSheet;
+            if (chords) {
+              void api.team
+                .saveSheet({ title: song.title, artist: song.authors?.trim() || null, sheet: chords.sheet, sourceUrl: chords.sourceUrl })
+                .catch((error: unknown) => console.warn("[team] could not keep the chord sheet", error));
+            }
             previewSong(song.id);
             clearPendingNewSongDraft();
           }}

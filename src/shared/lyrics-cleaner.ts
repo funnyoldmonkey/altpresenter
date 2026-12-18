@@ -1,4 +1,5 @@
 import type { LyricsExtractedSong, LyricsSearchCandidate, LyricsSearchMode } from "./types/lyrics";
+import { chordSheetFromRaw } from "./chord-sheet";
 
 /** Builds the search URL for web lyrics lookup (`+ Lyrics` without duplicating a trailing `"Lyrics"`). */
 export function buildWebLyricsSearchUrl(
@@ -273,6 +274,7 @@ export function parseUltimateGuitarStoreJson(rawJson: string, sourceUrl: string 
       firstVersePreview: cleaned.firstVersePreview,
       sectionsCount: cleaned.sectionsCount,
       sourceUrl,
+      chordSheet: chordSheetFromRaw(rawContent),
     };
   } catch {
     return null;

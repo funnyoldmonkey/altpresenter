@@ -267,6 +267,8 @@ export type SettingsMap = {
   "remote.port": number;
   /** The secret every phone needs (it rides in the QR code); a new one disconnects every phone. */
   "remote.key": string | null;
+  /** The Worship Team's own key (owner, 2026-12-18): its QR code opens the team's chords only, never the remote. */
+  "remote.teamKey": string | null;
   /** The church's CCLI licence number, for the copyright footer. */
   "songs.ccliLicense": string | null;
   /** The Songs tab's order, linked folders and open view («library» or one of
@@ -417,6 +419,7 @@ export const DEFAULT_SETTINGS: SettingsMap = {
   "remote.enabled": false,
   "remote.port": 9999,
   "remote.key": null,
+  "remote.teamKey": null,
   "songs.ccliLicense": null,
   "songs.sort": "title-asc",
   "functions.scenesSort": "own",
@@ -599,6 +602,7 @@ export const SETTINGS_VALIDATORS: Record<keyof SettingsMap, (value: unknown) => 
   "remote.enabled": isBoolean,
   "remote.port": (v) => typeof v === "number" && Number.isInteger(v) && v >= 1024 && v <= 65535,
   "remote.key": (v) => v === null || (typeof v === "string" && /^[0-9a-f]{32,128}$/.test(v)),
+  "remote.teamKey": (v) => v === null || (typeof v === "string" && /^[0-9a-f]{32,128}$/.test(v)),
   "songs.ccliLicense": (v) => v === null || (typeof v === "string" && v.length <= 100),
   "songs.sort": isOneOf(SONG_SORT_ORDERS),
   "functions.scenesSort": isOneOf(NAMED_SORT_ORDERS),

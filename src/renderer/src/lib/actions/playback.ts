@@ -28,6 +28,7 @@ import { mediaErrorKey, type BaseContent, type OverlayState } from "@shared/type
 import { claimLiveIntent, currentLiveIntent, isCurrentLiveIntent } from "@renderer/lib/actions/live-intent";
 import { playableAssetUrl } from "@renderer/stores/engine-assets.store";
 import { getCachedMediaAsset } from "@renderer/lib/hooks/use-media-asset";
+import { goLiveWithPlaylist } from "@renderer/lib/actions/playlist";
 import type { AssetKind } from "@shared/constants";
 import { assetUrl } from "@shared/urls";
 import { prepareSong } from "@renderer/lib/actions/songs";
@@ -513,6 +514,7 @@ async function goLiveWithScheduleItem(
   startSlideIndex: number,
   startAtSeconds: number,
   intent: number,
+  playlistOff: readonly number[] = [],
 ): Promise<RowLiveResult> {
   const { items } = useProgramStore.getState();
   const item = items[index];
@@ -592,6 +594,9 @@ async function goLiveWithScheduleItem(
       if (live) settleRail();
       return live ? "base" : "failed";
     }
+    // Sound, never the picture: no rail, like an audio file. The songs unticked in PREVIEW are skipped.
+    case "playlist":
+      return (await goLiveWithPlaylist(item.folderPath, playlistOff, item.id)) ? "audio" : "failed";
     case "plate":
       // Handled before the live intent is claimed — see `goLive()`.
       return "failed";
@@ -634,6 +639,7 @@ export async function goLiveWithNextScheduleItem(): Promise<boolean> {
     (item, index) =>
       index > activeIndex &&
       item.kind !== "plate" &&
+      item.kind !== "playlist" &&
       !(item.kind === "media" && getCachedMediaAsset(item.mediaAssetId)?.kind === "audio"),
   );
   const row = items[next];
@@ -654,7 +660,7 @@ export async function goLiveWithNextScheduleItem(): Promise<boolean> {
  * never starts on its own mid-service. Nothing when it was not sent from the
  * schedule, or its row is gone. PREVIEW moves only when it was left behind (`followChain`).
  */
-export async function goLiveWithNextScheduleAudio(ended: LiveAudioTrack): Promise<void> {
+export async function goLiveWithNextScheduleAudio(ended: Pick<LiveAudioTrack, "fromItemId" | "assetId" | "volume">): Promise<void> {
   if (ended.fromItemId === undefined) return;
   const { items } = useProgramStore.getState();
   // Saving the program gives every row a new id (`adoptSaved`), so then its row
@@ -666,6 +672,11 @@ export async function goLiveWithNextScheduleAudio(ended: LiveAudioTrack): Promis
   const from = byId >= 0 ? byId : items.findIndex((item) => item.kind === "media" && item.mediaAssetId === playing);
   if (from < 0) return;
   const next = items.slice(from + 1).find((item) => item.kind !== "plate");
+  // A playlist row after it plays on too (owner, 2026-12-18), from its first song, at the same level.
+  if (next?.kind === "playlist") {
+    if (await goLiveWithPlaylist(next.folderPath, [], next.id, ended.volume)) followChain(items[from], next);
+    return;
+  }
   if (next?.kind !== "media") return;
   // Observed, never claimed — an audio is not what is on screen; CLEAR during
   // the read below still means silence.
@@ -681,6 +692,7 @@ export async function goLiveWithNextScheduleAudio(ended: LiveAudioTrack): Promis
  *  asset says the kind — already cached, since PREVIEW resolved it to show it. */
 function isAudioTarget(target: PreviewTarget, item: ProgramItemDTO | undefined): boolean {
   if (target.kind === "asset") return target.assetKind === "audio";
+  if (target.kind === "playlist" || item?.kind === "playlist") return true;
   return item?.kind === "media" && getCachedMediaAsset(item.mediaAssetId)?.kind === "audio";
 }
 
@@ -808,7 +820,8 @@ async function sendPreviewed(
     case "scheduleItem": {
       // Where that row is NOW: rows moved or added during the wait shifted its index.
       const index = item ? rowIndexOf(item) : -1;
-      return index >= 0 && (await goLiveWithScheduleItem(index, slideIndex, positionSeconds, intent)) !== "failed";
+      const off = usePreviewStore.getState().playlistOff;
+      return index >= 0 && (await goLiveWithScheduleItem(index, slideIndex, positionSeconds, intent, off)) !== "failed";
     }
     case "asset":
       return goLiveWithAsset(target.assetId, target.assetKind, slideIndex, positionSeconds, intent);
@@ -838,6 +851,9 @@ async function sendPreviewed(
       if (live) useProgramStore.getState().setActive(null);
       return live;
     }
+    // From Media: no row, so «Next» at its end is silence (owner, 2026-12-18).
+    case "playlist":
+      return goLiveWithPlaylist(target.folderPath, usePreviewStore.getState().playlistOff);
     case "plate":
       // Handled in `goLive()`, before the live intent is claimed.
       return false;

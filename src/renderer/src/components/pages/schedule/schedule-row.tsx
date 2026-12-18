@@ -2,6 +2,8 @@ import { useEffect, useRef, type DragEvent } from "react";
 import { Icon, ListRow } from "@renderer/components/ui";
 import { useItemLabel, useItemPath } from "@renderer/lib/hooks/use-program-item-display";
 import { useAudioStore } from "@renderer/stores/audio.store";
+import { usePlaylistStore } from "@renderer/stores/playlist.store";
+import { isSameDir } from "@shared/folder-path";
 import { survivingAssetId } from "@renderer/stores/program.store";
 import { PlateAirStatus } from "@renderer/components/shared/plate-air-status";
 import { ProgramItemThumb } from "@renderer/components/shared/program-item-thumb";
@@ -51,7 +53,11 @@ export function ScheduleRow({
   // the projector shows", and audio never is. Its own indicator here is what
   // tells the operator it's sounding without implying it's on screen. A sound on air keeps the id it went out with,
   // its row may have moved to a twin since (2026-11-15 audit, D4).
-  const sounding = useAudioStore(
+  // A playlist row sounds while its folder plays (owner, 2026-12-18).
+  const playlistSounding = usePlaylistStore(
+    (s) => item.kind === "playlist" && s.live !== null && isSameDir(s.live.folderPath, item.folderPath),
+  );
+  const mediaSounding = useAudioStore(
     (s) =>
       item.kind === "media" &&
       s.tracks.some(
@@ -59,6 +65,7 @@ export function ScheduleRow({
       ),
   );
 
+  const sounding = mediaSounding || playlistSounding;
   return (
     <ListRow
       active={active}

@@ -152,7 +152,8 @@ export function ImagesSection() {
 
   return (
     <div className="flex flex-col gap-8">
-      <FieldGroup description={t("imageFinder.sectionDesc")} title={t("imageFinder.groupTitle")}>
+      {/* The one key both finders search with: on top, once (owner, 2026-12-18). */}
+      <FieldGroup description={t("imageFinder.keyGroupDesc")} title={t("imageFinder.keyGroupTitle")}>
         <div className="flex flex-col gap-3 p-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
@@ -224,7 +225,9 @@ export function ImagesSection() {
             </Button>
           </div>
         </div>
+      </FieldGroup>
 
+      <FieldGroup description={t("imageFinder.sectionDesc")} title={t("imageFinder.groupTitle")}>
         <div className="flex flex-col gap-3 p-4">
           <div className="flex items-center gap-2">
             <Input

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { ActionSheet, SheetAction } from "../ActionSheet";
 import { useT } from "@renderer/lib/i18n/i18n-provider";
 import { Badge, Button, Icon, Input, ProgressMeter, Segmented, type IconName } from "@renderer/components/ui";
 import { normalizeForSearch } from "@renderer/lib/utils";
@@ -386,7 +387,7 @@ export function MediaTab({ active = true, context }: { active?: boolean; context
       {folders.length > 0 ? (
         <select
           aria-label={t("remote.source")}
-          className="focus-ring h-12 rounded-md border border-border bg-surface px-3 text-base text-foreground"
+          className="focus-ring h-11 rounded-md border border-border bg-surface px-2.5 text-sm text-foreground"
           onChange={(e) => {
             const next = e.target.value === "" ? null : e.target.value;
             setFolderByKind((prev) => ({ ...prev, [kind]: next }));
@@ -440,7 +441,7 @@ export function MediaTab({ active = true, context }: { active?: boolean; context
       <div className="flex items-center gap-2">
         <Input
           aria-label={t("remote.searchMedia")}
-          className="h-12 flex-1 text-base"
+          className="h-11 flex-1 text-sm"
           onChange={(e) => setQueryByKind((prev) => ({ ...prev, [kind]: e.target.value }))}
           placeholder={t("remote.searchMedia")}
           type="search"
@@ -468,7 +469,7 @@ export function MediaTab({ active = true, context }: { active?: boolean; context
       </div>
 
       {uploading ? (
-        <div className="rounded-md border border-border bg-card p-3" data-testid="remote-upload-progress">
+        <div className="rounded-md border border-border bg-card p-2.5" data-testid="remote-upload-progress">
           <ProgressMeter
             aria-label={t("remote.upload")}
             detail={uploading.currentName}
@@ -590,97 +591,76 @@ export function MediaTab({ active = true, context }: { active?: boolean; context
       ) : null}
 
       {actionTarget ? (
-        <div
-          aria-modal="true"
-          className="fixed inset-x-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 rounded-lg border border-border bg-surface p-4 shadow-2xl"
-          data-testid="remote-download-confirm"
-          role="dialog"
+        <ActionSheet
+          detail={targetSizeText ?? (actionTarget.type === "folder" ? t("remote.folder") : null)}
+          onClose={() => setActionTarget(null)}
+          testId="remote-download-confirm"
+          title={actionTarget.type === "file" ? actionTarget.row.name : actionTarget.folder.name}
         >
-          <p className="truncate text-sm font-semibold text-foreground">
-            {actionTarget.type === "file" ? actionTarget.row.name : actionTarget.folder.name}
-          </p>
-          {targetSizeText ? (
-            <p className="mt-0.5 text-xs text-muted-foreground">{targetSizeText}</p>
-          ) : actionTarget.type === "folder" ? (
-            <p className="mt-0.5 text-xs text-muted-foreground">Folder</p>
+          {actionTarget.type === "file" ? (
+            <SheetAction
+              download={actionTarget.row.name}
+              href={downloadMediaUrl(actionTarget.row.id)}
+              icon="download"
+              label={t("remote.downloadAction")}
+              onClick={() => setActionTarget(null)}
+              testId="remote-download-confirm-btn"
+            />
           ) : null}
-          <div className="mt-4 flex flex-wrap items-center justify-end gap-2">
-            <Button onClick={() => setActionTarget(null)} size="touch" variant="ghost">
-              {t("common.cancel")}
-            </Button>
-            <Button
-              data-testid="remote-select-multi-btn"
-              onClick={() =>
-                startMultiSelect(
-                  actionTarget.type === "file" ? `asset:${actionTarget.row.id}` : `dir:${actionTarget.folder.path}`,
-                )
-              }
-              size="touch"
-              variant="outline"
-            >
-              Select multiple
-            </Button>
-            <Button
-              data-testid="remote-delete-one-btn"
-              onClick={() => {
-                setConfirmDelete({ type: "single", target: actionTarget });
-                setActionTarget(null);
-              }}
-              size="touch"
-              variant="danger"
-            >
-              <Icon className="size-4" name="remove" />
-              Delete
-            </Button>
-            {actionTarget.type === "file" ? (
-              <a
-                className="focus-ring inline-flex h-11 items-center justify-center gap-2 rounded-md bg-accent px-4 text-sm font-medium text-accent-foreground transition-colors hover:bg-accent/90"
-                data-testid="remote-download-confirm-btn"
-                download={actionTarget.row.name}
-                href={downloadMediaUrl(actionTarget.row.id)}
-                onClick={() => setActionTarget(null)}
-              >
-                <Icon name="download" />
-                {t("remote.downloadAction")}
-              </a>
-            ) : null}
-          </div>
-        </div>
+          <SheetAction
+            icon="check"
+            label={t("remote.selectMultiple")}
+            onClick={() =>
+              startMultiSelect(actionTarget.type === "file" ? `asset:${actionTarget.row.id}` : `dir:${actionTarget.folder.path}`)
+            }
+            testId="remote-select-multi-btn"
+          />
+          <SheetAction
+            danger
+            icon="remove"
+            label={t("remote.delete")}
+            onClick={() => {
+              setConfirmDelete({ type: "single", target: actionTarget });
+              setActionTarget(null);
+            }}
+            testId="remote-delete-one-btn"
+          />
+        </ActionSheet>
       ) : null}
 
       {confirmDelete ? (
-        <div
-          aria-modal="true"
-          className="fixed inset-x-3 bottom-[max(1rem,env(safe-area-inset-bottom))] z-40 rounded-lg border border-border bg-surface p-4 shadow-2xl"
-          data-testid="remote-delete-confirm"
-          role="dialog"
+        <ActionSheet
+          // From a folder the files go to the Recycle Bin; from the Library they only leave the list (`remote-bridge.ts`).
+          detail={currentFolder !== null ? t("remote.deleteDetail") : t("remote.removeDetail")}
+          onClose={() => {
+            if (!deleting) setConfirmDelete(null);
+          }}
+          testId="remote-delete-confirm"
+          title={
+            confirmDelete.type === "single"
+              ? t("remote.deleteOne", {
+                  name: confirmDelete.target.type === "file" ? confirmDelete.target.row.name : confirmDelete.target.folder.name,
+                })
+              : t("remote.deleteMany", { count: confirmCount })
+          }
         >
-          <p className="text-sm font-semibold text-foreground">
-            {confirmCount === 1 ? "Delete selected item?" : `Delete ${confirmCount} selected items?`}
-          </p>
-          <div className="mt-4 flex items-center justify-end gap-2">
-            <Button disabled={deleting} onClick={() => setConfirmDelete(null)} size="touch" variant="ghost">
-              {t("common.cancel")}
-            </Button>
-            <Button
-              data-testid="remote-delete-confirm-btn"
-              disabled={deleting}
-              onClick={() => {
-                if (confirmDelete.type === "single") {
-                  const assetIds = confirmDelete.target.type === "file" ? [confirmDelete.target.row.id] : [];
-                  const folderPaths = confirmDelete.target.type === "folder" ? [confirmDelete.target.folder.path] : [];
-                  void executeDelete(assetIds, folderPaths);
-                } else {
-                  void executeDelete(confirmDelete.assetIds, confirmDelete.folderPaths);
-                }
-              }}
-              size="touch"
-              variant="danger"
-            >
-              Delete
-            </Button>
-          </div>
-        </div>
+          <SheetAction
+            danger
+            disabled={deleting}
+            icon="remove"
+            label={t("remote.delete")}
+            onClick={() => {
+              if (confirmDelete.type === "single") {
+                const assetIds = confirmDelete.target.type === "file" ? [confirmDelete.target.row.id] : [];
+                const folderPaths = confirmDelete.target.type === "folder" ? [confirmDelete.target.folder.path] : [];
+                void executeDelete(assetIds, folderPaths);
+              } else {
+                void executeDelete(confirmDelete.assetIds, confirmDelete.folderPaths);
+              }
+            }}
+            testId="remote-delete-confirm-btn"
+          />
+        </ActionSheet>
       ) : null}
     </TabSection>
   );

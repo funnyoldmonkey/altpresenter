@@ -1,6 +1,9 @@
 import type { ReactNode } from "react";
 import { useT } from "@renderer/lib/i18n/i18n-provider";
-import { MediaPanel } from "@renderer/components/ui";
+import { IconButton, Icon, MediaPanel, Tooltip } from "@renderer/components/ui";
+import { PlaylistSongs } from "@renderer/components/shared/playlist-songs";
+import { usePlaylistStore } from "@renderer/stores/playlist.store";
+import { jumpPlaylist, stepPlaylist, stopPlaylist, togglePlaylistSong } from "@renderer/lib/actions/playlist";
 import { MediaTrackRow } from "@renderer/components/shared/media-track-row";
 import { UtilityTrackRow } from "@renderer/components/shared/utility-track-row";
 import { PlateTrackRow } from "@renderer/components/shared/plate-track-row";
@@ -68,6 +71,7 @@ export function LiveMediaPanel() {
     s.liveDeck?.autoAdvance && s.autoplay !== "finished" ? s.autoplay !== "playing" : null,
   );
   const livePlates = useProjectionStore((s) => s.livePlates);
+  const playlist = usePlaylistStore((s) => s.live);
   const heading = useLiveHeading();
 
   /** Only surface an error that still describes the url this row is about —
@@ -174,8 +178,11 @@ export function LiveMediaPanel() {
   }
 
   for (const track of audioTracks) {
+    // The song going out of a playlist's crossfade: a second or so, under the one coming in.
+    if (playlist && track.trackId === playlist.fadingTrackId) continue;
     const status = mediaStatus[mediaTargetKey({ kind: "audio", trackId: track.trackId })];
     const isDeck = track.source === "deck";
+    const isPlaylist = playlist !== null && track.trackId === playlist.trackId;
     rows.push(
       <MediaTrackRow
         currentSeconds={status?.currentTimeSeconds ?? 0}
@@ -183,7 +190,13 @@ export function LiveMediaPanel() {
         error={errorFor(mediaErrorKey({ kind: "audio", trackId: track.trackId }), track.url)}
         key={track.trackId}
         kind="audio"
-        label={isDeck ? t("media.deckMusic", { title: heading ?? "" }) : track.label}
+        label={
+          isDeck
+            ? t("media.deckMusic", { title: heading ?? "" })
+            : isPlaylist
+              ? t("playlist.nowPlaying", { playlist: playlist.name, song: track.label })
+              : track.label
+        }
         // Never on the deck's own music: the transport under the LIVE monitor
         // already has a restart, and that one puts the slide cursor back to 1
         // with it. A second button that rewound only the audio would leave the
@@ -191,13 +204,33 @@ export function LiveMediaPanel() {
         // (`effects/deck-autoplay.ts`).
         onRestart={isDeck ? undefined : () => restartMedia({ kind: "audio", trackId: track.trackId })}
         onSeek={(seconds) => seekMedia({ kind: "audio", trackId: track.trackId }, seconds)}
-        onStop={isDeck ? undefined : () => stopAudioTrack(track.trackId)}
+        onStop={isDeck ? undefined : isPlaylist ? stopPlaylist : () => stopAudioTrack(track.trackId)}
         onTogglePause={() => toggleAudioTrackPause(track.trackId)}
         onVolumeChange={(volume) => setMediaVolume({ kind: "audio", trackId: track.trackId }, volume)}
         paused={isDeck && deckClockPaused !== null ? deckClockPaused : track.paused}
         volume={track.volume}
       />,
     );
+    // The playlist's own: the song before and after, and every song with its tick (owner, 2026-12-18).
+    if (isPlaylist) {
+      rows.push(
+        <div className="flex flex-col gap-1 px-1.5 pb-1.5" data-testid="live-playlist" key={`${track.trackId}-songs`}>
+          <div className="flex items-center gap-1">
+            <Tooltip content={t("playlist.previous")}>
+              <IconButton aria-label={t("playlist.previous")} onClick={() => stepPlaylist(-1)} size="xs" variant="ghost">
+                <Icon name="prev" />
+              </IconButton>
+            </Tooltip>
+            <Tooltip content={t("playlist.next")}>
+              <IconButton aria-label={t("playlist.next")} onClick={() => stepPlaylist(1)} size="xs" variant="ghost">
+                <Icon name="next" />
+              </IconButton>
+            </Tooltip>
+          </div>
+          <PlaylistSongs current={playlist.index} onPlay={jumpPlaylist} onToggle={togglePlaylistSong} songs={playlist.songs} />
+        </div>,
+      );
+    }
   }
 
   if (rows.length === 0) return null;

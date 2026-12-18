@@ -22,7 +22,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.26")).toBeVisible();
+  await expect(dialog.getByText("v1.0.27")).toBeVisible();
   await expect(dialog.getByText("Free and open-source, for every church.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -57,7 +57,7 @@ test.describe("Update checker", () => {
     "",
     "- **Even Faster Updates:** Upcoming improvement ready to download.",
     "",
-    "### `v1.0.26`",
+    "### `v1.0.27`",
     "",
     "**Auto-Scanned OpenRouter :free Models & Consistency Ranking**",
     "",
@@ -117,7 +117,7 @@ test.describe("Update checker", () => {
       "new",
     );
     await expect(changelogPanel.locator('[data-changelog-version="9.9.9"]')).toContainText("New");
-    await expect(changelogPanel.locator('[data-changelog-version="1.0.26"]')).toHaveAttribute(
+    await expect(changelogPanel.locator('[data-changelog-version="1.0.27"]')).toHaveAttribute(
       "data-changelog-status",
       "current",
     );
@@ -244,7 +244,7 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-    await expect(splash.getByText("v1.0.26")).toBeVisible();
+    await expect(splash.getByText("v1.0.27")).toBeVisible();
     await expect(splash.getByText("Live Projection")).toHaveCount(0);
     await expect(splash.getByText("Stage & NDI®")).toHaveCount(0);
     await expect(splash.getByText("Free and open-source, for every church.")).toBeVisible();
@@ -998,8 +998,8 @@ test.describe("Image Finder (Pixabay)", () => {
     const tabs = settings.getByRole("tab");
     const names = await tabs.allTextContents();
     const lyricsAt = names.findIndex((n) => n.includes("Lyrics Finder"));
-    expect(names[lyricsAt + 1]).toContain("Image Finder");
-    await settings.getByRole("tab", { name: "Image Finder" }).click();
+    expect(names[lyricsAt + 1]).toContain("Image & Motion BG Finder");
+    await settings.getByRole("tab", { name: "Image & Motion BG Finder" }).click();
 
     // Built-in default key is active right away: searching is enabled with no key blocker.
     await expect(settings.getByTestId("image-finder-key-badge")).toHaveText("Built-in default");
@@ -1045,7 +1045,7 @@ test.describe("Image Finder (Pixabay)", () => {
     expect(fs.readdirSync(imageFolder)).toHaveLength(2);
 
     // Backgrounds: only there, not in Images.
-    await settings.getByRole("group", { name: "Save to" }).getByRole("button", { name: "Backgrounds" }).click();
+    await settings.getByRole("group", { name: "Save photos to" }).getByRole("button", { name: "Backgrounds" }).click();
     await settings.getByRole("button", { name: "Clear selection" }).click();
     await items.nth(2).click();
     await settings.getByTestId("image-finder-download-btn").click();
@@ -1170,20 +1170,23 @@ test.describe("Motion BG Finder (Pixabay videos)", () => {
     await control.getByRole("button", { name: "Settings" }).click();
     const settings = control.getByRole("dialog", { name: "Settings" });
     const names = await settings.getByRole("tab").allTextContents();
-    const imagesAt = names.findIndex((n) => n.includes("Image Finder"));
-    expect(names[imagesAt + 1]).toContain("Motion BG Finder");
+    // One page since 2026-12-18 (owner): the Pixabay key once on top, the images, then the motion backgrounds.
+    expect(names.filter((n) => n.includes("Finder") && !n.includes("Lyrics"))).toEqual(["Image & Motion BG Finder"]);
 
     // Motion BG Finder works out of the box with no key blocker; save TEST_KEY for the local mock server.
-    await settings.getByRole("tab", { name: "Motion BG Finder" }).click();
+    await settings.getByRole("tab", { name: "Image & Motion BG Finder" }).click();
     await expect(settings.getByTestId("motion-finder-query-input")).toBeEnabled();
-    await settings.getByRole("tab", { name: "Image Finder" }).click();
+    const keyTop = await settings.getByTestId("image-finder-key-input").boundingBox();
+    const imagesTop = await settings.getByTestId("image-finder-query-input").boundingBox();
+    const motionTop = await settings.getByTestId("motion-finder-query-input").boundingBox();
+    expect(keyTop!.y).toBeLessThan(imagesTop!.y);
+    expect(imagesTop!.y).toBeLessThan(motionTop!.y);
     await settings.getByTestId("image-finder-key-input").fill(TEST_KEY);
     await settings.getByTestId("image-finder-key-save-btn").click();
     await expect(control.getByRole("status").filter({ hasText: "Pixabay API key saved" })).toBeVisible();
 
-    await settings.getByRole("tab", { name: "Motion BG Finder" }).click();
     // «Save to» is Backgrounds and nothing else.
-    const saveTo = settings.getByRole("group", { name: "Save to" }).getByRole("button");
+    const saveTo = settings.getByRole("group", { name: "Save motion backgrounds to" }).getByRole("button");
     await expect(saveTo).toHaveCount(1);
     await expect(saveTo).toHaveText("Backgrounds");
     await expect(saveTo).toHaveAttribute("aria-pressed", "true");
@@ -2279,7 +2282,7 @@ test.describe("Multi-select Trash deletion across Desktop and Phone Remote", () 
     await expect(phone.getByTestId("remote-select-multi-btn")).toBeVisible();
 
     await phone.getByTestId("remote-delete-one-btn").click();
-    await expect(phone.getByTestId("remote-delete-confirm")).toContainText("Delete selected item?");
+    await expect(phone.getByTestId("remote-delete-confirm")).toContainText("Delete “SingleBye”?");
     await phone.getByTestId("remote-delete-confirm-btn").click();
     await expect(phone.getByTestId("remote-media-row").filter({ hasText: "SingleBye" })).toHaveCount(0);
     expect(fs.existsSync(path.join(remoteRoot, "SingleBye.png"))).toBe(false);
@@ -3292,5 +3295,246 @@ test.describe("v1.0.26: Canva", () => {
 
     await canva.getByTestId("canva-close").click();
     await expect.poll(windowInfo).toBeNull();
+  });
+});
+
+/** A WAV of `seconds` of a quiet tone: Chromium plays it, nothing to install. */
+function toneWav(seconds: number, hz: number): Buffer {
+  const rate = 8000;
+  const samples = Math.round(seconds * rate);
+  const data = Buffer.alloc(samples * 2);
+  for (let i = 0; i < samples; i += 1) data.writeInt16LE(Math.round(Math.sin((2 * Math.PI * hz * i) / rate) * 3000), i * 2);
+  const header = Buffer.alloc(44);
+  header.write("RIFF", 0);
+  header.writeUInt32LE(36 + data.length, 4);
+  header.write("WAVEfmt ", 8);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(1, 22);
+  header.writeUInt32LE(rate, 24);
+  header.writeUInt32LE(rate * 2, 28);
+  header.writeUInt16LE(2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write("data", 36);
+  header.writeUInt32LE(data.length, 40);
+  return Buffer.concat([header, data]);
+}
+
+test.describe("v1.0.27: playlists, Worship Team chords", () => {
+  test.use({ appLocale: "en" });
+
+  test("an Audio folder plays as a playlist: its own songs, ticks, crossfade to the next ticked one, the end, the schedule", async ({ app }) => {
+    test.setTimeout(120_000);
+    const { control } = app;
+    const folder = path.join(app.profile, "Worship");
+    fs.mkdirSync(path.join(folder, "Sub"), { recursive: true });
+    fs.writeFileSync(path.join(folder, "1 Opening.wav"), toneWav(4, 440));
+    fs.writeFileSync(path.join(folder, "2 Skip me.wav"), toneWav(4, 550));
+    fs.writeFileSync(path.join(folder, "3 Closing.wav"), toneWav(4, 660));
+    fs.writeFileSync(path.join(folder, "Sub", "4 Not me.wav"), toneWav(4, 770));
+
+    await app.openResources("Medios", "Audios");
+    const audioPanel = control.getByRole("tabpanel", { name: "Audio" });
+    await app.answerOpenDialog(folder);
+    await audioPanel.getByRole("button", { name: "Link folder" }).click();
+    await expect(audioPanel.getByTestId("audio-row").filter({ hasText: "1 Opening" })).toBeVisible();
+
+    // The folder's own songs in PREVIEW, every one ticked; never its subfolder's.
+    await audioPanel.getByTestId("media-playlist").click();
+    const preview = control.getByTestId("playlist-preview");
+    const previewSongs = preview.locator("[data-playlist-song]");
+    await expect(previewSongs).toHaveCount(3);
+    await expect(previewSongs.nth(0)).toContainText("1 Opening");
+    await expect(previewSongs.nth(2)).toContainText("3 Closing");
+    await expect(audioPanel.getByTestId("media-playlist")).toHaveAttribute("aria-pressed", "true");
+
+    // «Add to schedule» adds the playlist itself.
+    await control.getByRole("button", { name: "Add to schedule" }).click();
+    await expect(control.locator("li[data-index]").filter({ hasText: "Worship" })).toHaveCount(1);
+
+    // Untick the second, then GO LIVE: the first plays, then the third crosses in, the second skipped.
+    await audioPanel.getByTestId("media-playlist").click();
+    await preview.getByRole("checkbox", { name: /Skip me/ }).click();
+    await expect(previewSongs.nth(1)).toHaveAttribute("data-enabled", "false");
+    await control.getByRole("button", { name: "GO LIVE", exact: true }).click();
+    const live = control.getByTestId("live-playlist");
+    await expect(live.locator('[data-current="true"]')).toContainText("1 Opening");
+    await expect(live.locator('[data-playlist-song*="Skip me"]')).toHaveAttribute("data-enabled", "false");
+    const projector = await app.projector();
+    // Mid-crossfade both songs sound: two audio elements for a moment.
+    await expect.poll(() => projector.locator("audio").count(), { timeout: 8000 }).toBe(2);
+    await expect(live.locator('[data-current="true"]')).toContainText("3 Closing", { timeout: 8000 });
+    await expect.poll(() => projector.locator("audio").count(), { timeout: 5000 }).toBe(1);
+    // «When an audio ends: Stop» (the default): after the last ticked song, silence.
+    await expect(live).toHaveCount(0, { timeout: 10_000 });
+    await expect.poll(() => projector.locator("audio").count()).toBe(0);
+  });
+
+  test("a song saved from the Lyrics Finder keeps its chords for the Worship Team; team phones see only that", async ({ app }) => {
+    test.setTimeout(120_000);
+    const { control } = app;
+
+    // The Lyrics Finder's paste box, then Save in the song editor: the chords go quietly to the team.
+    await control.getByRole("button", { name: "Settings" }).click();
+    const settings = control.getByRole("dialog", { name: "Settings" });
+    await settings.getByRole("tab", { name: "Lyrics Finder" }).click();
+    await settings.getByTestId("lyrics-paste-title").fill("Way Maker");
+    await settings.getByTestId("lyrics-paste-artist").fill("Sinach");
+    await settings
+      .getByTestId("lyrics-paste-input")
+      .fill("[Verse]\n[ch]G[/ch]          [ch]D/F#[/ch]\nYou are here moving in our midst\n\n[Chorus]\n[G]Way maker [Em]miracle worker");
+    await settings.getByTestId("lyrics-paste-import-btn").click();
+    const editor = control.getByRole("dialog", { name: "Songs" });
+    await expect(editor.getByRole("textbox", { name: "Lyrics" })).not.toContainText("D/F#");
+    await editor.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(control.getByText("Saved “Way Maker”")).toBeVisible();
+
+    // The Team QR code, in its own block under the remote's.
+    await app.invoke("settings:set", { "remote.port": 19994 });
+    await control.getByRole("button", { name: "Settings" }).click();
+    await settings.getByRole("tab", { name: "Remote" }).click();
+    await settings.getByTestId("remote-enable").click();
+    const remoteUrl = (await settings.getByTestId("remote-url").textContent())!.trim();
+    const teamUrl = (await settings.getByTestId("team-url").textContent())!.trim();
+    expect(teamUrl).toMatch(/remote\.html#t=[0-9a-f]{48}$/);
+    await control.keyboard.press("Escape");
+
+    // Each key opens only its own door.
+    const origin = new URL(teamUrl).origin.replace(/\/\/[^:]+:/, "//127.0.0.1:");
+    const teamKey = teamUrl.split("#t=")[1]!;
+    const remoteKey = remoteUrl.split("#k=")[1]!;
+    const post = (route: string, headers: Record<string, string>, body: unknown) =>
+      fetch(`${origin}${route}`, { method: "POST", headers: { "Content-Type": "application/json", ...headers }, body: JSON.stringify(body) });
+    expect((await post("/api/rpc", { "X-Remote-Key": teamKey }, { op: "state" })).status).toBe(401);
+    expect((await post("/api/team", { "X-Team-Key": remoteKey }, { op: "sheets" })).status).toBe(401);
+    const sheets = (await (await post("/api/team", { "X-Team-Key": teamKey }, { op: "sheets" })).json()) as { data: { title: string; artist: string }[] };
+    expect(sheets.data.map((sheet) => [sheet.title, sheet.artist])).toEqual([["Way Maker", "Sinach"]]);
+
+    // A team phone: the Worship Team, and nothing of the remote.
+    const opening = app.electron.waitForEvent("window", { predicate: (page) => page.url().includes("remote.html#t=") });
+    await app.electron.evaluate(({ BrowserWindow }, address) => {
+      void new BrowserWindow({ width: 390, height: 844 }).loadURL(address);
+    }, teamUrl);
+    const phone = await opening;
+    await phone.setViewportSize({ width: 390, height: 844 });
+    await expect(phone.getByTestId("team-app")).toBeVisible();
+    await expect(phone.getByTestId("remote-tab-live")).toHaveCount(0);
+    // Counted in Settings ▸ Remote like the remote's phones, and the phone says it is connected.
+    await expect(phone.getByTestId("team-connection")).toHaveText("Connected");
+    await expect.poll(async () => (await app.invoke<{ teamClients: number }>("remote:status")).teamClients).toBe(1);
+    await control.getByRole("button", { name: "Settings" }).click();
+    await settings.getByRole("tab", { name: "Remote" }).click();
+    await expect(settings.getByTestId("team-clients")).toHaveText("1 team phone connected");
+    await control.keyboard.press("Escape");
+
+    // A second song kept the same way, straight through the channel the song editor's Save uses.
+    await app.invoke("team:saveSheet", { title: "Hosanna", artist: null, sheet: "E      B\nHosanna, hosanna", sourceUrl: null });
+
+    // A set from the Songs list.
+    await phone.getByTestId("team-tab-songs").click();
+    const way = phone.getByTestId("team-song").filter({ hasText: "Way Maker" });
+    await expect(phone.getByTestId("team-song")).toHaveCount(2);
+    await expect(way).toContainText("Key G");
+    await phone.getByTestId("team-select").click();
+    await way.click();
+    await phone.getByTestId("team-new-set").click();
+    await phone.getByTestId("team-set-name-input").fill("Sunday");
+    await phone.getByTestId("team-save-set").click();
+    await expect(phone.getByTestId("team-set-name")).toHaveText("Sunday");
+    // A set opens on its list; a song opens with a tap.
+    await expect(phone.getByTestId("team-set-song")).toHaveCount(1);
+
+    // More songs added to the set that is already there, from the Songs list.
+    await phone.getByTestId("team-back").click();
+    await phone.getByTestId("team-tab-songs").click();
+    await phone.getByTestId("team-select").click();
+    await phone.getByTestId("team-song").filter({ hasText: "Hosanna" }).click();
+    await phone.getByTestId("team-add-to-set").click();
+    await phone.getByTestId("team-pick-set-row").filter({ hasText: "Sunday" }).click();
+    await expect(phone.getByTestId("team-set-song")).toHaveText([/Way Maker/, /Hosanna/]);
+
+    // Adding songs in the editor has the Songs list's search.
+    await phone.getByTestId("team-edit-set").click();
+    await phone.getByTestId("team-add").click();
+    await expect(phone.getByTestId("team-add-song")).toHaveCount(2);
+    await phone.getByTestId("team-add-search").fill("hos");
+    await expect(phone.getByTestId("team-add-song")).toHaveCount(1);
+    await expect(phone.getByTestId("team-add-song")).toContainText("Hosanna");
+    await phone.getByRole("button", { name: "Cancel" }).click();
+    await phone.getByTestId("team-set-song").filter({ hasText: "Way Maker" }).click();
+    // No Previous/Next bar: a swipe, or Back to the list.
+    await expect(phone.getByTestId("team-next")).toHaveCount(0);
+
+    // The sheet as written: every chord over its syllable, in a fixed-width font.
+    const sheet = phone.getByTestId("team-sheet");
+    const chordLines = sheet.locator('[data-line="chords"]');
+    await expect(chordLines.first()).toHaveText("G          D/F#");
+    await expect(sheet).toContainText("You are here moving in our midst");
+    await expect(chordLines.nth(1)).toHaveText("G         Em");
+    expect(await sheet.locator("pre").evaluate((pre) => getComputedStyle(pre).fontFamily)).toMatch(/mono/i);
+
+    // Up two half steps: G to A, each chord where it was; kept in the set for every phone.
+    await phone.getByTestId("team-key-up").click();
+    await phone.getByTestId("team-key-up").click();
+    await expect(phone.getByTestId("team-key")).toHaveText("A (+2)");
+    await expect(chordLines.first()).toHaveText("A          E/G#");
+    await phone.reload();
+    await phone.getByTestId("team-set").click();
+    await expect(phone.getByTestId("team-set-song").first()).toContainText("Key A");
+    await phone.getByTestId("team-set-song").first().click();
+    await expect(phone.getByTestId("team-key")).toHaveText("A (+2)");
+
+    // Simplify: D/F# as a beginner plays it, this song only; again, as written. A sheet with nothing to simplify stays.
+    await phone.getByTestId("team-simplify").click();
+    await expect(phone.getByTestId("team-simplify")).toHaveAttribute("aria-pressed", "true");
+    await expect(chordLines.first()).toHaveText("A          E");
+    await phone.getByTestId("team-simplify").click();
+    await expect(chordLines.first()).toHaveText("A          E/G#");
+
+    // Text size stays on the phone.
+    const size = () => sheet.locator("pre").evaluate((pre) => parseFloat(getComputedStyle(pre).fontSize));
+    const before = await size();
+    await phone.getByTestId("team-font-up").click();
+    // One pixel a tap, so the size can be set exactly.
+    expect(await size()).toBe(before + 1);
+
+    // A font too big for the phone: a swipe scrolls the sheet sideways, and only one that starts at the sheet's edge
+    // changes song.
+    for (let i = 0; i < 30; i++) await phone.getByTestId("team-font-up").click();
+    const swipeLeft = () =>
+      phone.evaluate(() => {
+        const box = document.querySelector<HTMLElement>('[data-testid="team-sheet"]')!;
+        const area = box.parentElement!;
+        const at = (x: number) => new Touch({ clientX: x, clientY: 300, identifier: 1, target: area });
+        area.dispatchEvent(new TouchEvent("touchstart", { bubbles: true, changedTouches: [at(300)], touches: [at(300)] }));
+        area.dispatchEvent(new TouchEvent("touchend", { bubbles: true, changedTouches: [at(120)], touches: [] }));
+      });
+    expect(await sheet.evaluate((box) => box.scrollWidth > box.clientWidth)).toBe(true);
+    await swipeLeft();
+    await expect(phone.getByTestId("team-song-title")).toContainText("Way Maker");
+    await sheet.evaluate((box) => {
+      box.scrollLeft = box.scrollWidth;
+    });
+    await swipeLeft();
+    await expect(phone.getByTestId("team-song-title")).toContainText("Hosanna");
+
+    // Back from a song is the set's list; back again, the lists. Then deleting songs: all at once.
+    await phone.getByTestId("team-back").click();
+    await expect(phone.getByTestId("team-set-song")).toHaveCount(2);
+    await phone.getByTestId("team-back").click();
+    await phone.getByTestId("team-tab-songs").click();
+    await phone.getByTestId("team-select").click();
+    await phone.getByTestId("team-select-all").click();
+    await phone.getByTestId("team-delete").click();
+    await phone.getByTestId("team-confirm-delete").click();
+    await expect(phone.getByTestId("team-song")).toHaveCount(0);
+
+    // «Disconnect all team phones»: the phone has to scan the new code.
+    await app.invoke("remote:newTeamKey");
+    // At once, without a tap: the PC ends its line.
+    await expect(phone.getByText("This phone is not paired")).toBeVisible();
+    await expect.poll(async () => (await app.invoke<{ teamClients: number }>("remote:status")).teamClients).toBe(0);
+    await phone.reload();
+    await expect(phone.getByText("This phone is not paired")).toBeVisible();
   });
 });

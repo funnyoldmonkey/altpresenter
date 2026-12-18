@@ -136,7 +136,7 @@ export function BibleTab({ context }: { context: RemoteContext }) {
           <Input
             aria-label={t("remote.reference")}
             autoCapitalize="words"
-            className="h-12 flex-1 text-base"
+            className="h-11 flex-1 text-sm"
             data-testid="remote-bible-reference"
             enterKeyHint="go"
             onChange={(e) => {
@@ -154,7 +154,7 @@ export function BibleTab({ context }: { context: RemoteContext }) {
         {versions.length > 1 ? (
           <select
             aria-label={t("remote.version")}
-            className="focus-ring h-12 rounded-md border border-border bg-surface px-3 text-base text-foreground"
+            className="focus-ring h-11 rounded-md border border-border bg-surface px-2.5 text-sm text-foreground"
             onChange={(e) => setVersionId(Number(e.target.value))}
             value={versionId ?? undefined}
           >

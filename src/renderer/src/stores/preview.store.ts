@@ -36,7 +36,9 @@ export type PreviewTarget =
    *  slides are walked with `slideIndex`, like a deck's. */
   | { kind: "song"; songId: number }
   /** A camera or capture device (owner, 2026-12-17), re-resolved on every render like a scene. */
-  | { kind: "input"; inputId: string };
+  | { kind: "input"; inputId: string }
+  /** A folder of Media › Audio as a playlist (owner, 2026-12-18), from the Audio tab's «Playlist». */
+  | { kind: "playlist"; folderPath: string };
 
 type PreviewStoreState = {
   /** 1-based cursor inside the previewed deck, independent of the live one. */
@@ -72,6 +74,10 @@ type PreviewStoreState = {
   clear: () => void;
   setSlideIndex: (index: number) => void;
   setTarget: (target: PreviewTarget) => void;
+  /** A previewed playlist's songs the operator unticked, by asset id: skipped when it goes live. Every new target
+   *  starts with all of them ticked (owner, 2026-12-18: «reset»). */
+  playlistOff: readonly number[];
+  togglePlaylistSong: (assetId: number) => void;
   setPositionSeconds: (seconds: number) => void;
   setPlaying: (playing: boolean) => void;
   setDurationSeconds: (seconds: number) => void;
@@ -94,10 +100,16 @@ export const usePreviewStore = create<PreviewStoreState>((set) => ({
   playing: false,
   durationSeconds: 0,
   volume: 0,
+  playlistOff: [],
 
+  togglePlaylistSong: (assetId) =>
+    set((s) => ({
+      playlistOff: s.playlistOff.includes(assetId) ? s.playlistOff.filter((id) => id !== assetId) : [...s.playlistOff, assetId],
+    })),
   clear: () =>
     set((s) => ({
       target: null,
+      playlistOff: [],
       slideIndex: 1,
       positionSeconds: 0,
       playing: false,
@@ -110,6 +122,7 @@ export const usePreviewStore = create<PreviewStoreState>((set) => ({
   setTarget: (target) =>
     set((s) => ({
       target,
+      playlistOff: [],
       slideIndex: 1,
       positionSeconds: 0,
       playing: false,

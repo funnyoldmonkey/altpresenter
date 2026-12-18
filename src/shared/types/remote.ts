@@ -21,6 +21,10 @@ export type RemoteStatus = {
   urls: string[];
   /** Phones connected right now. */
   clients: number;
+  /** The Worship Team's QR code: `…/remote.html#t=<team key>`, one per network (owner, 2026-12-18). */
+  teamUrls: string[];
+  /** Worship Team phones with the team's page open right now. */
+  teamClients: number;
 };
 
 export const REMOTE_DEFAULT_PORT = 9999;

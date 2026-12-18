@@ -131,7 +131,7 @@ export const programItems = sqliteTable(
       .notNull()
       .references(() => programs.id, { onDelete: "cascade" }),
     position: integer("position").notNull(),
-    kind: text("kind", { enum: ["media", "ppt", "bible", "utility", "plate", "song", "input"] }).notNull(),
+    kind: text("kind", { enum: ["media", "ppt", "bible", "utility", "plate", "song", "input", "playlist"] }).notNull(),
 
     mediaAssetId: integer("media_asset_id").references(() => mediaAssets.id, {
       onDelete: "restrict",
@@ -160,6 +160,9 @@ export const programItems = sqliteTable(
     /** The camera or capture device an `input` row shows, by its id in `settings["inputs.list"]` (owner,
      *  2026-12-17). No foreign key: inputs live in the settings, and a deleted one leaves its rows, shown missing. */
     inputId: text("input_id"),
+
+    /** The folder a `playlist` row plays (owner, 2026-12-18): its audio files, read when it goes live. */
+    folderPath: text("folder_path"),
 
     bibleVersionId: integer("bible_version_id").references(() => bibleVersions.id, {
       onDelete: "set null",
@@ -624,3 +627,50 @@ export const editorDrafts = sqliteTable("editor_drafts", {
   draft: text("draft").notNull(),
   updatedAt: integer("updated_at").notNull(),
 });
+
+/**
+ * The Worship Team's chord sheets (owner, 2026-12-18): a copy of the chord sheet of a song saved from the Lyrics
+ * Finder — chords over lyrics, as the page wrote it — kept apart from the song itself. Only the team's phones see
+ * them (`main/remote/team-api.ts`): the app, the editor and the projector never do, and deleting the song keeps its
+ * sheet. `match_key` (title and artist, normalized) is what makes the same song saved again replace its sheet.
+ */
+export const chordSheets = sqliteTable(
+  "chord_sheets",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    title: text("title").notNull(),
+    artist: text("artist"),
+    matchKey: text("match_key").notNull(),
+    sheet: text("sheet").notNull(),
+    sourceUrl: text("source_url"),
+    createdAt: integer("created_at").notNull(),
+    updatedAt: integer("updated_at").notNull(),
+  },
+  (t) => [uniqueIndex("ux_chord_sheets_match").on(t.matchKey)],
+);
+
+/** A Worship Team set (owner, 2026-12-18): named, made and played on the team's phones only. */
+export const teamSets = sqliteTable("team_sets", {
+  id: integer("id").primaryKey({ autoIncrement: true }),
+  name: text("name").notNull(),
+  createdAt: integer("created_at").notNull(),
+  updatedAt: integer("updated_at").notNull(),
+});
+
+/** A set's songs in order, each with the key it is played in (`transpose`, in semitones, for every phone). A sheet
+ *  deleted leaves the sets it was in. */
+export const teamSetItems = sqliteTable(
+  "team_set_items",
+  {
+    id: integer("id").primaryKey({ autoIncrement: true }),
+    setId: integer("set_id")
+      .notNull()
+      .references(() => teamSets.id, { onDelete: "cascade" }),
+    sheetId: integer("sheet_id")
+      .notNull()
+      .references(() => chordSheets.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    transpose: integer("transpose").notNull().default(0),
+  },
+  (t) => [index("ix_team_set_items_set").on(t.setId, t.position)],
+);

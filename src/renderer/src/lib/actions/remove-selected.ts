@@ -26,7 +26,9 @@ function showsItem(base: BaseContent | null, item: ProgramItemDTO): boolean {
       return base?.kind === "song" && base.songId === item.songId;
     case "input":
       return base?.kind === "input" && base.inputId === item.inputId;
+    // A plate goes up over it; a playlist is sound, never the picture.
     case "plate":
+    case "playlist":
       return false;
   }
 }

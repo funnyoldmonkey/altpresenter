@@ -190,6 +190,20 @@
       "when": 1797477872922,
       "tag": "0026_program_item_input",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "6",
+      "when": 1797550000000,
+      "tag": "0027_program_item_playlist",
+      "breakpoints": true
+    },
+    {
+      "idx": 28,
+      "version": "6",
+      "when": 1797569669468,
+      "tag": "0028_worship_team",
+      "breakpoints": true
     }
   ]
 }

@@ -5,9 +5,14 @@ import os from "node:os";
 import path from "node:path";
 import { app, net } from "electron";
 import { ASSET_KINDS, type AssetKind } from "@shared/constants";
-import { REMOTE_DEFAULT_PORT, type RemoteRequest, type RemoteState, type RemoteStatus } from "@shared/types/remote";
+import {
+  REMOTE_DEFAULT_PORT,
+  type RemoteRequest,
+  type RemoteState,
+  type RemoteStatus,
+} from "@shared/types/remote";
 import { broadcast } from "../services/broadcast";
-import { getMediaRepo, getSettingsRepo, isDatabaseOpen } from "../services/repos";
+import { getMediaRepo, getSettingsRepo, getTeamRepo, isDatabaseOpen } from "../services/repos";
 import { projectionState } from "../services/projection-state";
 import { ensureThumbnail } from "../media/thumbnail-service";
 import { sanitizeUploadedFileName, uniqueCopyPath } from "@shared/media-copy-utils";
@@ -16,6 +21,8 @@ import {
   resolveTargetMediaFolder,
 } from "../services/media-copy";
 import { askControlWindow } from "./bridge";
+import { answerOnce } from "./answer-once";
+import { answerTeamRequest, isTeamRequest } from "./team-api";
 
 /**
  * The phone remote's server (owner, 2026-12-11): plain HTTP on this computer's networks, off until Settings ▸ Remote
@@ -45,7 +52,10 @@ const CONTENT_TYPES: Record<string, string> = {
 };
 const FRAME_INTERVAL_MS = 1000;
 const FRAME_WIDTH = 640;
-const KEEPALIVE_MS = 15_000;
+/** A named event, not an SSE comment: the phone's page has to SEE it to know its line is alive (owner, 2026-12-18:
+ *  idle for a while, a phone's taps went nowhere until it noticed). Often enough to keep its Wi-Fi from dozing. */
+const KEEPALIVE_MS = 10_000;
+
 const MAX_BODY_BYTES = 64 * 1024;
 const MAX_UPLOAD_BYTES = 2 * 1024 * 1024 * 1024;
 /** Every request a phone may make (`RemoteRequest`); anything else is refused here, before the control window. */
@@ -62,6 +72,9 @@ let server: http.Server | null = null;
 let listeningPort: number | null = null;
 let lastError: string | null = null;
 const clients = new Set<Client>();
+/** The Worship Team's phones with their page open (`/api/team/events`): counted in Settings ▸ Remote, pinged like the
+ *  remote's so a phone sees its line is alive (owner, 2026-12-18). */
+const teamClients = new Set<http.ServerResponse>();
 let frame: Buffer | null = null;
 let frameVersion = 0;
 let frameTimer: NodeJS.Timeout | null = null;
@@ -88,8 +101,24 @@ export function newRemoteKey(): string {
   return key;
 }
 
-function keyMatches(given: string | null | undefined): boolean {
-  const key = currentKey();
+function currentTeamKey(): string | null {
+  return isDatabaseOpen() ? settings().get("remote.teamKey") : null;
+}
+
+/** A new Worship Team key: every team phone has to scan the Team QR code again (its own «Disconnect»). */
+export function newTeamKey(): string {
+  const key = crypto.randomBytes(24).toString("hex");
+  settings().setMany({ "remote.teamKey": key });
+  for (const res of [...teamClients]) {
+    res.write("event: revoked\ndata: {}\n\n");
+    res.end();
+    teamClients.delete(res);
+  }
+  pushStatus();
+  return key;
+}
+
+function keyMatches(given: string | null | undefined, key = currentKey()): boolean {
   if (!key || !given) return false;
   const a = Buffer.from(given);
   const b = Buffer.from(key);
@@ -112,6 +141,7 @@ export function remoteStatus(): RemoteStatus {
   const enabled = isDatabaseOpen() && settings().get("remote.enabled");
   const port = isDatabaseOpen() ? settings().get("remote.port") : REMOTE_DEFAULT_PORT;
   const key = currentKey();
+  const teamKey = currentTeamKey();
   return {
     enabled,
     running: server !== null && listeningPort !== null,
@@ -119,6 +149,9 @@ export function remoteStatus(): RemoteStatus {
     error: enabled ? lastError : null,
     urls: key && listeningPort !== null ? lanAddresses().map((ip) => `http://${ip}:${listeningPort}/remote.html#k=${key}`) : [],
     clients: clients.size,
+    teamUrls:
+      teamKey && listeningPort !== null ? lanAddresses().map((ip) => `http://${ip}:${listeningPort}/remote.html#t=${teamKey}`) : [],
+    teamClients: teamClients.size,
   };
 }
 
@@ -132,6 +165,7 @@ export function syncRemoteServer(): void {
   const enabled = settings().get("remote.enabled");
   const port = settings().get("remote.port");
   if (enabled && !currentKey()) newRemoteKey();
+  if (enabled && !currentTeamKey()) newTeamKey();
   if (!enabled) {
     stopServer();
     lastError = null;
@@ -176,13 +210,16 @@ function startServer(port: number): void {
   });
   server = created;
   keepAliveTimer = setInterval(() => {
-    for (const client of clients) client.res.write(": keep-alive\n\n");
+    for (const client of clients) sendEvent(client, "ping", {});
+    for (const res of teamClients) res.write("event: ping\ndata: {}\n\n");
   }, KEEPALIVE_MS);
 }
 
 function stopServer(): void {
   for (const client of [...clients]) client.res.end();
   clients.clear();
+  for (const res of [...teamClients]) res.end();
+  teamClients.clear();
   stopFrames();
   if (keepAliveTimer) clearInterval(keepAliveTimer);
   keepAliveTimer = null;
@@ -259,6 +296,50 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
     return;
   }
 
+  // A Worship Team phone's open page: counted while it lasts. Its key in the address, as EventSource sends no header.
+  if (route === "/api/team/events") {
+    if (req.method !== "GET" || !keyMatches(url.searchParams.get("t"), currentTeamKey())) {
+      res.writeHead(401);
+      res.end();
+      return;
+    }
+    res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-store", Connection: "keep-alive" });
+    res.write("event: hello\ndata: {}\n\n");
+    teamClients.add(res);
+    pushStatus();
+    req.on("close", () => {
+      teamClients.delete(res);
+      pushStatus();
+    });
+    return;
+  }
+
+  // The Worship Team's phones: their own key, and only their own requests (owner, 2026-12-18).
+  if (route === "/api/team") {
+    if (req.method !== "POST" || !keyMatches(req.headers["x-team-key"] as string | undefined, currentTeamKey())) {
+      res.writeHead(401, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ ok: false, error: "This phone is not paired. Scan the Worship Team QR code in Settings ▸ Remote again." }));
+      return;
+    }
+    const body = await readBody(req);
+    let request: unknown;
+    try {
+      request = JSON.parse(body);
+    } catch {
+      request = null;
+    }
+    if (!isTeamRequest(request)) {
+      res.writeHead(400);
+      res.end();
+      return;
+    }
+    const response = await answerOnce(req.headers["x-request-id"], () => Promise.resolve(answerTeamRequest(getTeamRepo(), request)));
+    res.setHeader("Connection", "close");
+    res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
+    res.end(JSON.stringify(response));
+    return;
+  }
+
   const given = (req.headers["x-remote-key"] as string | undefined) ?? url.searchParams.get("k");
   if (!keyMatches(given)) {
     res.writeHead(401, { "Content-Type": "application/json" });
@@ -281,7 +362,10 @@ async function handle(req: http.IncomingMessage, res: http.ServerResponse): Prom
       res.end();
       return;
     }
-    const response = await askControlWindow(request);
+    const response = await answerOnce(req.headers["x-request-id"], () => askControlWindow(request));
+    // A new connection for every request: a phone that idled reused one the PC (or its own Wi-Fi) had already let go,
+    // and that tap was lost (owner, 2026-12-18). On the church's network a connection costs nothing.
+    res.setHeader("Connection", "close");
     res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-store" });
     res.end(JSON.stringify(response));
     return;

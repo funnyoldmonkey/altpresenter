@@ -26,6 +26,7 @@ import type { DecoderSupport } from "@shared/types/media";
 import type { YoutubeDownloadRequest, YoutubeToolId } from "@shared/types/youtube";
 import type { LyricsOpenSearchRequest } from "@shared/types/lyrics";
 import type { CanvaSaveRequest } from "@shared/types/canva";
+import type { ChordSheetSave } from "@shared/types/team";
 import type { ImageDestination, ImageDownloadRequest } from "@shared/types/images";
 import type { MotionDownloadRequest } from "@shared/types/motion";
 import type { RemoteResponse, RemoteState } from "@shared/types/remote";
@@ -270,6 +271,9 @@ export const api = {
     closeBrowser: () => invoke("lyrics:closeBrowser", undefined),
     status: () => invoke("lyrics:status", undefined),
   },
+  team: {
+    saveSheet: (sheet: ChordSheetSave) => invoke("team:saveSheet", sheet),
+  },
   canva: {
     open: () => invoke("canva:open", undefined),
     state: () => invoke("canva:state", undefined),
@@ -294,6 +298,7 @@ export const api = {
   remote: {
     status: () => invoke("remote:status", undefined),
     newKey: () => invoke("remote:newKey", undefined),
+    newTeamKey: () => invoke("remote:newTeamKey", undefined),
     respond: (id: number, response: RemoteResponse) => invoke("remote:respond", { id, response }),
     publish: (state: RemoteState) => invoke("remote:publish", state),
   },

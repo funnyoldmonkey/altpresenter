@@ -71,13 +71,14 @@ const disabledVariants: Record<ButtonVariant, string> = {
 const linkSizes: Record<ButtonSize, string> = {
   xs: "text-xs",
   sm: "text-sm",
-  touch: "text-base",
+  touch: "text-sm",
 };
 
 const sizes: Record<ButtonSize, string> = {
   xs: "h-7 px-2 text-xs gap-1",
   sm: "h-8 px-3 text-sm gap-1.5",
-  touch: "h-12 px-4 text-base gap-2",
+  // 44 px, the smallest comfortable tap (owner, 2026-12-18: «compact, without compromising anything»).
+  touch: "h-11 px-3.5 text-sm gap-1.5",
 };
 
 /** Puts each run of text children in its own `truncate` span. A bare text

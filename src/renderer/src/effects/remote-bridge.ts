@@ -1,4 +1,5 @@
 import { api } from "@renderer/lib/api";
+import { playlistName } from "@renderer/lib/actions/playlist";
 import { onIpc } from "@renderer/lib/ipc";
 import { runShortcut } from "@renderer/lib/hooks/use-global-shortcuts";
 import { goLive, gotoSlide, gotoSongSlide, setOverlayDirect, toggleBibleText, toggleOverlay, toggleSongLyrics } from "@renderer/lib/actions/playback";
@@ -229,6 +230,8 @@ function rowLabel(item: ProgramItemDTO): { label: string; detail: string | null 
       return { label: item.reference, detail: item.text.length > 90 ? `${item.text.slice(0, 90)}…` : item.text };
     case "input":
       return { label: item.title ?? (inputName(item.inputId) || "Input"), detail: null };
+    case "playlist":
+      return { label: item.title ?? playlistName(item.folderPath), detail: "Playlist" };
   }
 }
 

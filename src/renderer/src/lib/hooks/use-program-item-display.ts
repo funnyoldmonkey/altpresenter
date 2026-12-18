@@ -8,6 +8,7 @@ import { findSong, useSongStore } from "@renderer/stores/song.store";
 import { useMediaAsset } from "./use-media-asset";
 import { useSettingsStore } from "@renderer/stores/settings.store";
 import { useT } from "@renderer/lib/i18n/i18n-provider";
+import { playlistName } from "@renderer/lib/actions/playlist";
 
 const ICON_BY_KIND: Record<ProgramItemDTO["kind"], IconName> = {
   media: "video",
@@ -17,6 +18,7 @@ const ICON_BY_KIND: Record<ProgramItemDTO["kind"], IconName> = {
   plate: "overlay",
   song: "song",
   input: "camera",
+  playlist: "audio",
 };
 
 const BADGE_BY_KIND: Record<ProgramItemDTO["kind"], BadgeVariant> = {
@@ -34,6 +36,8 @@ const BADGE_BY_KIND: Record<ProgramItemDTO["kind"], BadgeVariant> = {
   song: "neutral",
   // Same again; the camera icon tells it apart.
   input: "neutral",
+  // An audio's own hue: a playlist is music.
+  playlist: "audio",
 };
 
 /** The scene a `utility` item points at, or `null` for anything else. Its own
@@ -68,6 +72,7 @@ export function useItemLabel(item: ProgramItemDTO): string {
   if (item.kind === "media" || item.kind === "ppt") return item.title ?? asset?.name ?? "…";
   if (item.kind === "utility") return item.title ?? scene?.name ?? "…";
   if (item.kind === "plate") return item.title ?? plate?.name ?? "…";
+  if (item.kind === "playlist") return item.title ?? playlistName(item.folderPath);
   return item.reference;
 }
 
@@ -77,6 +82,8 @@ export function useItemPath(item: ProgramItemDTO): string | null {
   const asset = useMediaAsset(item.kind === "media" || item.kind === "ppt" ? item.mediaAssetId : null);
   const songs = useSongStore((s) => s.songs);
   if (item.kind === "song") return findSong(songs, item.songId)?.file ?? null;
+  // A playlist is its folder.
+  if (item.kind === "playlist") return item.folderPath;
   return item.kind === "media" || item.kind === "ppt" ? (asset?.path ?? null) : null;
 }
 

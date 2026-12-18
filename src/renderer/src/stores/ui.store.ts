@@ -1,6 +1,9 @@
 import { create } from "zustand";
 import type { SongDraft } from "@renderer/components/pages/songs/song-draft";
 import type { IconName } from "@renderer/components/ui/icon";
+
+/** A chord sheet waiting for its song to be saved (`pendingChordSheet`). */
+export type PendingChordSheet = { sheet: string; sourceUrl: string | null };
 
 export type SettingsSection =
   | "projection"
@@ -13,8 +16,8 @@ export type SettingsSection =
   | "songs"
   | "system"
   | "lyrics"
+  /** Image & Motion BG Finder: one page since 2026-12-18 (owner), the Pixabay key once on top. */
   | "images"
-  | "motion"
   | "youtube"
   | "ai"
   | "backups"
@@ -70,7 +73,11 @@ type UiStoreState = {
   newSongSession: number;
   /** A draft handed over while the new-song editor is minimized with unsaved changes: waits for the operator. */
   replacingNewSongDraft: Partial<SongDraft> | null;
-  openNewSongWithDraft: (draft: Partial<SongDraft>) => void;
+  /** The chord sheet the Lyrics Finder found with `pendingNewSongDraft` (owner, 2026-12-18): kept for the Worship
+   *  Team when that song is saved, dropped if it never is. `replacingChordSheet` is `replacingNewSongDraft`'s. */
+  pendingChordSheet: PendingChordSheet | null;
+  replacingChordSheet: PendingChordSheet | null;
+  openNewSongWithDraft: (draft: Partial<SongDraft>, chords?: PendingChordSheet | null) => void;
   /** The operator's answer to `replacingNewSongDraft`: discard the minimized song for it, or keep the minimized one. */
   answerReplacingNewSong: (replace: boolean) => void;
   clearPendingNewSongDraft: () => void;
@@ -206,13 +213,18 @@ export const useUiStore = create<UiStoreState>((set) => ({
   pendingNewSongDraft: null,
   newSongSession: 0,
   replacingNewSongDraft: null,
-  openNewSongWithDraft: (draft) =>
+  pendingChordSheet: null,
+  replacingChordSheet: null,
+  openNewSongWithDraft: (draft, chords = null) =>
     set((s) => {
       const minimized = s.minimizedEditors.find((e) => e.key === EDITOR_KEYS.newSong);
-      if (s.pendingNewSongDraft !== null && minimized?.dirty) return { settingsSection: null, replacingNewSongDraft: draft };
+      if (s.pendingNewSongDraft !== null && minimized?.dirty) {
+        return { settingsSection: null, replacingNewSongDraft: draft, replacingChordSheet: chords };
+      }
       return {
         settingsSection: null,
         pendingNewSongDraft: draft,
+        pendingChordSheet: chords,
         newSongSession: s.newSongSession + 1,
         replacingNewSongDraft: null,
         minimizedEditors: withoutEditor(s.minimizedEditors, EDITOR_KEYS.newSong),
@@ -224,10 +236,17 @@ export const useUiStore = create<UiStoreState>((set) => ({
       if (!draft) return s;
       const minimizedEditors = withoutEditor(s.minimizedEditors, EDITOR_KEYS.newSong);
       return replace
-        ? { replacingNewSongDraft: null, pendingNewSongDraft: draft, newSongSession: s.newSongSession + 1, minimizedEditors }
-        : { replacingNewSongDraft: null, minimizedEditors };
+        ? {
+            replacingNewSongDraft: null,
+            replacingChordSheet: null,
+            pendingNewSongDraft: draft,
+            pendingChordSheet: s.replacingChordSheet,
+            newSongSession: s.newSongSession + 1,
+            minimizedEditors,
+          }
+        : { replacingNewSongDraft: null, replacingChordSheet: null, minimizedEditors };
     }),
-  clearPendingNewSongDraft: () => set({ pendingNewSongDraft: null }),
+  clearPendingNewSongDraft: () => set({ pendingNewSongDraft: null, pendingChordSheet: null }),
   unsavedEditors: 0,
   presentationEditor: {
     open: false,

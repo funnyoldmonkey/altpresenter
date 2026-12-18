@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { playlistName } from "@renderer/lib/actions/playlist";
 import { inputFeed, type VideoInput } from "@shared/types/inputs";
 import { bibleVersionLabel, parallelAt, useBibleStore } from "@renderer/stores/bible.store";
 import { passageReference, passageText, type BibleProjectedVerse } from "@shared/types/bible";
@@ -96,7 +97,9 @@ export type PreviewContent =
   | { kind: "plate"; plate: Plate }
   | { kind: "song"; song: Song; resolved: ResolvedSong; theme: SongTheme }
   /** A camera or capture device; `null` input: its row is gone (a schedule row that outlived it). */
-  | { kind: "input"; input: VideoInput };
+  | { kind: "input"; input: VideoInput }
+  /** A folder of Media › Audio as a playlist (owner, 2026-12-18): its songs are read by the PREVIEW panel itself. */
+  | { kind: "playlist"; folderPath: string; name: string };
 
 export function usePreviewContent(): PreviewContent | null {
   const target = usePreviewStore((s) => s.target);
@@ -171,6 +174,8 @@ export function usePreviewContent(): PreviewContent | null {
 
   if (target.kind === "input") return inputContent(target.inputId);
 
+  if (target.kind === "playlist") return { kind: "playlist", folderPath: target.folderPath, name: playlistName(target.folderPath) };
+
   if (target.kind === "asset") {
     if (!directAsset) return null;
     return target.assetKind === "ppt"
@@ -226,6 +231,8 @@ export function usePreviewContent(): PreviewContent | null {
       return songContent(scheduleItem.songId);
     case "input":
       return inputContent(scheduleItem.inputId);
+    case "playlist":
+      return { kind: "playlist", folderPath: scheduleItem.folderPath, name: scheduleItem.title ?? playlistName(scheduleItem.folderPath) };
   }
 }
 
@@ -378,6 +385,9 @@ function usePreviewOutputWithoutPlates(content: PreviewContent | null): Projecti
       };
     case "plate":
       // Drawn over the live stage by `usePreviewOutput`, never from here.
+      return null;
+    // Sound only: nothing to draw, like an audio file.
+    case "playlist":
       return null;
     case "input":
       // The camera as it will be live, at PREVIEW's own volume: heard only because `PreviewMonitor` passes `audible`,

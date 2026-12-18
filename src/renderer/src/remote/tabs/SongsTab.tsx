@@ -42,7 +42,7 @@ export function SongsTab({ active = true, context }: { active?: boolean; context
     <TabSection title={t("remote.tabs.songs")}>
       <Input
         aria-label={t("remote.searchSongs")}
-        className="h-12 text-base"
+        className="h-11 text-sm"
         data-testid="remote-song-search"
         onChange={(e) => setQuery(e.target.value)}
         placeholder={t("remote.searchSongs")}

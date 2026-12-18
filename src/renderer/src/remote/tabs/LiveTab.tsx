@@ -233,7 +233,7 @@ function Transport({
 }) {
   const t = useT();
   return (
-    <div className="flex flex-col gap-2 rounded-md border border-border bg-card p-3" data-testid={testId}>
+    <div className="flex flex-col gap-1.5 rounded-md border border-border bg-card p-2.5" data-testid={testId}>
       <div className="flex items-center gap-2">
         <Button aria-label={paused ? t("remote.play") : t("remote.pause")} data-testid={`${testId}-toggle`} onClick={onToggle} size="touch" variant="outline">
           <Icon className="size-5" name={paused ? "play" : "pause"} />

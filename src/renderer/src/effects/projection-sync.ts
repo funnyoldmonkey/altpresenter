@@ -2,6 +2,7 @@ import { api } from "@renderer/lib/api";
 import { onIpc } from "@renderer/lib/ipc";
 import { selectOutputMemo, useProjectionStore } from "@renderer/stores/projection.store";
 import { useAudioStore, type LiveAudioTrack } from "@renderer/stores/audio.store";
+import { usePlaylistStore } from "@renderer/stores/playlist.store";
 import { useDeckStore } from "@renderer/stores/deck.store";
 import { useDisplayStore } from "@renderer/stores/display.store";
 import { useSettingsStore } from "@renderer/stores/settings.store";
@@ -41,10 +42,11 @@ export function toAudioTrackPush(
     epoch: track.epoch,
     paused: track.paused || (track.source === "deck" && covered),
     startAtSeconds: track.startAtSeconds,
-    volume: busVolume(track.volume, liveMaster),
+    volume: busVolume(track.volume * (track.fade ?? 1), liveMaster),
     // `projection.audioEnd` «loop»: state, like a video's, so it also starts
     // over in a rebuilt projector and a change reaches what already plays.
-    loop: track.loop || (track.source === "asset" && loopStandalone),
+    // Never a playlist's song: the playlist loops as a whole (`effects/playlist.ts`).
+    loop: track.loop || (track.source === "asset" && !track.playlist && loopStandalone),
   };
 }
 
@@ -233,7 +235,9 @@ export function startProjectionEffects(): () => void {
     const { target } = status;
     if (status.ended && target.kind === "audio") {
       const track = useAudioStore.getState().tracks.find((t) => t.trackId === target.trackId);
-      if (track?.source === "asset") {
+      // A playlist's song is the playlist's own to end (`effects/playlist.ts`) — while there is a playlist: one a
+      // restarted page brought back without it ends like any audio.
+      if (track?.source === "asset" && !(track.playlist && usePlaylistStore.getState().live)) {
         useAudioStore.getState().removeTrack(track.trackId);
         if (useSettingsStore.getState().settings["projection.audioEnd"] === "next") void goLiveWithNextScheduleAudio(track);
       }

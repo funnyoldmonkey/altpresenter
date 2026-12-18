@@ -33,6 +33,8 @@ import { MediaRepo } from "../../src/main/db/repositories/media.repo";
 import { SlidesRepo } from "../../src/main/db/repositories/slides.repo";
 import { DraftRepo } from "../../src/main/db/repositories/draft.repo";
 import { UtilityRepo } from "../../src/main/db/repositories/utility.repo";
+import { TeamRepo } from "../../src/main/db/repositories/team.repo";
+import { answerTeamRequest, isTeamRequest } from "../../src/main/remote/team-api";
 import { seedUtilityScenes } from "../../src/main/db/seed/seed-utility-scenes";
 import { getOverlaysRepo, initRepos } from "../../src/main/services/repos";
 import { BIBLE_RECENTS_MAX, SNIPPET_MARK_END, SNIPPET_MARK_START, parseSnippet } from "../../src/shared/types/bible";
@@ -230,6 +232,26 @@ describe("Settings and programs", { shuffle: false }, () => {
     const saved = programsRepo.save({ name: "Con una cámara", items: [item] });
     const loaded = programsRepo.load(saved.id);
     expect(loaded?.items.map((i) => (i.kind === "input" ? i.inputId : null))).toEqual(["cam-1"]);
+    programsRepo.delete(saved.id);
+  });
+
+  test("a folder played as a playlist is a row of the order of service, by its folder (0027)", () => {
+    const item = { kind: "playlist", folderPath: "D:/Media/Audio/Worship", title: null } as ProgramItemUpsert;
+    const saved = programsRepo.save({ name: "Con una lista", items: [item] });
+    const loaded = programsRepo.load(saved.id);
+    expect(loaded?.items.map((i) => (i.kind === "playlist" ? i.folderPath : null))).toEqual(["D:/Media/Audio/Worship"]);
+    // The table's own CHECK: a playlist row with no folder, or with a file too, never gets in.
+    const insert = sqlite.prepare(
+      "INSERT INTO program_items (program_id, position, kind, folder_path, media_asset_id, created_at) VALUES (?, 9, 'playlist', ?, ?, 0)",
+    );
+    expect(() => insert.run(saved.id, null, null)).toThrow(/CHECK/);
+    expect(() => insert.run(saved.id, "D:/x", 1)).toThrow(/CHECK/);
+    // And the rows of every other kind still need it empty.
+    expect(() =>
+      sqlite
+        .prepare("INSERT INTO program_items (program_id, position, kind, song_id, folder_path, created_at) VALUES (?, 9, 'song', 1, 'D:/x', 0)")
+        .run(saved.id),
+    ).toThrow(/CHECK/);
     programsRepo.delete(saved.id);
   });
 
@@ -1534,5 +1556,72 @@ describe("Bible favorites and recent passages", { shuffle: false }, () => {
     seedBuiltinBibles(db, sqlite, biblesDir, settingsRepo, false);
     assert(refs(bibleRepo.listFavorites()) === "Génesis 1:1", "favorites are keyed by abbrev, not by row id");
     assert(bibleRepo.listRecents().length === BIBLE_RECENTS_MAX, "recents are keyed by abbrev, not by row id");
+  });
+});
+
+describe("Worship Team (0028)", { shuffle: false }, () => {
+  useFreshDatabase();
+  const sheet = "[Verse 1]\nG       D/F#\nAmazing grace";
+
+  test("the same song saved again replaces its sheet; another artist is another song", () => {
+    const team = new TeamRepo(sqlite);
+    const first = team.saveSheet({ title: "Amazing Grace", artist: "Chris Tomlin", sheet, sourceUrl: null }, 1);
+    const again = team.saveSheet({ title: "amazing  grace!", artist: "CHRIS TOMLIN", sheet: "G\nNew", sourceUrl: "https://x" }, 2);
+    expect(again).toBe(first);
+    expect(team.getSheet(first)?.sheet).toBe("G\nNew");
+    const other = team.saveSheet({ title: "Amazing Grace", artist: null, sheet, sourceUrl: null }, 3);
+    expect(other).not.toBe(first);
+    const rows = team.listSheets().map((row) => [row.title, row.artist, row.key]);
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        ["Amazing Grace", null, "G"],
+        ["amazing  grace!", "CHRIS TOMLIN", "G"],
+      ]),
+    );
+  });
+
+  test("a set keeps its songs in order with their keys; a sheet deleted leaves it, deleting all empties it", () => {
+    const team = new TeamRepo(sqlite);
+    const [a, b] = team.listSheets().map((row) => row.id);
+    const setId = team.saveSet({ name: "Sunday", items: [{ sheetId: b!, transpose: 2 }, { sheetId: a!, transpose: 0 }, { sheetId: 999, transpose: 0 }] });
+    const set = team.getSet(setId);
+    expect(set?.items.map((item) => [item.sheetId, item.transpose])).toEqual([
+      [b, 2],
+      [a, 0],
+    ]);
+    // Added to the end of a set that exists; one already in it stays where it is (owner, 2026-12-18).
+    const extra = team.saveSheet({ title: "Extra", artist: null, sheet, sourceUrl: null });
+    expect(team.addToSet(setId, [a!, extra, 999])).toBe(1);
+    expect(team.getSet(setId)?.items.map((item) => item.sheetId)).toEqual([b, a, extra]);
+    team.deleteSheets([extra]);
+    team.setTranspose(set!.items[1]!.itemId, -3);
+    expect(team.getSet(setId)?.items[1]?.transpose).toBe(-3);
+    expect(team.listSets()).toEqual([expect.objectContaining({ id: setId, name: "Sunday", count: 2 })]);
+    team.deleteSheets([b!]);
+    expect(team.getSet(setId)?.items.map((item) => item.sheetId)).toEqual([a]);
+    team.saveSet({ id: setId, name: "Sunday PM", items: [{ sheetId: a!, transpose: 1 }] });
+    expect(team.getSet(setId)).toMatchObject({ name: "Sunday PM", items: [{ sheetId: a, transpose: 1 }] });
+    team.deleteSheets("all");
+    expect(team.listSheets()).toEqual([]);
+    expect(team.getSet(setId)?.items).toEqual([]);
+    team.deleteSets("all");
+    expect(team.listSets()).toEqual([]);
+  });
+
+  test("what a team phone may ask is checked before anything runs", () => {
+    expect(isTeamRequest({ op: "sheets" })).toBe(true);
+    expect(isTeamRequest({ op: "sheets.delete", ids: "all" })).toBe(true);
+    expect(isTeamRequest({ op: "sheets.delete", ids: [1, "2"] })).toBe(false);
+    expect(isTeamRequest({ op: "set.save", name: "", items: [] })).toBe(false);
+    expect(isTeamRequest({ op: "set.save", name: "A", items: [{ sheetId: 1, transpose: 12 }] })).toBe(false);
+    expect(isTeamRequest({ op: "set.transpose", itemId: 1, transpose: -11 })).toBe(true);
+    expect(isTeamRequest({ op: "send", target: {} })).toBe(false);
+    expect(isTeamRequest(null)).toBe(false);
+    const team = new TeamRepo(sqlite);
+    expect(answerTeamRequest(team, { op: "set", id: 12345 })).toEqual({ ok: false, error: "That set is no longer there." });
+    const id = team.saveSheet({ title: "Hosanna", artist: null, sheet, sourceUrl: null });
+    expect(answerTeamRequest(team, { op: "set.save", name: "  Morning  ", items: [{ sheetId: id, transpose: 0 }] })).toMatchObject({ ok: true });
+    expect(team.listSets()[0]?.name).toBe("Morning");
   });
 });

@@ -39,8 +39,14 @@ const SECTION_PAGES: Record<SettingsSection, (active: boolean) => ReactNode> = {
   songs: () => <SongsSection />,
   system: () => <SystemSection />,
   lyrics: () => <LyricsSection />,
-  images: () => <ImagesSection />,
-  motion: () => <MotionSection />,
+  // Image & Motion BG Finder (owner, 2026-12-18): both search Pixabay with the one key, so one page — the images, then
+  // the motion backgrounds under them.
+  images: () => (
+    <>
+      <ImagesSection />
+      <MotionSection />
+    </>
+  ),
   youtube: () => <YoutubeSection />,
   ai: () => <AiSection />,
   backups: () => <BackupsSection />,
@@ -89,7 +95,6 @@ export function SettingsModal() {
     { icon: "settings", label: t("settings.sections.system"), value: "system" },
     { icon: "search", label: t("settings.sections.lyrics"), value: "lyrics" },
     { icon: "image", label: t("settings.sections.images"), value: "images" },
-    { icon: "loop", label: t("settings.sections.motion"), value: "motion" },
     { icon: "youtube", label: t("settings.sections.youtube"), value: "youtube" },
     // Not a page: Canva opens in its own window, owned by this one (owner, 2026-12-17).
     { icon: "palette", label: t("settings.sections.canva"), opens: true, value: "canva" },

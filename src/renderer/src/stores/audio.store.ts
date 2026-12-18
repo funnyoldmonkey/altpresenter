@@ -31,6 +31,11 @@ export type LiveAudioTrack = {
    *  plays the row after it. An id, not the row: every edit of the schedule
    *  copies its rows (`reindex`). Absent for one sent from the library. */
   fromItemId?: number;
+  /** A song of the live playlist (`stores/playlist.store.ts`, owner 2026-12-18): it never loops on its own and its end is
+   *  the playlist's to handle, not `projection.audioEnd`'s. */
+  playlist?: true;
+  /** 0..1, the playlist's crossfade: multiplies `volume` as it goes out (`effects/playlist.ts`). Absent is 1. */
+  fade?: number;
 };
 
 /** Stable id for the one deck-soundtrack slot — at most one at a time,
@@ -94,6 +99,8 @@ type AudioStoreState = {
    *  track (standalone audio assets) is untouched — a deck change never cuts
    *  audio the operator sent live independently. */
   setDeckTrack: (track: Omit<LiveAudioTrack, "trackId" | "source" | "assetId"> | null) => void;
+  /** The crossfade's step: no-op when the level did not move, like `setVolume`. */
+  setFades: (fades: ReadonlyMap<string, number>) => void;
   clear: () => void;
 };
 
@@ -105,6 +112,20 @@ export const useAudioStore = create<AudioStoreState>()(
 
     removeTrack: (trackId) =>
       set((state) => ({ tracks: state.tracks.filter((t) => t.trackId !== trackId) })),
+
+    setFades: (fades) =>
+      set((state) => {
+        let changed = false;
+        const tracks = state.tracks.map((track) => {
+          const fade = fades.get(track.trackId);
+          if (fade === undefined) return track;
+          const clamped = Math.min(1, Math.max(0, fade));
+          if ((track.fade ?? 1) === clamped) return track;
+          changed = true;
+          return { ...track, fade: clamped };
+        });
+        return changed ? { tracks } : state;
+      }),
 
     setPaused: (trackId, paused) =>
       set((state) => ({

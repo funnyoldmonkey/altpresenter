@@ -1,4 +1,5 @@
 import { BrowserWindow } from "electron";
+import { chordSheetFromRaw } from "@shared/chord-sheet";
 import {
   DEFAULT_LYRICS_BROWSER_STATUS,
   LYRICS_BROWSER_PARTITION,
@@ -289,6 +290,7 @@ export async function scanCurrentLyricsPage(): Promise<LyricsBrowserStatus> {
           firstVersePreview: cleaned.firstVersePreview,
           sectionsCount: cleaned.sectionsCount,
           sourceUrl: payload.url,
+          chordSheet: chordSheetFromRaw(payload.fallbackText),
         };
       }
     }

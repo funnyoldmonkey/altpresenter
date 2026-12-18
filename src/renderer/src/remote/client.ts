@@ -51,14 +51,58 @@ export function forgetKey(): void {
   storeKey(null);
 }
 
+/** The phone's line to the PC broke (no answer, or none in time), as opposed to the PC answering «no». */
+export class LineError extends Error {}
+
+/** How long a request waits for the PC the first time: a tap on a line that died hangs instead of failing, so it is
+ *  cut short and sent again (owner, 2026-12-18: idle for a while, a slide change took three taps). */
+const FIRST_TRY_MS = 4000;
+/** The second try waits as long as the PC itself may take (`bridge.ts`'s 10 s) and a little more. */
+const SECOND_TRY_MS = 12_000;
+const RETRY_AFTER_MS = 300;
+
+/** Who wants to know the line broke: `useRemote`, which reconnects the live stream at once. */
+const lineListeners = new Set<() => void>();
+
+function requestId(): string {
+  // `crypto.randomUUID` needs a secure page, and the phone's is plain http on the church's network.
+  const bytes = new Uint8Array(12);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+}
+
+async function post(request: RemoteRequest, id: string, waitMs: number): Promise<Response> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), waitMs);
+  try {
+    return await fetch("/api/rpc", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Remote-Key": key ?? "", "X-Request-Id": id },
+      body: JSON.stringify(request),
+      cache: "no-store",
+      signal: controller.signal,
+    });
+  } catch {
+    throw new LineError("The phone lost its connection to AltPresenter. Check the Wi-Fi and try again.");
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** A request to the PC. One whose line broke is sent once more, under the same id: the PC runs it once whichever
+ *  arrives (`answer-once.ts`), so a retried tap never moves two slides. */
 export async function rpc<T>(request: RemoteRequest): Promise<T> {
   if (!key) throw new UnpairedError("Not paired");
-  const res = await fetch("/api/rpc", {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Remote-Key": key },
-    body: JSON.stringify(request),
-    cache: "no-store",
-  });
+  const id = requestId();
+  let res: Response;
+  try {
+    res = await post(request, id, FIRST_TRY_MS);
+  } catch (error) {
+    if (!(error instanceof LineError)) throw error;
+    for (const listener of lineListeners) listener();
+    await new Promise((resolve) => setTimeout(resolve, RETRY_AFTER_MS));
+    res = await post(request, id, SECOND_TRY_MS);
+  }
   if (res.status === 401) throw new UnpairedError("Not paired");
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   const body = (await res.json()) as { ok: true; data: T } | { ok: false; error: string };
@@ -130,9 +174,18 @@ export function uploadMediaFile(
   });
 }
 
-export type Connection = "connecting" | "online" | "offline" | "unpaired";
+export type Connection = "connecting" | "online" | "reconnecting" | "offline" | "unpaired";
 
-/** The live state and the picture's version, kept up to date over SSE, which reconnects by itself. */
+/** The PC pings every 10 s (`server.ts`); this long without a word from it, the stream is dead even if the phone's
+ *  browser has not noticed, and it is opened again. */
+const STALE_MS = 25_000;
+/** Back on screen after this long, the stream is opened again at once rather than trusted. */
+const RESUME_STALE_MS = 12_000;
+const WATCH_EVERY_MS = 5000;
+
+/** The live state and the picture's version, kept up to date over SSE. The browser reconnects a stream that fails,
+ *  but not one that silently died (a phone idle on Wi-Fi), so this watches for the PC's pings and opens it again
+ *  itself — when they stop, when a request finds the line broken, and when the phone comes back to the page. */
 export function useRemote(): { connection: Connection; state: RemoteState | null; frameVersion: number | null } {
   const [connection, setConnection] = useState<Connection>(key ? "connecting" : "unpaired");
   const [state, setState] = useState<RemoteState | null>(null);
@@ -142,36 +195,74 @@ export function useRemote(): { connection: Connection; state: RemoteState | null
   useEffect(() => {
     if (!key) return;
     let closed = false;
-    const source = new EventSource(`/api/events?k=${key}`);
-    sourceRef.current = source;
-    source.addEventListener("hello", () => setConnection("online"));
-    source.addEventListener("state", (event) => {
-      setState(JSON.parse((event as MessageEvent<string>).data) as RemoteState);
+    let lastHeard = Date.now();
+    let everOnline = false;
+
+    const heard = () => {
+      lastHeard = Date.now();
+      everOnline = true;
       setConnection("online");
-    });
-    source.addEventListener("frame", (event) => {
-      setFrameVersion((JSON.parse((event as MessageEvent<string>).data) as { version: number | null }).version);
-    });
-    source.addEventListener("revoked", () => {
-      forgetKey();
-      source.close();
-      if (!closed) setConnection("unpaired");
-    });
-    source.onerror = () => {
-      if (closed) return;
-      setConnection("offline");
-      // Is it the network, or a key the PC no longer accepts? Only a request tells.
-      void rpc({ op: "state" }).catch((error: unknown) => {
-        if (error instanceof UnpairedError && !closed) {
-          forgetKey();
-          source.close();
-          setConnection("unpaired");
-        }
-      });
     };
+
+    const open = () => {
+      sourceRef.current?.close();
+      lastHeard = Date.now();
+      const source = new EventSource(`/api/events?k=${key}`);
+      sourceRef.current = source;
+      source.addEventListener("hello", heard);
+      source.addEventListener("ping", heard);
+      source.addEventListener("state", (event) => {
+        setState(JSON.parse((event as MessageEvent<string>).data) as RemoteState);
+        heard();
+      });
+      source.addEventListener("frame", (event) => {
+        setFrameVersion((JSON.parse((event as MessageEvent<string>).data) as { version: number | null }).version);
+        heard();
+      });
+      source.addEventListener("revoked", () => {
+        forgetKey();
+        source.close();
+        if (!closed) setConnection("unpaired");
+      });
+      source.onerror = () => {
+        if (closed || sourceRef.current !== source) return;
+        setConnection(everOnline ? "reconnecting" : "offline");
+        // Is it the network, or a key the PC no longer accepts? Only a request tells.
+        void rpc({ op: "state" }).catch((error: unknown) => {
+          if (error instanceof UnpairedError && !closed) {
+            forgetKey();
+            source.close();
+            setConnection("unpaired");
+          }
+        });
+      };
+    };
+
+    const reopen = () => {
+      if (closed || !key) return;
+      if (everOnline) setConnection("reconnecting");
+      open();
+    };
+
+    open();
+    const watch = setInterval(() => {
+      if (Date.now() - lastHeard > STALE_MS) reopen();
+    }, WATCH_EVERY_MS);
+    const onBack = () => {
+      if (document.visibilityState === "visible" && Date.now() - lastHeard > RESUME_STALE_MS) reopen();
+    };
+    document.addEventListener("visibilitychange", onBack);
+    window.addEventListener("online", reopen);
+    window.addEventListener("pageshow", onBack);
+    lineListeners.add(reopen);
     return () => {
       closed = true;
-      source.close();
+      clearInterval(watch);
+      document.removeEventListener("visibilitychange", onBack);
+      window.removeEventListener("online", reopen);
+      window.removeEventListener("pageshow", onBack);
+      lineListeners.delete(reopen);
+      sourceRef.current?.close();
     };
   }, []);
 

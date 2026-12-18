@@ -7,6 +7,7 @@ import { toast } from "@renderer/lib/toast";
 import { cn, describeError } from "@renderer/lib/utils";
 import { useUiStore } from "@renderer/stores/ui.store";
 import { cleanChordSheetToLyrics } from "@shared/lyrics-cleaner";
+import { chordSheetFromRaw } from "@shared/chord-sheet";
 import {
   DEFAULT_LYRICS_BROWSER_STATUS,
   type LyricsBrowserStatus,
@@ -168,15 +169,24 @@ export function LyricsSection() {
     }
   }
 
-  function importToNewSong(title: string, artist: string | null, lyrics: string): void {
+  /** `chords`: the page's chord sheet, kept for the Worship Team once this song is saved (owner, 2026-12-18). */
+  function importToNewSong(
+    title: string,
+    artist: string | null,
+    lyrics: string,
+    chords: { sheet: string | null | undefined; sourceUrl: string | null } = { sheet: null, sourceUrl: null },
+  ): void {
     if (browserStatus.open) {
       void api.lyrics.closeBrowser().catch(() => undefined);
     }
-    openNewSongWithDraft({
-      title: title.trim(),
-      authors: artist?.trim() ?? "",
-      lyrics,
-    });
+    openNewSongWithDraft(
+      {
+        title: title.trim(),
+        authors: artist?.trim() ?? "",
+        lyrics,
+      },
+      chords.sheet ? { sheet: chords.sheet, sourceUrl: chords.sourceUrl } : null,
+    );
   }
 
   const extracted = browserStatus.extracted;
@@ -355,7 +365,10 @@ export function LyricsSection() {
                     disabled={!selectedExtracted}
                     onClick={() =>
                       selectedExtracted &&
-                      importToNewSong(selectedExtracted.title, selectedExtracted.artist, selectedExtracted.lyrics)
+                      importToNewSong(selectedExtracted.title, selectedExtracted.artist, selectedExtracted.lyrics, {
+                        sheet: selectedExtracted.chordSheet,
+                        sourceUrl: selectedExtracted.sourceUrl,
+                      })
                     }
                     size="sm"
                     variant="primary"
@@ -413,7 +426,12 @@ export function LyricsSection() {
               </div>
               <Button
                 data-testid="lyrics-import-extracted-btn"
-                onClick={() => importToNewSong(extracted.title, extracted.artist, extracted.lyrics)}
+                onClick={() =>
+                  importToNewSong(extracted.title, extracted.artist, extracted.lyrics, {
+                    sheet: extracted.chordSheet,
+                    sourceUrl: extracted.sourceUrl,
+                  })
+                }
                 size="sm"
                 variant="primary"
               >
@@ -491,7 +509,10 @@ export function LyricsSection() {
               disabled={!cleanedPaste}
               onClick={() =>
                 cleanedPaste &&
-                importToNewSong(pasteTitle.trim() || t("lyricsFinder.untitledSong"), pasteArtist.trim() || null, cleanedPaste.lyrics)
+                importToNewSong(pasteTitle.trim() || t("lyricsFinder.untitledSong"), pasteArtist.trim() || null, cleanedPaste.lyrics, {
+                  sheet: chordSheetFromRaw(pasteRaw),
+                  sourceUrl: null,
+                })
               }
               variant="primary"
             >

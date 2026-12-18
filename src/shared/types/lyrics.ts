@@ -16,6 +16,9 @@ export type LyricsExtractedSong = {
   firstVersePreview: string;
   sectionsCount: number;
   sourceUrl: string | null;
+  /** The page's chord sheet, kept for the Worship Team when this song is saved (owner, 2026-12-18); null or absent
+   *  when the page had no chords. Never shown in the app. */
+  chordSheet?: string | null;
 };
 
 export type LyricsSearchCandidate = {
