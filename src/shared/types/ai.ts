@@ -4,6 +4,7 @@ import type {
   EditableSlideBackground,
 } from "./deck-editor";
 import type { DeckTemplateSlideRole } from "../deck-templates";
+import type { SlideFields, SlideKind } from "../template-layouts";
 
 export const AI_MODEL_IDS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"] as const;
 export type AiModelId = (typeof AI_MODEL_IDS)[number];
@@ -35,6 +36,8 @@ export const AI_MODELS: readonly AiModelOption[] = [
 export function getFallbackAiModel(primary: AiModelId): AiModelId {
   return primary === "gemini-3.5-flash-lite" ? "gemini-3.1-flash-lite" : "gemini-3.5-flash-lite";
 }
+
+export type AiReviewResponse = AiPresentationResponse & { verdicts: AiReviewVerdict[] };
 
 export type AiStatus = {
   model: AiModelId;
@@ -86,8 +89,19 @@ export type AiTemplateSlideInput = {
 export type AiLayerDirection = "front" | "forward" | "backward" | "back";
 export type AiSlideAlignAction = "left" | "center" | "right" | "top" | "middle" | "bottom";
 
+/** One slide of `build_slides` (v1.0.28): a kind and its named fields (`template-layouts.ts`). */
+export type AiBuildSlideInput = SlideFields & { kind: SlideKind; from?: (number | string)[] };
+
 export type AiPresentationOp =
   | { op: "set_title"; title: string }
+  | {
+      op: "build_slides";
+      template: string;
+      replaceAll?: boolean;
+      afterSlide?: number;
+      slides: AiBuildSlideInput[];
+      skip?: ({ line: number | string; why?: string } | number | string)[];
+    }
   | {
       op: "use_template";
       template: string;
@@ -244,7 +258,26 @@ export type AiPresentationRequest = {
   slidesSummary: AiSlideSummary[];
 };
 
+/** The AI Builder's check (owner, 2026-12-19): each slide a build made, as a picture and as the app's measurements. */
+export type AiReviewSlide = { slide: number; image: string; facts: string };
+export type AiReviewRequest = {
+  outline: string;
+  deckTitle: string;
+  slides: AiReviewSlide[];
+  /** From the numbered outline (`outlineCoverage`): lines on no slide and not skipped ("L12: …"), lines on two slides,
+   *  and slides that cite no line. */
+  missing?: string[];
+  twice?: string[];
+  uncited?: number[];
+  /** The template the build used, for slides the reviewer adds. */
+  template?: string | null;
+};
+/** The reviewer's word on one slide: `ok`, or what it found. */
+export type AiReviewVerdict = { slide: number; ok: boolean; problems: string[] };
+
 export type AiPresentationResponse = {
+  /** Lines the build left out on purpose, when written beside the ops rather than in `build_slides`. */
+  skip?: unknown;
   refused: boolean;
   message: string;
   ops: AiPresentationOp[];

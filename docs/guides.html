@@ -194,6 +194,7 @@
           <li><a href="#guide-images">Image Finder</a></li>
           <li><a href="#guide-motion">Motion BG Finder</a></li>
           <li><a href="#guide-lyrics">Lyrics Finder</a></li>
+          <li><a href="#guide-cleanup">Song Cleanup</a></li>
           <li><a href="#guide-youtube">YouTube Downloader</a></li>
           <li><a href="#guide-bible">Add a Bible version</a></li>
           <li><a href="#guide-songs">Bring your songs</a></li>
@@ -218,7 +219,7 @@
             <li>Click <span class="ui">New presentation</span> inside <span class="ui">Media › Presentations</span> to scroll through <span class="ui">50 built-in 3-slide templates</span> (Intro, Body, Conclusion) across Dark, Light, Warm, and Vibrant styles — or choose <span class="ui">Start blank</span>.</li>
             <li>To edit an existing deck, select any <code>.pptx</code> file and click <span class="ui">Edit presentation</span> (legacy <code>.ppt</code> decks prompt to convert into an editable <code>.pptx</code> copy, leaving the original untouched).</li>
             <li>Add or style text, <span class="ui">boxes, rounded boxes, circles, and lines</span>, borders, corner radius, soft shadows, gradients, or images from <span class="ui">App Media</span> (including subfolders) or drag-and-drop. Everything you can add is in the <span class="ui">Insert</span> section at the top of the right sidebar, including <span class="ui">Template slides</span> to insert full or single template slides into an open deck.</li>
-            <li>Click the floating <span class="ui">AI Builder</span> button at the bottom of the canvas, pick a quick button (<span class="ui">Outline (auto template)</span>, <span class="ui">Outline (current template)</span>, or <span class="ui">Duplicate &amp; edit</span>), paste your sermon outline, and let AI build the slides with <kbd>Ctrl+Z</kbd> undo.</li>
+            <li>Click the floating <span class="ui">AI Builder</span> button at the bottom of the canvas, pick a quick button (<span class="ui">Outline (auto template)</span> or <span class="ui">Outline (current template)</span>), paste your sermon outline, and let AI build the slides with <kbd>Ctrl+Z</kbd> undo. It picks intro, section, list, cards, scripture and closing slides from the template, fits the cards to your points, and checks every new slide on screen before it goes into your deck.</li>
           </ol>
           <div class="tip"><b>Ready out of the box:</b> AI Builder ships preconfigured with Google AI Studio (<span class="ui">Gemini 3.5 Flash Lite</span>, with automatic failover to <span class="ui">Gemini 3.1 Flash Lite</span>) — nothing to sign up for. You can also enter your own key or <span class="ui">Restore default</span> in <span class="ui">Settings › AI Settings</span>.</div>
         </article>
@@ -265,6 +266,19 @@
           </ol>
           <div class="tip"><b>Copying a chord sheet?</b> Paste it into <span class="ui">Paste Chords or Lyrics</span> right below to strip chords cleanly while keeping section headers.</div>
           <div class="shot tall"><img src="assets/doc-lyrics-finder.webp" width="742" height="920" alt="Lyrics Finder results showing auto-sectioned song preview" loading="lazy" /></div>
+        </article>
+
+        <article class="guide" id="guide-cleanup">
+          <span class="eyebrow">Tidy lyrics in one click</span>
+          <h3>Song Cleanup</h3>
+          <p>Clean up lyrics from chord sites and lyric pages inside the Song Editor. You still review and save.</p>
+          <span class="where">Songs › New song or Edit song › Cleanup</span>
+          <ol class="how">
+            <li>Click <span class="ui">Cleanup</span> next to <span class="ui">Write headers</span>.</li>
+            <li>Punctuation goes (<em>'Cause</em> → <em>Cause</em>, <em>lovin'</em> → <em>lovin</em>; <em>It's</em> stays), notes like <em>(x2)</em> or <em>Repeat chorus</em> go, empty headers go, and words split for a chord change are joined (<em>Je - sus</em> → <em>Jesus</em>). A message says what changed.</li>
+            <li>Press <kbd>Ctrl+Z</kbd> to undo it, or <span class="ui">Save</span> when it looks right.</li>
+          </ol>
+          <div class="tip"><b>Your words stay yours:</b> chords stay exactly where they were, repeated sections and capitals are left alone, and a split word is joined only when the joined word is in one of your installed Bibles.</div>
         </article>
 
         <article class="guide" id="guide-youtube">

@@ -21,6 +21,7 @@ export const bibleHandlers: Pick<
   | "bible:books"
   | "bible:chapter"
   | "bible:search"
+  | "bible:knownWords"
   | "bible:import"
   | "bible:exportSampleJson"
   | "bible:rename"
@@ -40,6 +41,7 @@ export const bibleHandlers: Pick<
   "bible:books": ({ versionId }) => getBibleRepo().listBooks(versionId),
   "bible:chapter": ({ bookId, chapter }) => getBibleRepo().getChapter(bookId, chapter),
   "bible:search": ({ versionId, query, limit }) => getBibleRepo().search(versionId, query, limit),
+  "bible:knownWords": ({ words }) => getBibleRepo().knownWords(Array.isArray(words) ? words.slice(0, 2000).filter((w) => typeof w === "string") : []),
   "bible:favorites": () => getBibleRepo().listFavorites(),
   "bible:setFavorite": ({ bookId, chapter, verse, favorite }) =>
     getBibleRepo().setFavorite(bookId, chapter, verse, favorite),

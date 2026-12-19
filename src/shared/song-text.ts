@@ -297,6 +297,17 @@ export function isSectionLabel(line: string, locale: Locale): boolean {
   return readHeader([line.trim()], 0, locale, true) !== null;
 }
 
+/** Which of the text's lines are headers, read the way `parseLyrics` reads them (bare labels only in a text with no
+ *  bracketed header the app knows; never an escaped line). What AI Cleanup splits a song by. */
+export function headerLineFlags(text: string, locale: Locale): boolean[] {
+  const lines = text
+    .replace(/\r\n?/g, "\n")
+    .split("\n")
+    .map((line) => line.trim());
+  const bare = !lines.some((_, index) => readHeader(lines, index, locale, false)?.named);
+  return lines.map((_, index) => readHeader(lines, index, locale, bare) !== null);
+}
+
 const sameSlides = (a: readonly string[][], b: readonly string[][]) => JSON.stringify(a) === JSON.stringify(b);
 
 class SectionCollector {

@@ -67,6 +67,8 @@ import type {
   AiModelId,
   AiPresentationRequest,
   AiPresentationResponse,
+  AiReviewRequest,
+  AiReviewResponse,
   AiStatus,
   AiTestResult,
 } from "../types/ai";
@@ -244,6 +246,8 @@ export type IpcContract = {
 
   "bible:versions": { req: void; res: BibleVersionDTO[] };
   "bible:books": { req: { versionId: number }; res: BibleBookDTO[] };
+  /** Which of `words` some installed Bible writes, lower case: the song editor's Cleanup dictionary. */
+  "bible:knownWords": { req: { words: string[] }; res: string[] };
   "bible:chapter": { req: { bookId: number; chapter: number }; res: BibleVerseDTO[] };
   "bible:search": {
     req: { versionId: number; query: string; limit?: number };
@@ -640,6 +644,10 @@ export type IpcContract = {
   "ai:openKeyPage": { req: void; res: void };
   "ai:generatePresentation": { req: AiPresentationRequest; res: AiPresentationResponse };
   "ai:cancelPresentation": { req: void; res: void };
+  /** The AI Builder's check: its slides seen and fixed before they reach the deck (cancelled with the build). */
+  "ai:reviewPresentation": { req: AiReviewRequest; res: AiReviewResponse };
+  /** A region of the calling window as a JPEG (base64), `width` px wide: the check's pictures of the slides. */
+  "ai:captureRegion": { req: { x: number; y: number; width: number; height: number; outWidth: number }; res: string };
 };
 
 export type IpcChannel = keyof IpcContract;

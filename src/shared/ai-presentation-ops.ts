@@ -22,6 +22,8 @@ import type {
   EditableSlideBackground,
   EditableTextElement,
 } from "./types/deck-editor";
+import { buildLayoutSlides, SLIDE_KINDS, type SlideFields, type SlideKind } from "./template-layouts";
+import { lineNumbers, skippedLines, type SkippedLine } from "./outline-lines";
 
 const MIN_BOX_EMU = 180000;
 const EMU_PER_PT = 12700;
@@ -775,6 +777,14 @@ export function applyAiPresentationOps(
   slides: EditableSlide[];
   activeSlideIndex: number;
   appliedCount: number;
+  /** The template `build_slides` last built from: the deck's look from now on. */
+  templateId: string | null;
+  /** Each slide `build_slides` made, by uid: the outline lines it shows (`from`, `[]` when it cites none). */
+  sources: Map<string, number[]>;
+  /** Each such slide's outline item: the slides one item became (a list continued, cards 3 + 2) share it. */
+  groups: Map<string, string>;
+  /** Lines the AI left out on purpose, and why. */
+  skipped: SkippedLine[];
 } {
   let title = initialTitle;
   let slides: EditableSlide[] = initialSlides.map((s) => ({
@@ -785,6 +795,10 @@ export function applyAiPresentationOps(
   }));
   let activeSlideIndex = 0;
   let appliedCount = 0;
+  let templateId: string | null = null;
+  const sources = new Map<string, number[]>();
+  const groups = new Map<string, string>();
+  const skipped: SkippedLine[] = [];
   const aliasesBySlideUid = new Map<string, Map<string, string>>();
   const untouchedClonedTextIdsBySlideUid = new Map<string, Set<string>>();
 
@@ -807,6 +821,50 @@ export function applyAiPresentationOps(
           title = rec.title.trim().slice(0, 140);
           appliedCount += 1;
         }
+        break;
+      }
+
+      // Slides by kind with named fields (v1.0.28): the layout fits the content, never the other way round.
+      case "build_slides": {
+        const tpl = resolveTemplate(rec.template) ?? DECK_TEMPLATES[0]!;
+        const entries = Array.isArray(rec.slides) ? rec.slides : [];
+        skipped.push(...skippedLines(rec.skip));
+        const built = entries.flatMap((entry, entryIndex) => {
+          const item = (entry && typeof entry === "object" ? entry : {}) as Record<string, unknown>;
+          const kind: SlideKind = SLIDE_KINDS.includes(item.kind as SlideKind) ? (item.kind as SlideKind) : "list";
+          const text = (key: string) => (typeof item[key] === "string" ? normalizeAiText(item[key]) : undefined);
+          const fields: SlideFields = {
+            ...(text("eyebrow") !== undefined ? { eyebrow: text("eyebrow")! } : {}),
+            ...(text("title") !== undefined ? { title: text("title")! } : {}),
+            ...(text("subtitle") !== undefined ? { subtitle: text("subtitle")! } : {}),
+            ...(text("body") !== undefined ? { body: text("body")! } : {}),
+            ...(text("text") !== undefined ? { text: text("text")! } : {}),
+            ...(text("reference") !== undefined ? { reference: text("reference")! } : {}),
+            ...(Array.isArray(item.items) ? { items: item.items.map((v) => normalizeAiText(String(v ?? ""))) } : {}),
+          };
+          const made = buildLayoutSlides(tpl.id, kind, fields, width, height, nextUid, fitTextElementToBox);
+          const cited = lineNumbers(item.from);
+          const group = `${nextUid("item")}-${entryIndex}`;
+          for (const slide of made) {
+            sources.set(slide.uid, cited);
+            groups.set(slide.uid, group);
+          }
+          return made;
+        });
+        if (built.length === 0) break;
+        const insertAt =
+          typeof rec.afterSlide === "number" && Number.isFinite(rec.afterSlide) && rec.replaceAll !== true
+            ? clamp(Math.round(rec.afterSlide), 0, slides.length)
+            : null;
+        if (insertAt === null) {
+          slides = built;
+          activeSlideIndex = 0;
+        } else {
+          slides = [...slides.slice(0, insertAt), ...built, ...slides.slice(insertAt)];
+          activeSlideIndex = insertAt;
+        }
+        templateId = tpl.id;
+        appliedCount += 1;
         break;
       }
 
@@ -1357,5 +1415,9 @@ export function applyAiPresentationOps(
     slides,
     activeSlideIndex,
     appliedCount,
+    templateId,
+    sources,
+    groups,
+    skipped,
   };
 }

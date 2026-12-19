@@ -29,7 +29,16 @@ import { cn, describeError } from "@renderer/lib/utils";
 import { toast } from "@renderer/lib/toast";
 import { holdUnsavedEditor, MAX_MINIMIZED_EDITORS, useUiStore } from "@renderer/stores/ui.store";
 import { applyAiPresentationOps, summarizeDeckForAi, summarizeDeckStyleForAi } from "@shared/ai-presentation-ops";
-import { AI_DEFAULT_MODEL, AI_MODELS, type AiModelId } from "@shared/types/ai";
+import { AI_DEFAULT_MODEL, AI_MODELS, type AiModelId, type AiReviewSlide } from "@shared/types/ai";
+import { missingOutlineLines, TEMPLATE_SAMPLE_TEXTS } from "@shared/template-layouts";
+import {
+  inOutlineOrder,
+  numberOutline,
+  outlineCoverage,
+  skippedLines,
+  type OutlineLine,
+  type SkippedLine,
+} from "@shared/outline-lines";
 import {
   buildEditableSlideFromTemplate,
   createEmptyBaseModel,
@@ -97,6 +106,37 @@ const GRADIENT_PRESETS: { label: string; color1: string; color2: string; angle: 
 ];
 
 let uidCounter = 1;
+/** The words of a slide worth comparing. */
+function slideWords(slide: EditableSlide): Set<string> {
+  return new Set(
+    slide.elements.flatMap((el) => (el.kind === "text" ? (el.text.toLowerCase().match(/\p{L}{3,}/gu) ?? []) : [])),
+  );
+}
+
+/** The deck without the slides added since `before` whose every word is already on one other slide. */
+function withoutRepeats(slides: readonly EditableSlide[], before: ReadonlySet<string>): EditableSlide[] {
+  return slides.filter((slide, index) => {
+    if (before.has(slide.uid)) return true;
+    const words = slideWords(slide);
+    if (words.size === 0) return true;
+    // Against what was there, or an earlier addition: two copies added at once keep the first.
+    return !slides.some(
+      (other, otherIndex) =>
+        otherIndex !== index &&
+        (before.has(other.uid) || otherIndex < index) &&
+        [...words].every((word) => slideWords(other).has(word)),
+    );
+  });
+}
+
+/** A build's outline books: its numbered lines, which slide shows which, and what was left out on purpose. */
+type OutlineBooks = {
+  lines: OutlineLine[];
+  sources: ReadonlyMap<string, readonly number[]>;
+  groups: ReadonlyMap<string, string>;
+  skipped: SkippedLine[];
+};
+
 function nextUid(prefix: string): string {
   uidCounter += 1;
   return `${prefix}-${Date.now()}-${uidCounter}`;
@@ -274,6 +314,10 @@ export function PresentationEditorModal({
   const [aiPanelOpen, setAiPanelOpen] = useState(false);
   const [aiPrompt, setAiPrompt] = useState("");
   const [aiBusy, setAiBusy] = useState(false);
+  /** The check after a build (owner, 2026-12-19): the slide being photographed for the AI to look at, and which. */
+  const [reviewShot, setReviewShot] = useState<{ slide: EditableSlide; step: number; of: number } | null>(null);
+  const [aiChecking, setAiChecking] = useState(false);
+  const reviewBoxRef = useRef<HTMLDivElement>(null);
   const [aiModelId, setAiModelId] = useState<AiModelId>(AI_DEFAULT_MODEL);
   const aiModelLabel = AI_MODELS.find((m) => m.id === aiModelId)?.label ?? aiModelId;
   const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
@@ -949,9 +993,209 @@ export function PresentationEditorModal({
     void api.ai.cancelPresentation().catch(() => undefined);
   }, [aiBusy]);
 
+  /**
+   * The check before a build reaches the deck (owner, 2026-12-19). First by rule: a box still holding a template's
+   * sample words is removed. Then each slide the build made or changed is drawn, photographed and sent with the app's
+   * measurements to the AI, which answers a checklist slide by slide and fixes what it found. A check that fails or
+   * times out never costs the build: the slides go in as built, and the panel says the check was skipped.
+   * `null` when the request was cancelled meanwhile.
+   */
+  const checkBuild = useCallback(
+    async (
+      outline: string,
+      before: readonly EditableSlide[],
+      built: { title: string; slides: EditableSlide[]; templateId: string | null },
+      W: number,
+      H: number,
+      reqSeq: number,
+      books: OutlineBooks | null,
+    ): Promise<{ slides: EditableSlide[]; note: string } | null> => {
+      // The numbered outline's books: which line is on which slide, kept up to date as the check adds slides.
+      const sources = new Map(books?.sources ?? []);
+      const groups = new Map(books?.groups ?? []);
+      const skipped = [...(books?.skipped ?? [])];
+      const ledger = (deck: readonly EditableSlide[]) =>
+        books ? outlineCoverage(books.lines, deck, sources, groups, skipped) : null;
+      const quote = (line: string) => `“${line.length > 48 ? `${line.slice(0, 45).trimEnd()}…` : line}”`;
+      const list = (items: string[]) => `${items.slice(0, 3).join(", ")}${items.length > 3 ? ` and ${items.length - 3} more` : ""}`;
+      /** What the books say is still owed, and what was left out on purpose, for the panel. */
+      const booksNote = (deck: readonly EditableSlide[]) => {
+        const books = ledger(deck);
+        if (!books) {
+          const still = missingOutlineLines(outline, deck);
+          return still.length === 0 ? "" : ` · not on any slide (fine if they're notes for you): ${list(still.map(quote))}`;
+        }
+        const missing = books.missing.map((line) => `L${line.n} ${quote(line.text)}`);
+        const left = skipped.map((entry) => `L${entry.line}${entry.why ? ` (${entry.why})` : ""}`);
+        return [
+          missing.length > 0 ? ` · not on any slide: ${list(missing)}` : "",
+          // Every one, never «and 2 more»: a section skipped by mistake (the announcements) must show (2026-12-19).
+          left.length > 0 ? ` · left out on purpose: ${left.join(", ")}` : "",
+        ].join("");
+      };
+      const old = new Map(before.map((slide) => [slide.uid, slide]));
+      let leftovers = 0;
+      let slides = built.slides.map((slide) => {
+        const previous = old.get(slide.uid);
+        const kept = new Set(previous?.elements.map((el) => el.id) ?? []);
+        const elements = slide.elements.filter((el) => {
+          const sample = el.kind === "text" && !kept.has(el.id) && TEMPLATE_SAMPLE_TEXTS.has(el.text.trim());
+          if (sample) leftovers += 1;
+          return !sample;
+        });
+        return elements.length === slide.elements.length ? slide : { ...slide, elements };
+      });
+      const changed = slides
+        .map((slide, index) => ({ slide, index }))
+        .filter(({ slide }) => JSON.stringify(old.get(slide.uid)?.elements) !== JSON.stringify(slide.elements))
+        .slice(0, 50);
+      const ruleNote = leftovers > 0 ? `removed ${leftovers} leftover sample ${leftovers === 1 ? "line" : "lines"}` : null;
+      const withRule = (note: string) => [ruleNote, note].filter(Boolean).join(" · ");
+      if (changed.length === 0) return { slides, note: withRule(booksNote(slides).replace(/^ · /, "")) };
+
+      setAiChecking(true);
+      try {
+        const summaries = summarizeDeckForAi(built.title, slides, 0, W, H);
+        const shots: AiReviewSlide[] = [];
+        for (const [step, { slide, index }] of changed.entries()) {
+          setReviewShot({ slide, step: step + 1, of: changed.length });
+          // Drawn, its fonts and pictures in, before the window is photographed.
+          await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+          await document.fonts.ready;
+          await new Promise((resolve) => setTimeout(resolve, 150));
+          if (aiRequestSeqRef.current !== reqSeq) return null;
+          const box = reviewBoxRef.current?.getBoundingClientRect();
+          if (!box) throw new Error("The slides could not be drawn for the check.");
+          const image = await api.ai.captureRegion({ x: box.left, y: box.top, width: box.width, height: box.height, outWidth: 768 });
+          const summary = summaries[index]!;
+          const facts = [
+            `Background: ${summary.background}`,
+            ...summary.elements.map((el) => {
+              const geo = `${el.xPct},${el.yPct} ${el.wPct}x${el.hPct}`;
+              if (el.kind === "text") {
+                const small = (el.fontSize ?? 24) < 18 ? " [SMALL]" : "";
+                return `id=${JSON.stringify(el.id)} text ${geo} ${el.fontSize ?? 24}pt${small} ${el.color ?? ""} ${JSON.stringify(el.text ?? "")}`;
+              }
+              if (el.kind === "shape") return `id=${JSON.stringify(el.id)} ${el.shapeKind ?? "shape"} ${geo}${el.fillColor ? ` fill=${el.fillColor}` : ""}`;
+              return `id=${JSON.stringify(el.id)} image ${geo}`;
+            }),
+          ].join("\n");
+          shots.push({ slide: index + 1, image, facts });
+        }
+        setReviewShot(null);
+        if (aiRequestSeqRef.current !== reqSeq) return null;
+
+        const review = await api.ai.reviewPresentation({
+          outline,
+          deckTitle: built.title,
+          slides: shots,
+          ...(() => {
+            const books = ledger(slides);
+            if (!books) return { missing: missingOutlineLines(outline, slides) };
+            return {
+              missing: books.missing.map((line) => `L${line.n}: ${line.text}`),
+              twice: books.twice.map((entry) => `L${entry.line.n} on slides ${entry.slides.join(" and ")}: ${entry.line.text}`),
+              uncited: books.uncited,
+            };
+          })(),
+          template: built.templateId,
+        });
+        if (aiRequestSeqRef.current !== reqSeq) return null;
+        // What the reviewer adds goes after a slide, never in place of the deck.
+        const fixes = review.ops.map((op) =>
+          op && typeof op === "object" && (op as { op?: unknown }).op === "build_slides"
+            ? {
+                ...op,
+                replaceAll: false,
+                afterSlide:
+                  typeof (op as { afterSlide?: unknown }).afterSlide === "number" ? (op as { afterSlide: number }).afterSlide : slides.length,
+                template: (op as { template?: unknown }).template ?? built.templateId ?? undefined,
+              }
+            : op,
+        );
+        const found = review.verdicts.filter((verdict) => !verdict.ok);
+        let fixedNote = "";
+        if (fixes.length > 0) {
+          const applied = applyAiPresentationOps(slides, built.title, W, H, fixes, nextUid);
+          // A slide the check added that only repeats words already on another slide goes (2026-12-19: asked for a
+          // missing title line, it added the title slide again).
+          const kept = withoutRepeats(applied.slides, new Set(slides.map((slide) => slide.uid)));
+          const dropped = applied.slides.length - kept.length;
+          const fixed = { ...applied, slides: kept, appliedCount: applied.appliedCount - (dropped > 0 ? 1 : 0) };
+          if (fixed.appliedCount > 0) {
+            for (const [uid, lines] of fixed.sources) sources.set(uid, lines);
+            for (const [uid, group] of fixed.groups) groups.set(uid, group);
+            skipped.push(...fixed.skipped);
+            // What the check added goes where its lines are in the outline, wherever it was put.
+            slides = books ? inOutlineOrder(fixed.slides, sources) : fixed.slides;
+            fixedNote = `, fixed ${fixed.appliedCount} ${fixed.appliedCount === 1 ? "thing" : "things"}`;
+          }
+        }
+        const okCount = shots.length - found.length;
+
+        // Lines still on no slide after the check (2026-12-19: told exactly which, it passed them anyway): one more
+        // request whose only job is those lines, its slides put in outline order and a repeat of another slide dropped.
+        let addedNote = "";
+        const owed = ledger(slides)?.missing ?? [];
+        if (owed.length > 0) {
+          const ask = [
+            "ADD THE MISSING OUTLINE LINES. This deck was built from a numbered outline, and these lines are on no slide:",
+            ...owed.map((line) => `L${line.n}: ${line.text}`),
+            "",
+            `Add them with ONE build_slides op${built.templateId ? ` using template "${built.templateId}"` : ""}: a "scripture" slide for a Bible verse (its text and reference), otherwise a "list", "cards" or "section" slide titled in the outline's own words. Give every slide "from" with its line numbers. Do not change, move or repeat any other slide. A line that is only a reminder to the preacher or the team goes in the op's "skip" with why.`,
+          ].join("\n");
+          try {
+            const fill = await api.ai.generatePresentation({
+              prompt: ask,
+              deckTitle: built.title,
+              activeSlideIndex: 1,
+              activeTemplateId: built.templateId,
+              slidesSummary: summarizeDeckForAi(built.title, slides, 0, W, H),
+            });
+            if (aiRequestSeqRef.current !== reqSeq) return null;
+            const ops = fill.refused
+              ? []
+              : fill.ops.map((op) =>
+                  op && typeof op === "object" && (op as { op?: unknown }).op === "build_slides"
+                    ? { ...op, replaceAll: false, afterSlide: slides.length, template: (op as { template?: unknown }).template ?? built.templateId ?? undefined }
+                    : null,
+                ).filter((op) => op !== null);
+            if (ops.length > 0) {
+              const added = applyAiPresentationOps(slides, built.title, W, H, ops, nextUid);
+              for (const [uid, lines] of added.sources) sources.set(uid, lines);
+              for (const [uid, group] of added.groups) groups.set(uid, group);
+              skipped.push(...added.skipped, ...skippedLines(fill.skip));
+              const kept = withoutRepeats(added.slides, new Set(slides.map((slide) => slide.uid)));
+              const count = kept.length - slides.length;
+              slides = books ? inOutlineOrder(kept, sources) : kept;
+              if (count > 0) addedNote = `, added ${count} ${count === 1 ? "slide" : "slides"} for missing lines`;
+            }
+          } catch {
+            // The lines stay named in the panel.
+          }
+        }
+        return {
+          slides,
+          note: withRule(
+            `checked ${shots.length} ${shots.length === 1 ? "slide" : "slides"}: ${okCount} looked right${fixedNote}${addedNote}${booksNote(slides)}`,
+          ),
+        };
+      } catch (err) {
+        if (aiRequestSeqRef.current !== reqSeq) return null;
+        return { slides, note: withRule(`check skipped (${describeError(err, "no answer")})${booksNote(slides)}`) };
+      } finally {
+        setReviewShot(null);
+        setAiChecking(false);
+      }
+    },
+    [],
+  );
+
   const handleAiGenerate = useCallback(async () => {
     const prompt = aiPrompt.trim();
     if (!prompt || aiBusy || loading || loadError) return;
+    // An outline goes with its lines numbered, so each slide says which it shows (`outline-lines.ts`).
+    const numbered = numberOutline(prompt);
     const reqSeq = ++aiRequestSeqRef.current;
     setAiBusy(true);
     setAiFeedback(null);
@@ -961,7 +1205,7 @@ export function PresentationEditorModal({
       const snapW = stateRef.current.deckWidth;
       const snapH = stateRef.current.deckHeight;
       const res = await api.ai.generatePresentation({
-        prompt,
+        prompt: numbered.text,
         deckTitle: snapTitle,
         activeSlideIndex: stateRef.current.activeSlideIdx + 1,
         activeTemplateId,
@@ -984,12 +1228,31 @@ export function PresentationEditorModal({
         return;
       }
 
+      const books: OutlineBooks | null = numbered.isOutline
+        ? { lines: numbered.lines, sources: applied.sources, groups: applied.groups, skipped: [...applied.skipped, ...skippedLines(res.skip)] }
+        : null;
+      const checked = await checkBuild(
+        prompt,
+        snapSlides,
+        {
+          ...applied,
+          slides: books ? inOutlineOrder(applied.slides, books.sources) : applied.slides,
+          templateId: applied.templateId ?? activeTemplateId,
+        },
+        snapW,
+        snapH,
+        reqSeq,
+        books,
+      );
+      if (checked === null || aiRequestSeqRef.current !== reqSeq) return;
+
       pushHistory({ title: snapTitle, slides: snapSlides });
       if (currentAssetId === null && applied.title.trim()) {
         setTitle(applied.title);
       }
-      setSlides(applied.slides);
-      setActiveSlideIdx(applied.activeSlideIndex);
+      if (applied.templateId) setActiveTemplateId(applied.templateId);
+      setSlides(checked.slides);
+      setActiveSlideIdx(Math.min(applied.activeSlideIndex, Math.max(0, checked.slides.length - 1)));
       setSelectedElId(null);
       setEditingTextId(null);
       setDirty(true);
@@ -1000,7 +1263,7 @@ export function PresentationEditorModal({
           ? ` (via ${usedModelLabel} — ${res.fallbackReason})`
           : ` (via ${usedModelLabel})`
         : "";
-      const summary = `${res.message}${viaBackup}`;
+      const summary = `${res.message}${viaBackup}${checked.note ? ` · ${checked.note.charAt(0).toUpperCase()}${checked.note.slice(1)}` : ""}`;
       setAiFeedback({ tone: "success", text: summary });
       toast.success(summary);
     } catch (err) {
@@ -1014,7 +1277,7 @@ export function PresentationEditorModal({
         setAiBusy(false);
       }
     }
-  }, [activeTemplateId, aiBusy, aiPrompt, currentAssetId, loadError, loading, pushHistory]);
+  }, [activeTemplateId, aiBusy, aiPrompt, checkBuild, currentAssetId, loadError, loading, pushHistory]);
 
   const performSave = useCallback(
     async (saveAsCopy = false): Promise<boolean> => {
@@ -1582,18 +1845,6 @@ export function PresentationEditorModal({
                         >
                           Outline (current template)
                         </Button>
-                        <Button
-                          data-testid="ppt-ai-chip-duplicate"
-                          onClick={() =>
-                            setAiPrompt(
-                              `Duplicate slide ${activeSlideIdx + 1} to keep its exact design, colors, and fonts, replace its existing text (leaving no old or overlapping text behind) with `,
-                            )
-                          }
-                          size="xs"
-                          variant="ghost"
-                        >
-                          Duplicate & edit
-                        </Button>
                         <IconButton
                           aria-label="Close AI Builder"
                           onClick={() => setAiPanelOpen(false)}
@@ -1670,7 +1921,7 @@ export function PresentationEditorModal({
                           data-testid="ppt-ai-submit"
                           disabled={aiBusy || !aiPrompt.trim()}
                           loading={aiBusy}
-                          loadingLabel="Thinking…"
+                          loadingLabel={aiChecking ? "Checking slides…" : "Thinking…"}
                           onClick={() => void handleAiGenerate()}
                           size="sm"
                           variant="primary"
@@ -2743,6 +2994,35 @@ export function PresentationEditorModal({
               </Inspector>
             </div>
           )}
+          {/* The check's camera (owner, 2026-12-19): each slide the AI just built, drawn large on top of the editor
+              while it is photographed for the AI to look at. The operator sees what is being checked. */}
+          {reviewShot ? (
+            <div
+              aria-live="polite"
+              className="fixed inset-0 z-[300] flex flex-col items-center justify-center gap-3 bg-background"
+              data-testid="ppt-ai-review"
+            >
+              <span className="text-sm font-semibold text-foreground">
+                Checking slide {reviewShot.step} of {reviewShot.of}…
+              </span>
+              <div
+                className="w-[min(768px,90vw)] overflow-hidden"
+                ref={reviewBoxRef}
+                style={{ aspectRatio: `${deckWidth} / ${deckHeight}` }}
+              >
+                <SlideCanvas
+                  deckHeight={deckHeight}
+                  deckId={deckId}
+                  deckWidth={deckWidth}
+                  editingTextId={null}
+                  interactive={false}
+                  selectedElementId={null}
+                  slide={reviewShot.slide}
+                />
+              </div>
+              <span className="text-xs text-muted-foreground">The AI looks at each new slide before it goes into your deck.</span>
+            </div>
+          ) : null}
         </div>
       </Modal>
 

@@ -59,6 +59,9 @@ describe("AltPresenter requirements", () => {
       const hits = repo.search(seeded!.versionId, "light");
       expect(hits.length).toBeGreaterThan(0);
       expect(hits[0]?.bookName).toBe("Genesis");
+
+      // Cleanup's dictionary (v1.0.28): a word a Bible writes is known, any case; anything else is not.
+      expect(repo.knownWords(["God", "LIGHT", "luv", "Dog\"", ""]).sort()).toEqual(["god", "light"]);
     } finally {
       sqlite.close();
     }
@@ -89,7 +92,7 @@ describe("AltPresenter requirements", () => {
       };
     };
     expect(pkg.name).toBe("altpresenter");
-    expect(pkg.version).toBe("1.0.27");
+    expect(pkg.version).toBe("1.0.28");
     expect(pkg.author).toBe("Jall Fiel");
     expect(pkg.license).toBe("GPL-3.0-or-later");
     expect(pkg.homepage).toBe("https://github.com/funnyoldmonkey/altpresenter#readme");

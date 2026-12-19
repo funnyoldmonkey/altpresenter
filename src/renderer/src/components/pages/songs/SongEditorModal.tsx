@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { EDITOR_KEYS } from "@renderer/stores/ui.store";
 import { useI18n } from "@renderer/lib/i18n/i18n-provider";
 import { ConfirmModal } from "@renderer/components/shared/modal";
+import { api } from "@renderer/lib/api";
+import { cleanupLyrics, joinCandidates, type CleanupReport } from "@shared/song-cleanup";
 import { EditorScreen, useEditorDraft } from "@renderer/components/shared/editor-screen";
 import { OutputView } from "@renderer/components/shared/output-view";
 import { SongSlideGrid } from "@renderer/components/shared/song-slide-grid";
@@ -112,6 +114,9 @@ export function SongEditorModal({ initialDraft = null, minimizeKey = EDITOR_KEYS
   const shownRef = useRef(0);
   const lyricsRef = useRef<HTMLTextAreaElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
+  /** The lyrics before and after the last Cleanup: Ctrl+Z puts `before` back while the lyrics are still `after`. */
+  const cleanupUndoRef = useRef<{ before: string; after: string } | null>(null);
+  const [cleaning, setCleaning] = useState(false);
 
   // Opening loads the song asked for, once — never again under the operator's typing.
   useEffect(() => {
@@ -127,6 +132,7 @@ export function SongEditorModal({ initialDraft = null, minimizeKey = EDITOR_KEYS
     setCaret(null);
     setPendingDiscard(null);
     setDeleting(null);
+    cleanupUndoRef.current = null;
     // A new song is named first (2026-11-05 review: the caret went to the
     // lyrics and the empty title read as a heading). On the next frame, so it
     // lands after the dialog has put its own first focus.
@@ -230,6 +236,56 @@ export function SongEditorModal({ initialDraft = null, minimizeKey = EDITOR_KEYS
   function replaceDraft(next: SongDraft) {
     setDraft(next);
     setCaret(null);
+  }
+
+  /** What Cleanup did, in one toast line. */
+  function cleanupSummary(report: CleanupReport): string {
+    const parts = [
+      ...(report.punctuation > 0 ? [t("songs.cleanup.punctuation", { count: report.punctuation })] : []),
+      ...(report.notes > 0 ? [t("songs.cleanup.notes", { count: report.notes })] : []),
+      ...(report.joined.length > 0 ? [t("songs.cleanup.joined", { count: report.joined.length })] : []),
+      ...(report.emptySections.length > 0
+        ? [t("songs.cleanup.empty", { count: report.emptySections.length, sections: report.emptySections.join(", ") })]
+        : []),
+    ];
+    return `${t("songs.cleanup.done")} ${parts.join(" · ")}`;
+  }
+
+  /** Cleanup (owner, 2026-12-19): by rule, no AI. The split words' joined forms are looked up in the installed Bibles
+   *  first; the draft changes, nothing is saved, and one Ctrl+Z undoes it. */
+  async function handleCleanup() {
+    const lyrics = draftRef.current.lyrics;
+    const words = joinCandidates(lyrics);
+    setCleaning(true);
+    let known: string[] = [];
+    try {
+      known = words.length > 0 ? await api.bible.knownWords(words) : [];
+    } catch {
+      // No Bible to ask: split words stay split, the rest is cleaned.
+    } finally {
+      setCleaning(false);
+    }
+    // Typed on while the Bibles answered: clean what is there now, never put back what was typed over.
+    const current = draftRef.current;
+    const result = cleanupLyrics(current.lyrics, locale, known);
+    if (!result.changed) {
+      toast.info(t("songs.cleanup.nothing"));
+      return;
+    }
+    cleanupUndoRef.current = { before: current.lyrics, after: result.lyrics };
+    replaceDraft({ ...current, lyrics: result.lyrics });
+    toast.success(cleanupSummary(result.report));
+  }
+
+  /** Ctrl+Z right after Cleanup puts the lyrics back as they were. */
+  function undoCleanup(event: React.KeyboardEvent<HTMLTextAreaElement>) {
+    const undo = cleanupUndoRef.current;
+    if (!undo || !(event.ctrlKey || event.metaKey) || event.shiftKey || event.key.toLowerCase() !== "z") return;
+    cleanupUndoRef.current = null;
+    if (draftRef.current.lyrics !== undo.after) return;
+    event.preventDefault();
+    replaceDraft({ ...draftRef.current, lyrics: undo.before });
+    toast.info(t("songs.cleanup.undone"));
   }
 
   function selectSlide(index: number) {
@@ -488,6 +544,16 @@ export function SongEditorModal({ initialDraft = null, minimizeKey = EDITOR_KEYS
               {t("songs.groups.lyrics")}
             </Title>
             <Button
+              data-testid="song-cleanup"
+              disabled={draft.lyrics.trim() === "" || cleaning}
+              onClick={() => void handleCleanup()}
+              size="xs"
+              title={t("songs.cleanup.hint")}
+              variant="outline"
+            >
+              {t("songs.cleanup.button")}
+            </Button>
+            <Button
               disabled={parsed.sections.length === 0}
               onClick={() => replaceDraft(withHeadersWritten(draft, parsed, locale))}
               size="xs"
@@ -504,6 +570,7 @@ export function SongEditorModal({ initialDraft = null, minimizeKey = EDITOR_KEYS
               patch({ lyrics: e.target.value });
               setCaret(e.target.selectionStart);
             }}
+            onKeyDown={undoCleanup}
             onSelect={(e) => setCaret(e.currentTarget.selectionStart)}
             placeholder={t("songs.lyricsPlaceholder")}
             ref={lyricsRef}

@@ -216,6 +216,25 @@ export class BibleRepo {
     };
   }
 
+  /**
+   * Which of `words` some installed Bible has (any version, any case, accents aside): the song editor's Cleanup
+   * dictionary (owner, 2026-12-19). A word split for a chord change (`Je - sus`) is joined only when the joined word is
+   * one a Bible writes, so `Spirit-filled` and `Lord - You` stay apart.
+   */
+  knownWords(words: readonly string[]): string[] {
+    const stmt = this.sqlite.prepare(`SELECT 1 FROM bible_verses_fts WHERE bible_verses_fts MATCH ? LIMIT 1`);
+    const known: string[] = [];
+    for (const word of new Set(words.map((w) => w.toLowerCase()))) {
+      if (!/^[\p{L}\p{N}]{1,40}$/u.test(word)) continue;
+      try {
+        if (stmt.get(`"${word}"`) !== undefined) known.push(word);
+      } catch {
+        // Not a query FTS5 reads: not a word it has.
+      }
+    }
+    return known;
+  }
+
   search(versionId: number, query: string, limit = 100): BibleSearchHit[] {
     const ftsQuery = toFtsQuery(query, 3);
     if (!ftsQuery) return [];

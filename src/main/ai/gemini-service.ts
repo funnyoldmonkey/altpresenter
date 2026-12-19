@@ -1,4 +1,5 @@
 import { DECK_TEMPLATES } from "@shared/deck-templates";
+import { describeTemplateLayouts } from "@shared/template-layouts";
 import {
   AI_MODELS,
   getFallbackAiModel,
@@ -6,6 +7,9 @@ import {
   type AiPresentationOp,
   type AiPresentationRequest,
   type AiPresentationResponse,
+  type AiReviewRequest,
+  type AiReviewResponse,
+  type AiReviewVerdict,
   type AiTestResult,
 } from "@shared/types/ai";
 
@@ -14,12 +18,11 @@ const TOTAL_GENERATE_TIMEOUT_MS = 120_000;
 const PER_ATTEMPT_TIMEOUT_MS = 45_000;
 const RETRY_DELAY_MS = 1_000;
 const TEST_TIMEOUT_MS = 20_000;
+const REVIEW_TOTAL_TIMEOUT_MS = 150_000;
+const REVIEW_PER_ATTEMPT_TIMEOUT_MS = 90_000;
 
 export type FetchLike = typeof fetch;
 
-function buildTemplateCatalogSummary(): string {
-  return DECK_TEMPLATES.map((t) => `${t.id} (${t.category}): ${t.tagline}`).join("\n");
-}
 
 export function buildPresentationSystemPrompt(): string {
   return `You are AltPresenter Slide Builder — a church presentation designer for 16:9 widescreen slides.
@@ -40,15 +43,21 @@ COORDINATES & SIZING:
   - NEVER cram long passages or paragraphs into one text box where lines get cut off. Split long Scripture verses or dense sermon points across multiple consecutive slides (e.g., "(1/2)", "(2/2)"), or use smaller fontSize (e.g., 16–20pt) and generous box height h.
   - Keep strong text-to-background contrast and zero overlapping text or shapes.
 
-${DECK_TEMPLATES.length} BUILT-IN TEMPLATES (each has 3 styled slides: "intro", "body", "conclusion"):
-${buildTemplateCatalogSummary()}
+${DECK_TEMPLATES.length} BUILT-IN TEMPLATES — what each one's slides hold ("label" = small caps line above the title):
+${describeTemplateLayouts()}
 
 TOOLS ("op" actions executed sequentially; slideIndex & afterSlide are 1-based):
 1. {"op":"set_title","title":string}
-2. {"op":"use_template","template":id,"replaceAll"?:bool,"clearText"?:bool,"slides"?:[{"role":"intro"|"body"|"conclusion","texts":[string,...]}]}
-   - Best starting tool! ReplaceAll defaults true. In "slides", pass exact slides you need in order (e.g. 1 intro + N body + 1 conclusion). Put each slide's strings in "texts" (e.g. [title, subtitle] or [eyebrow, heading, bodyBullets]); unused template placeholder text boxes are removed automatically while keeping all template shapes/bars/backgrounds.
-3. {"op":"insert_template_slide","template":id,"role":"intro"|"body"|"conclusion","afterSlide"?:number,"texts"?:[string,...],"clearText"?:bool}
-   - Inserts one styled template slide at afterSlide (or end) without wiping existing slides.
+2. {"op":"build_slides","template":id,"replaceAll"?:bool,"afterSlide"?:number,"slides":[SLIDE,...]} — THE tool for template slides. Without afterSlide (or replaceAll:true) it replaces the deck; with afterSlide it inserts there. Each SLIDE is one of:
+   {"kind":"intro","eyebrow"?:str,"title":str,"subtitle"?:str}            — opening: series/date label, sermon title, passage or speaker
+   {"kind":"section","eyebrow"?:str,"title":str}                          — a part's title alone ("Point 2", "Response")
+   {"kind":"list","eyebrow"?:str,"title":str,"items":[str,...]}           — a heading and short lines in one box
+   {"kind":"cards","eyebrow"?:str,"title":str,"items":[str,...]}          — parallel points, one per card; "HEADING\n\ndetail" reads well in a card
+   {"kind":"scripture","eyebrow"?:str,"text":str,"reference":str}         — a verse, centred, its reference under it
+   {"kind":"conclusion","eyebrow"?:str,"title":str,"subtitle"?:str}       — the closing statement and its reference or call to action
+   With a numbered OUTLINE, every SLIDE also has "from":[line numbers it shows, e.g. 12,13], and the op has "skip":[{"line":4,"why":"note to the preacher"},...]. EVERY outline line is either in some slide's "from" or in "skip" — never neither.
+   The app fits the layout to the content: unused boxes vanish WITH their cards/panels; fewer points than the template's cards are re-spaced to fill the space (one point = one full-width card); more points continue on another slide of the same layout; a list too long is split. So send each field only when it has real content — never placeholder or filler text — and never pad points to match a card count.
+3. (Older) {"op":"use_template",...} and {"op":"insert_template_slide",...} still work, but use build_slides.
 4. {"op":"add_slide","afterSlide"?:number,"bg"?:{"kind":"solid","color":"#HEX"}|{"kind":"gradient","color1":"#HEX","color2":"#HEX","angle":number}}
 5. {"op":"duplicate_slide","slideIndex":number,"afterSlide"?:number,"texts"?:[string,...],"clearText"?:bool}
    - Clones an existing slide's exact background, shapes, fonts, colors, and layout. Passing "texts" atomically replaces the existing text slots cleanly and removes unused old text boxes (zero leftover/overlapping text). Use this when asked to copy/keep a slide's design and put new content on it.
@@ -65,8 +74,15 @@ TOOLS ("op" actions executed sequentially; slideIndex & afterSlide are 1-based):
 15. {"op":"align_element","slideIndex":number,"elementId":string,"align":"left"|"center"|"right"|"top"|"middle"|"bottom"}
 
 WORKFLOW TIPS:
-- Sermon outline (auto template): set_title + use_template choosing a fitting template, with "slides" containing intro + 1 body slide per main point/scripture (split long points across 2 body slides!) + conclusion.
-- Keep current template: if ActiveTemplate is set (not "none"), call use_template with that exact template ID (or insert_template_slide); if ActiveTemplate is "none", preserve the existing deck's style via duplicate_slide + "texts" (or update_text).
+- Sermon outline: set_title + build_slides with a template whose look AND layouts suit the outline: intro, then for each main point a "section", "list" or "cards" slide (cards for 2–4 parallel points; a template with N cards side by side suits N parallel points), a "scripture" slide for every verse quoted (one verse or short passage per slide; long passages over several scripture slides), and a conclusion.
+- Pick the kind by the content, not by the template: a verse is "scripture" even on a card template; parallel items (anything the outline calls "side by side", or 2–6 short items that each have a name and a short line) are "cards" on any template — the app draws them as cards even on a one-box template.
+- NOTHING IN THE OUTLINE IS LEFT OUT: every point, sub-point, verse, quote, testimony, response, announcement and closing line appears on some slide, in the outline's order. Never shorten a verse or a quote with "..." or a summary: when it is long, continue it on the next "scripture" slide (about 45 words a slide), each slide with the reference of the verses it shows.
+- "reference" holds ONLY a Bible reference (John 3:16) or the name of who said a quote. Never a series name, a theme, or a second sentence. A quote with no author is a "scripture" slide with no reference.
+- A benediction, sending or last line is its own "conclusion" slide after the last verse — never added to another slide's reference.
+- NUMBERED OUTLINE: the app checks your "from" and "skip" against every line and puts the slides in outline order by their "from". Cite honestly: a line in "from" must really be on that slide; a line you merge into another slide is cited by that slide. "skip" is only for reminders to the preacher or the team — never for content you ran out of room for (make another slide instead).
+- Outlines are notes. Reminders to the preacher or the team ("keep short", "ask Ana first", "worship team come up", "altar call", timings) are NOT slides. A cue for a story or illustration ("open w/ story about my dad") is at most a "section" slide with a title from the outline's own words — never bullets you made up.
+- NEVER INVENT: every line on a slide comes from the outline (tidied, not rewritten). No greetings, wishes, extra bullets or summaries that are not there; do not split one line into several to fill a slide.
+- Keep current template: if ActiveTemplate is set (not "none"), build_slides with that exact template ID (afterSlide to add, no afterSlide to rebuild); if ActiveTemplate is "none", preserve the existing deck's style via duplicate_slide + "texts" (or update_text).
 - DESIGN-LANGUAGE & ANTI-OVERLAP RULE: When editing an existing deck (especially ActiveTemplate=none), ALWAYS match DECK STYLE (light/dark polarity, background, fontFamily, text colors, accents). NEVER place light/white text on a light background or dark text on a dark background, and NEVER switch to an unrelated template unless explicitly asked to restyle. Never call add_text on top of existing text without replacing/deleting the old text boxes first.`;
 }
 
@@ -173,9 +189,13 @@ class GeminiHttpError extends Error {
   }
 }
 
+/** A request's user turn: text, or text with pictures (the review step's slides). */
+export type GeminiUserContent = string | GeminiPart[];
+export type GeminiPart = { text: string } | { inline_data: { mime_type: string; data: string } };
+
 function buildGeminiBody(
   systemPrompt: string,
-  userPrompt: string,
+  userPrompt: GeminiUserContent,
   opts: {
     temperature: number;
     maxOutputTokens: number;
@@ -192,7 +212,7 @@ function buildGeminiBody(
   }
   return {
     systemInstruction: { parts: [{ text: systemPrompt }] },
-    contents: [{ role: "user", parts: [{ text: userPrompt }] }],
+    contents: [{ role: "user", parts: typeof userPrompt === "string" ? [{ text: userPrompt }] : userPrompt }],
     generationConfig,
   };
 }
@@ -292,7 +312,7 @@ export async function runSingleGeminiCompletion(
   apiKey: string,
   model: AiModelId,
   systemPrompt: string,
-  userPrompt: string,
+  userPrompt: GeminiUserContent,
   opts: {
     temperature: number;
     maxOutputTokens: number;
@@ -457,6 +477,148 @@ export async function generatePresentationWithGemini(
     };
   }
 
+  const { response, parsed } = await runGeminiOps(
+    apiKeys,
+    primaryModel,
+    buildPresentationSystemPrompt(),
+    formatDeckContext(req),
+    usingCustomKey,
+    fetchOrOptions,
+    {
+      t0,
+      refusedMessage: "I can only help create or edit presentations in AltPresenter.",
+      doneMessage: "Updated presentation slides.",
+      emptyOpsError: "returned no slide operations",
+      allowEmptyOps: false,
+    },
+  );
+  // «skip» written beside the ops instead of in build_slides is the same list.
+  return parsed.skip === undefined ? response : { ...response, skip: parsed.skip };
+}
+
+/**
+ * The AI Builder's check (owner, 2026-12-19): the slides it just built, seen as pictures with the app's own
+ * measurements, before they reach the deck. A checklist slide by slide, not «anything wrong?»: a Lite model asked
+ * that glances and says yes.
+ */
+export function buildReviewSystemPrompt(): string {
+  return `You are AltPresenter Slide Reviewer. You are shown slides that were JUST BUILT for a church presentation, as pictures, each with FACTS the app measured, plus the outline they were built from. Your job is to find what is wrong and fix it before the congregation sees it.
+
+Go through EVERY slide, one by one, and answer all six checks for it before deciding:
+1. LEFTOVERS — Is any box holding sample/placeholder text that is not from the outline (e.g. "SUNDAY SERIES", "Three Anchors for the Journey")? Is any box, card, panel or badge empty?
+2. FIT — Is any text cut off, running outside its box or off the slide, overlapping another text or shape, or too small to read from the back of a church (FACTS: body under 18pt, a title under 26pt)?
+3. PLACE — Is each thing in its proper box: the title in the title box, a verse with its reference under it, one point per card, no point split across two cards?
+4. CONTRAST — Can every text be read against what is behind it (no light on light, dark on dark, text over a busy area)?
+5. BALANCE — Is there a large empty area beside crammed text, or text crowded into one corner, when the space could be used?
+6. FAITHFUL — Is every point, verse, quote and line of the outline there exactly once? Start from the BOOKS below, which the app measured from the outline's numbered lines: MISSING lines are on no slide and were not skipped; TWICE lines are on two slides; UNCITED slides show no outline line (likely made up). Is anything on a slide that the outline does not say (an invented bullet, a greeting, a wish)? Is a note to the preacher or the team ("keep short", "worship team come up", "no one leaves unprayed for") shown as slide text? Names and Bible references spelled as in the outline?
+
+The FACTS are exact; the pictures are small. Trust the FACTS for sizes and text, the picture for how it looks.
+A slide is "ok" only when all six checks pass. Do not mark everything ok to be done: if you found nothing, look again at checks 1, 2 and 6.
+
+OUTPUT — one JSON object only:
+{"slides":[{"slide":n,"ok":true|false,"problems":["short description",...]}],"message":"one short sentence","ops":[...]}
+- One entry per slide shown, using its slide number. "problems" is [] only when ok is true.
+- "ops" fix the problems ([] when every slide is ok). Prefer the smallest fix. Slide numbers and element ids are the ones in FACTS.
+
+TOOLS (x, y, w, h in 0..100 % of the slide):
+- {"op":"update_text","slideIndex":n,"elementId":id,"text"?:str,"fontSize"?:n,"x"?:n,"y"?:n,"w"?:n,"h"?:n,"color"?:"#HEX","align"?:"l"|"ctr"|"r","valign"?:"t"|"ctr"|"b"}
+- {"op":"delete_element","slideIndex":n,"elementId":id}
+- {"op":"update_shape","slideIndex":n,"elementId":id,"x"?:n,"y"?:n,"w"?:n,"h"?:n,"fillColor"?:"#HEX"|null}
+- {"op":"set_background","slideIndex":n,"bg":{"kind":"solid","color":"#HEX"}}
+- {"op":"duplicate_slide","slideIndex":n,"afterSlide"?:n,"texts"?:[str,...]} — e.g. to move overflow onto a new slide of the same look
+- {"op":"delete_slide","slideIndex":n}
+- {"op":"build_slides","template":TEMPLATE,"afterSlide":n,"slides":[{"kind":"list"|"cards"|"scripture"|"section"|"conclusion",...}]} — adds slides after slide n in the deck's template (kinds and fields as the Slide Builder's: title, items, text, reference, subtitle). Use it for MISSING content.
+
+MISSING lines: add each with build_slides, giving every new slide "from":[its line numbers] — the app places it in outline order by them, so afterSlide only needs to be roughly right. A line that is a reminder to the preacher or the team (timings, "keep short", "ask X first", "worship team come up", altar-call cues) stays out: put it in the op's "skip" with why.
+TWICE lines: often right — one outline line can hold a point AND a verse, each on its own slide. Act only when two slides really repeat the same words: then delete the repeat. UNCITED slides: delete them unless the outline really says what they show.`;
+}
+
+function verdictsOf(parsed: Record<string, unknown>, shown: readonly number[]): AiReviewVerdict[] {
+  const raw = Array.isArray(parsed.slides) ? parsed.slides : [];
+  const out: AiReviewVerdict[] = [];
+  for (const entry of raw) {
+    if (!entry || typeof entry !== "object") continue;
+    const rec = entry as Record<string, unknown>;
+    const slide = typeof rec.slide === "number" ? Math.round(rec.slide) : Number(rec.slide);
+    if (!shown.includes(slide)) continue;
+    const problems = Array.isArray(rec.problems) ? rec.problems.filter((p): p is string => typeof p === "string" && p.trim() !== "") : [];
+    out.push({ slide, ok: rec.ok === true && problems.length === 0, problems });
+  }
+  return out;
+}
+
+/** The check: one request with the slides' pictures and facts. Its ops are applied (and checked) by the editor. */
+export async function reviewPresentationWithGemini(
+  apiKeys: GeminiKeySet,
+  primaryModel: AiModelId,
+  req: AiReviewRequest,
+  usingCustomKey: boolean,
+  options: GeneratePresentationOptions = {},
+): Promise<AiReviewResponse> {
+  const t0 = Date.now();
+  const parts: GeminiPart[] = [
+    {
+      text: [
+        `DECK: ${JSON.stringify(req.deckTitle)}${req.template ? ` · TEMPLATE: ${req.template}` : ""} · ${req.slides.length} slide(s) to check`,
+        "",
+        "OUTLINE THE SLIDES WERE BUILT FROM:",
+        req.outline.trim(),
+        "",
+        "BOOKS (measured by the app):",
+        req.missing && req.missing.length > 0
+          ? `MISSING — on no slide (or cited by a slide that hardly shows it) and not skipped:\n${req.missing.map((line) => `- ${line}`).join("\n")}`
+          : "MISSING — none.",
+        req.twice && req.twice.length > 0 ? `TWICE:\n${req.twice.map((line) => `- ${line}`).join("\n")}` : "TWICE — none.",
+        req.uncited && req.uncited.length > 0 ? `UNCITED slides: ${req.uncited.join(", ")}` : "UNCITED — none.",
+        "",
+        "The slides follow, each as FACTS then its picture.",
+      ].join("\n"),
+    },
+    ...req.slides.flatMap((slide): GeminiPart[] => [
+      { text: `SLIDE ${slide.slide} — FACTS:\n${slide.facts}` },
+      { inline_data: { mime_type: "image/jpeg", data: slide.image } },
+    ]),
+  ];
+  // Up to 50 pictures: more time than a build gets, or a big check would always be skipped.
+  const reviewOptions: GeneratePresentationOptions = {
+    totalTimeoutMs: REVIEW_TOTAL_TIMEOUT_MS,
+    perAttemptTimeoutMs: REVIEW_PER_ATTEMPT_TIMEOUT_MS,
+    ...options,
+  };
+  const { response, parsed } = await runGeminiOps(apiKeys, primaryModel, buildReviewSystemPrompt(), parts, usingCustomKey, reviewOptions, {
+    t0,
+    refusedMessage: "The slides could not be checked.",
+    doneMessage: "Checked the slides.",
+    emptyOpsError: "returned no review",
+    allowEmptyOps: true,
+  });
+  return { ...response, verdicts: verdictsOf(parsed, req.slides.map((slide) => slide.slide)) };
+}
+
+/** What a JSON-ops request needs besides its prompts: the messages it falls back to, and whether an answer with no
+ *  ops is an answer (slides that need no fix) or a failure (slides asked for and none built). */
+type OpsRequestShape = {
+  t0: number;
+  refusedMessage: string;
+  doneMessage: string;
+  emptyOpsError: string;
+  allowEmptyOps: boolean;
+};
+
+/**
+ * One `{"refused","message","ops"}` request through the key and model rotation — the AI Builder's build and its review
+ * share it, so both get the same failover, timeouts and cancel. `parsed` is the whole answer, for fields of its own.
+ */
+async function runGeminiOps(
+  apiKeys: GeminiKeySet,
+  primaryModel: AiModelId,
+  systemPrompt: string,
+  userPrompt: GeminiUserContent,
+  usingCustomKey: boolean,
+  fetchOrOptions: FetchLike | GeneratePresentationOptions,
+  shape: OpsRequestShape,
+): Promise<{ response: AiPresentationResponse; parsed: Record<string, unknown> }> {
+  const { t0 } = shape;
   const opts: GeneratePresentationOptions =
     typeof fetchOrOptions === "function" ? { fetchImpl: fetchOrOptions } : fetchOrOptions;
   const fetchImpl = opts.fetchImpl ?? fetch;
@@ -470,8 +632,6 @@ export async function generatePresentationWithGemini(
   const rawBackup = typeof apiKeys === "string" ? "" : (apiKeys.backupKey?.trim() ?? "");
   const backupKey = rawBackup && rawBackup !== primaryKey ? rawBackup : "";
 
-  const systemPrompt = buildPresentationSystemPrompt();
-  const userPrompt = formatDeckContext(req);
   const fallbackModel = getFallbackAiModel(primaryModel);
 
   type AttemptStage = {
@@ -533,23 +693,26 @@ export async function generatePresentationWithGemini(
           typeof parsed.message === "string" && parsed.message.trim()
             ? parsed.message.trim()
             : refused
-              ? "I can only help create or edit presentations in AltPresenter."
-              : "Updated presentation slides.";
+              ? shape.refusedMessage
+              : shape.doneMessage;
         const ops = Array.isArray(parsed.ops) ? (parsed.ops as AiPresentationOp[]) : [];
 
-        if (!refused && ops.length === 0) {
-          throw new Error(`Model ${stage.model} returned no slide operations.`);
+        if (!refused && ops.length === 0 && !shape.allowEmptyOps) {
+          throw new Error(`Model ${stage.model} ${shape.emptyOpsError}.`);
         }
 
         return {
-          refused,
-          message,
-          ops: refused ? [] : ops,
-          modelUsed: stage.model,
-          actualModel: res.resolvedModel,
-          usedFallback: stage.isFallback,
-          ...(stage.isFallback && primaryErrorReason ? { fallbackReason: primaryErrorReason } : {}),
-          latencyMs: Date.now() - t0,
+          parsed,
+          response: {
+            refused,
+            message,
+            ops: refused ? [] : ops,
+            modelUsed: stage.model,
+            actualModel: res.resolvedModel,
+            usedFallback: stage.isFallback,
+            ...(stage.isFallback && primaryErrorReason ? { fallbackReason: primaryErrorReason } : {}),
+            latencyMs: Date.now() - t0,
+          },
         };
       } catch (err) {
         if (err instanceof CancelError) {

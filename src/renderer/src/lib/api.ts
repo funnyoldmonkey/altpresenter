@@ -30,7 +30,7 @@ import type { ChordSheetSave } from "@shared/types/team";
 import type { ImageDestination, ImageDownloadRequest } from "@shared/types/images";
 import type { MotionDownloadRequest } from "@shared/types/motion";
 import type { RemoteResponse, RemoteState } from "@shared/types/remote";
-import type { AiModelId, AiPresentationRequest } from "@shared/types/ai";
+import type { AiModelId, AiPresentationRequest, AiReviewRequest } from "@shared/types/ai";
 import type { DeckEditorSaveRequest } from "@shared/types/deck-editor";
 
 /** Thin per-domain facade over `invoke` — pure readability sugar in the
@@ -92,6 +92,7 @@ export const api = {
   bible: {
     versions: () => invoke("bible:versions", undefined),
     books: (versionId: number) => invoke("bible:books", { versionId }),
+    knownWords: (words: string[]) => invoke("bible:knownWords", { words }),
     chapter: (bookId: number, chapter: number) => invoke("bible:chapter", { bookId, chapter }),
     search: (versionId: number, query: string, limit?: number) =>
       invoke("bible:search", { versionId, query, ...(limit !== undefined ? { limit } : {}) }),
@@ -322,5 +323,8 @@ export const api = {
     openKeyPage: () => invoke("ai:openKeyPage", undefined),
     generatePresentation: (req: AiPresentationRequest) => invoke("ai:generatePresentation", req),
     cancelPresentation: () => invoke("ai:cancelPresentation", undefined),
+    reviewPresentation: (req: AiReviewRequest) => invoke("ai:reviewPresentation", req),
+    captureRegion: (rect: { x: number; y: number; width: number; height: number; outWidth: number }) =>
+      invoke("ai:captureRegion", rect),
   },
 };

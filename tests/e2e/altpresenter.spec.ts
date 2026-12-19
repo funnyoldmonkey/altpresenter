@@ -22,7 +22,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.27")).toBeVisible();
+  await expect(dialog.getByText("v1.0.28")).toBeVisible();
   await expect(dialog.getByText("Free and open-source, for every church.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -57,7 +57,7 @@ test.describe("Update checker", () => {
     "",
     "- **Even Faster Updates:** Upcoming improvement ready to download.",
     "",
-    "### `v1.0.27`",
+    "### `v1.0.28`",
     "",
     "**Auto-Scanned OpenRouter :free Models & Consistency Ranking**",
     "",
@@ -117,7 +117,7 @@ test.describe("Update checker", () => {
       "new",
     );
     await expect(changelogPanel.locator('[data-changelog-version="9.9.9"]')).toContainText("New");
-    await expect(changelogPanel.locator('[data-changelog-version="1.0.27"]')).toHaveAttribute(
+    await expect(changelogPanel.locator('[data-changelog-version="1.0.28"]')).toHaveAttribute(
       "data-changelog-status",
       "current",
     );
@@ -244,7 +244,7 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-    await expect(splash.getByText("v1.0.27")).toBeVisible();
+    await expect(splash.getByText("v1.0.28")).toBeVisible();
     await expect(splash.getByText("Live Projection")).toHaveCount(0);
     await expect(splash.getByText("Stage & NDI®")).toHaveCount(0);
     await expect(splash.getByText("Free and open-source, for every church.")).toBeVisible();
@@ -2619,7 +2619,7 @@ test.describe("v1.0.21 & v1.0.22: 50 Presentation Templates, Shapes, Lines, Grad
     await expect(editor.getByTestId("ppt-editor-ai-btn")).toHaveCount(0);
     await expect(aiPanel.getByTestId("ppt-ai-chip-auto")).toHaveText("Outline (auto template)");
     await expect(aiPanel.getByTestId("ppt-ai-chip-current")).toHaveText("Outline (current template)");
-    await expect(aiPanel.getByTestId("ppt-ai-chip-duplicate")).toHaveText("Duplicate & edit");
+    await expect(aiPanel.getByTestId("ppt-ai-chip-duplicate")).toHaveCount(0);
     await expect(aiPanel.getByRole("button", { name: "Closing slide" })).toHaveCount(0);
 
     const aiPromptBox = aiPanel.getByTestId("ppt-ai-prompt");
@@ -3538,3 +3538,150 @@ test.describe("v1.0.27: playlists, Worship Team chords", () => {
     await expect(phone.getByText("This phone is not paired")).toBeVisible();
   });
 });
+
+test.describe("v1.0.28: Cleanup in the song editor", () => {
+  test("Cleanup removes punctuation, notes and empty headers and joins split words; Ctrl+Z puts it back", async ({ app }) => {
+    const { control } = app;
+    await control.getByRole("tab", { name: "Songs" }).click();
+    const songsPanel = control.getByRole("tabpanel", { name: "Songs" });
+    await songsPanel.getByRole("button", { name: "New song" }).click();
+    const editor = control.getByRole("dialog", { name: "Songs" });
+    await editor.getByLabel("Title", { exact: true }).fill("Cleanup");
+    const lyrics = editor.getByLabel("Lyrics", { exact: true });
+    const written =
+      "[Intro]\n[G] [D] (x2)\n\n[Verse 1]\n'Cause You're my God, my King!\nJe - [D]sus, You are lovin' Lord.\nSpirit-filled - we sing\nRepeat chorus\n\n[Chorus]";
+    await lyrics.fill(written);
+
+    await editor.getByTestId("song-cleanup").click();
+    // «Jesus» is in the profile's Bible, so the split word is joined, its chord where it sat; «Spirit-filled» stays.
+    await expect(lyrics).toHaveValue(
+      "[Intro]\n[G] [D]\n\n[Verse 1]\nCause You're my God my King\nJe[D]sus You are lovin Lord\nSpirit-filled we sing",
+    );
+    await expect(control.getByText(/^Cleaned up:/)).toContainText("removed the empty Chorus");
+
+    // One Ctrl+Z, the lyrics as they were; nothing was saved.
+    await lyrics.focus();
+    await control.keyboard.press("Control+z");
+    await expect(lyrics).toHaveValue(written);
+  });
+});
+
+test.describe("v1.0.28: the AI Builder fits templates to the content and checks its slides", () => {
+  test("build_slides fills named boxes, cards fit the points, and every new slide is photographed and checked first", async ({ app }) => {
+    const { control } = app;
+    // Main's two AI requests answered here instead of by Gemini; what the check was sent is kept.
+    await app.electron.evaluate(({ ipcMain }) => {
+      const handlers = (ipcMain as unknown as { _invokeHandlers: Map<string, (...args: unknown[]) => unknown> })._invokeHandlers;
+      const meta = { modelUsed: "gemini-3.5-flash-lite", actualModel: "fake", usedFallback: false, latencyMs: 1 };
+      handlers.set("ai:generatePresentation", (_event, req) => {
+        const prompt = (req as { prompt: string }).prompt;
+        // The request for lines still missing after the check: it adds exactly those.
+        if (prompt.startsWith("ADD THE MISSING OUTLINE LINES")) {
+          (globalThis as unknown as { fillAsked: unknown }).fillAsked = req;
+          return {
+            ok: true,
+            data: {
+              ...meta,
+              refused: false,
+              message: "Added.",
+              ops: [{ op: "build_slides", template: "marble", slides: [{ kind: "list", title: "Announcements", items: ["Potluck after service"], from: [4] }] }],
+            },
+          };
+        }
+        (globalThis as unknown as { buildAsked: unknown }).buildAsked = req;
+        return {
+          ok: true,
+          data: {
+            ...meta,
+            refused: false,
+            message: "Built the sermon.",
+            ops: [
+              {
+                op: "build_slides",
+                template: "marble",
+                // Out of order on purpose: the app puts them back by the lines they cite.
+                slides: [
+                  { kind: "conclusion", title: "Held by Grace", from: [6] },
+                  { kind: "intro", title: "Grace That Holds", subtitle: "Romans 8", from: ["L1"] },
+                  { kind: "scripture", text: "Nothing can separate us from the love of God", reference: "Romans 8:39", from: [3] },
+                  { kind: "cards", title: "Two Responses", items: ["PRAY\n\nEvery morning", "SERVE\n\nEvery week"], from: [2] },
+                ],
+                skip: [{ line: 5, why: "note to the preacher" }],
+              },
+            ],
+          },
+        };
+      });
+      handlers.set("ai:reviewPresentation", (_event, req) => {
+        (globalThis as unknown as { reviewAsked: unknown }).reviewAsked = req;
+        return {
+          ok: true,
+          data: {
+            ...meta,
+            refused: false,
+            message: "Checked.",
+            verdicts: [
+              { slide: 1, ok: true, problems: [] },
+              { slide: 2, ok: true, problems: [] },
+              { slide: 3, ok: true, problems: [] },
+              { slide: 4, ok: false, problems: ["Low contrast"] },
+            ],
+            ops: [
+              { op: "set_background", slideIndex: 4, bg: { kind: "solid", color: "#1E293B" } },
+              // A copy of the title slide «for» a line: only repeats what slide 1 says, so it is dropped.
+              { op: "build_slides", template: "marble", afterSlide: 0, slides: [{ kind: "section", title: "Grace That Holds", from: [1] }] },
+            ],
+          },
+        };
+      });
+    });
+
+    await control.getByRole("tab", { name: "Media" }).click();
+    await control.getByRole("tab", { name: "Presentations" }).click();
+    await control.getByTestId("ppt-new-btn").click();
+    const gallery = control.getByTestId("ppt-template-gallery");
+    await gallery.getByTestId("ppt-template-start-blank").click();
+    const editor = control.getByTestId("ppt-editor-modal");
+    await expect(editor).toBeVisible();
+
+    await editor.getByTestId("ppt-editor-ai-btn").click();
+    const aiPanel = editor.getByTestId("ppt-ai-panel");
+    await aiPanel.getByTestId("ppt-ai-prompt").fill(
+      "Grace That Holds — Romans 8\npray, serve\nRomans 8:39 nothing can separate us\nannouncements: potluck after service\nkeep it short!!\nClose: Held by Grace",
+    );
+    await aiPanel.getByTestId("ppt-ai-submit").click();
+
+    const feedback = aiPanel.getByTestId("ppt-ai-feedback");
+    await expect(feedback).toContainText("Built the sermon.");
+    await expect(feedback).toContainText("Checked 4 slides: 3 looked right, fixed 1 thing, added 1 slide for missing lines");
+    // The outline line no slide carries is named in the panel, not left to be found on Sunday.
+    // The outline went numbered; the line no slide showed was asked for on its own and added; what was left out on
+    // purpose is named by its line.
+    await expect(feedback).not.toContainText("not on any slide");
+    const fill = await app.electron.evaluate(() => (globalThis as unknown as { fillAsked: { prompt: string } }).fillAsked);
+    expect(fill.prompt).toContain("L4: announcements: potluck after service");
+    await expect(feedback).toContainText("left out on purpose: L5 (note to the preacher)");
+    const build = await app.electron.evaluate(() => (globalThis as unknown as { buildAsked: { prompt: string } }).buildAsked);
+    expect(build.prompt).toContain("L4: announcements: potluck after service");
+    await expect(editor.getByTestId("ppt-editor-slide-thumb")).toHaveCount(5);
+    await expect(control.getByTestId("ppt-ai-review")).toHaveCount(0);
+
+    // The check saw every new slide: a real picture of each, and the app's measurements of what is on it.
+    const asked = await app.electron.evaluate(
+      () => (globalThis as unknown as { reviewAsked: { slides: { slide: number; image: string; facts: string }[] } }).reviewAsked,
+    );
+    expect(asked.slides.map((slide) => slide.slide)).toEqual([1, 2, 3, 4]);
+    for (const slide of asked.slides) expect(slide.image.length).toBeGreaterThan(2000);
+    // Back in outline order: intro (L1), cards (L2), scripture (L3), closing (L6).
+    expect(asked.slides[0]!.facts).toContain("Grace That Holds");
+    expect(asked.slides[1]!.facts).toContain("PRAY");
+    expect(asked.slides[1]!.facts).toContain("SERVE");
+    expect(asked.slides[2]!.facts).toContain("Romans 8:39");
+    expect(asked.slides[3]!.facts).toContain("Held by Grace");
+    expect((asked as unknown as { missing: string[] }).missing).toEqual(["L4: announcements: potluck after service"]);
+    // No sample line from the template reached the check, and no third card was left for a missing point.
+    expect(asked.slides.map((slide) => slide.facts).join("\n")).not.toContain("This Week at a Glance");
+    expect(asked.slides[1]!.facts).not.toContain("SUNDAY");
+  });
+});
+
