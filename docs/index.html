@@ -47,7 +47,7 @@
         "applicationCategory": "MultimediaApplication",
         "applicationSubCategory": "Church Presentation Software",
         "operatingSystem": "Windows 10, Windows 11, macOS 13+",
-        "softwareVersion": "1.0.22",
+        "softwareVersion": "1.0.28",
         "description": "Free, open-source church presentation suite with two-step Preview-to-LIVE control, song lyrics & automatic Lyrics Finder, multi-verse & bilingual Scripture, native PowerPoint/PDF playback with an in-app .pptx editor, 50 built-in 3-slide templates & AI Builder, standalone libmpv video/audio engine, Image & Motion BG Finders, YouTube Downloader, QR phone remote, stage confidence screen, and NDI® broadcast output.",
         "isAccessibleForFree": true,
         "license": "https://www.gnu.org/licenses/gpl-3.0.html",
@@ -81,6 +81,17 @@
         "@id": "https://funnyoldmonkey.github.io/altpresenter/#website",
         "name": "AltPresenter",
         "url": "https://funnyoldmonkey.github.io/altpresenter/"
+      },
+      {
+        "@type": "VideoObject",
+        "@id": "https://funnyoldmonkey.github.io/altpresenter/#video-tour",
+        "name": "AltPresenter v1.0.28 — Complete Feature Tour",
+        "description": "1-minute-21-second walkthrough of AltPresenter church presentation software: two-stage Preview to LIVE workflow, multi-verse Bible, Songs & Cleanup, 50-template Presentation Editor & Gemini AI Builder, built-in Canva, Media & Audio Playlists, Live Cameras, QR Phone Remote, Worship Team Chords, Stage Display & NDI®.",
+        "thumbnailUrl": "https://funnyoldmonkey.github.io/altpresenter/assets/showcase-poster.webp",
+        "contentUrl": "https://funnyoldmonkey.github.io/altpresenter/assets/altpresenter-showcase.mp4",
+        "uploadDate": "2026-12-28",
+        "duration": "PT1M22S",
+        "encodingFormat": "video/mp4"
       },
       {
         "@type": "FAQPage",
@@ -209,13 +220,30 @@
     .cta { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 12px; justify-content: center; }
     .cta-note { margin-top: 12px; font-size: 13.5px; color: var(--text-2); }
     .cta-note a { color: var(--teal-ink); }
-    .showcase-hero { position: relative; margin: 32px auto 0; max-width: 980px; padding-bottom: 40px; }
-    .window { border-radius: 14px; border: 1px solid var(--border-2); background: var(--card); box-shadow: 0 32px 64px -24px rgb(0 0 0 / .75); overflow: hidden; }
-    .window-bar { display: flex; gap: 7px; padding: 9px 13px; background: #121d2a; border-bottom: 1px solid var(--border); }
-    .window-bar i { width: 10px; height: 10px; border-radius: 50%; background: #3f5368; }
-    .float-projector { position: absolute; right: -16px; bottom: 0; width: 35%; border-radius: 10px; border: 3px solid var(--on-air); box-shadow: 0 24px 48px -18px rgb(0 0 0 / .85); }
-    .float-phone { position: absolute; left: -18px; bottom: 6px; width: 15.5%; min-width: 108px; border-radius: 22px; border: 5px solid #0b121b; box-shadow: 0 24px 48px -18px rgb(0 0 0 / .85); background: #0b121b; }
-    @media (max-width: 820px) { .float-phone { display: none; } .float-projector { right: 0; width: 44%; } .showcase-hero { padding-bottom: 24px; } }
+    .video-hero { position: relative; margin: 32px auto 0; max-width: 980px; scroll-margin-top: 84px; }
+    .video-window { border-radius: 16px; border: 1px solid rgb(240 180 74 / .28); background: var(--card); box-shadow: 0 36px 76px -26px rgb(0 0 0 / .82), 0 0 0 1px rgb(240 180 74 / .08); overflow: hidden; }
+    .video-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 14px; background: #121d2a; border-bottom: 1px solid var(--border); }
+    .video-bar-dots { display: flex; gap: 7px; flex: none; }
+    .video-bar-dots i { width: 10px; height: 10px; border-radius: 50%; background: #3f5368; }
+    .video-badge { font-size: 12.5px; font-weight: 600; color: var(--text-2); letter-spacing: .01em; white-space: nowrap; }
+    .video-badge strong { color: var(--gold-ink); font-weight: 700; }
+    .video-stage { position: relative; aspect-ratio: 16 / 9; background: #0c141f; overflow: hidden; }
+    .video-el { width: 100%; height: 100%; display: block; object-fit: contain; background: #0c141f; }
+    .video-play-overlay { position: absolute; inset: 0; display: grid; place-items: center; background: radial-gradient(circle at center, rgb(12 20 31 / .22), rgb(12 20 31 / .52)); cursor: pointer; border: 0; width: 100%; padding: 0; transition: opacity .22s ease, background .22s ease; }
+    .video-play-overlay:focus-visible { outline: 3px solid var(--teal-ink); outline-offset: -3px; }
+    .video-stage.is-playing .video-play-overlay { opacity: 0; pointer-events: none; }
+    .video-play-btn { display: inline-flex; align-items: center; gap: 12px; padding: 14px 24px 14px 16px; border-radius: 999px; background: rgb(16 26 38 / .86); backdrop-filter: blur(10px); border: 1px solid rgb(240 180 74 / .55); color: var(--text); font-family: var(--sans); font-weight: 700; font-size: 16px; box-shadow: 0 20px 44px -12px rgb(0 0 0 / .8); transition: transform .18s ease, background .18s ease, border-color .18s ease; }
+    .video-play-overlay:hover .video-play-btn { transform: translateY(-2px) scale(1.02); background: rgb(22 34 49 / .94); border-color: var(--gold); }
+    .video-play-ico { width: 42px; height: 42px; border-radius: 50%; display: grid; place-items: center; background: var(--gold); color: #162231; flex: none; }
+    .video-play-ico svg { width: 18px; height: 18px; margin-left: 2px; }
+    .video-caption { padding: 10px 16px; background: #121d2a; border-top: 1px solid var(--border); display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; font-size: 13.5px; color: var(--text-2); }
+    .video-caption strong { color: var(--text); font-weight: 600; }
+    @media (max-width: 640px) {
+      .video-badge-extra { display: none; }
+      .video-play-btn { padding: 10px 18px 10px 12px; font-size: 14px; gap: 10px; }
+      .video-play-ico { width: 34px; height: 34px; }
+      .video-caption { font-size: 12.5px; }
+    }
 
     /* Trust strip */
     .strip { border-block: 1px solid var(--border); background: #13202e; }
@@ -313,6 +341,7 @@
     <div class="wrap">
       <a class="brand" href="#top"><img src="assets/icon-512.png" alt="AltPresenter logo" width="32" height="32" /><span><b>Alt</b>Presenter</span></a>
       <div class="nav-links">
+        <a href="#video-tour">Video Tour</a>
         <a href="#features">Features</a>
         <a href="#showcase">Showcase</a>
         <a href="#guides">Guides</a>
@@ -335,17 +364,37 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0l-5-5m5 5l5-5M4 19h16"/></svg>
             <span class="js-download-label">Download for Windows</span>
           </a>
-          <a class="btn btn-ghost btn-lg" href="#features">Explore features</a>
+          <a class="btn btn-ghost btn-lg js-play-tour" href="#video-tour">
+            <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5.14v13.72a1 1 0 001.52.85l11-6.86a1 1 0 000-1.7l-11-6.86A1 1 0 008 5.14z"/></svg>
+            <span>Watch 1:21 tour</span>
+          </a>
         </div>
-        <p class="cta-note"><span class="js-version">Version 1.0.22</span> · <span class="js-platform-note">Windows 10 &amp; 11 (64-bit)</span> · Also for <a class="js-other" href="https://github.com/funnyoldmonkey/altpresenter/releases/latest/download/AltPresenter-mac-arm64.dmg">Mac (Apple Silicon)</a></p>
+        <p class="cta-note"><span class="js-version">Version 1.0.28</span> · <span class="js-platform-note">Windows 10 &amp; 11 (64-bit)</span> · Also for <a class="js-other" href="https://github.com/funnyoldmonkey/altpresenter/releases/latest/download/AltPresenter-mac-arm64.dmg">Mac (Apple Silicon)</a></p>
       </div>
-      <div class="showcase-hero">
-        <div class="window">
-          <div class="window-bar" aria-hidden="true"><i></i><i></i><i></i></div>
-          <img src="assets/app-main.webp" width="1600" height="960" alt="AltPresenter main window showing the service schedule, Bible verse preview, and live hymn lyrics" fetchpriority="high" />
+      <div class="video-hero" id="video-tour">
+        <div class="video-window">
+          <div class="video-bar">
+            <div class="video-bar-dots" aria-hidden="true"><i></i><i></i><i></i></div>
+            <span class="video-badge"><strong>AltPresenter Tour</strong> · 1:21<span class="video-badge-extra"> · Full HD with music</span></span>
+          </div>
+          <div class="video-stage">
+            <video id="showcase-video" class="video-el" controls playsinline preload="metadata" poster="assets/showcase-poster.webp" width="1920" height="1080">
+              <source src="assets/altpresenter-showcase.mp4" type="video/mp4" />
+              Your browser does not support embedded video. <a href="assets/altpresenter-showcase.mp4">Download the showcase video</a>.
+            </video>
+            <button type="button" class="video-play-overlay" aria-label="Play AltPresenter 1:21 feature tour with music">
+              <span class="video-play-btn">
+                <span class="video-play-ico" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5.14v13.72a1 1 0 001.52.85l11-6.86a1 1 0 000-1.7l-11-6.86A1 1 0 008 5.14z"/></svg>
+                </span>
+                <span>Watch the 1:21 tour</span>
+              </span>
+            </button>
+          </div>
+          <div class="video-caption">
+            <span><strong>Full 1:21 walkthrough with music</strong> · Live projection, Bible, Songs, 50 Templates &amp; AI, Canva, Audio Playlists, Live Cameras, Phone Remote, Stage &amp; NDI®</span>
+          </div>
         </div>
-        <img class="float-phone" src="assets/remote-live.webp" width="390" height="844" alt="AltPresenter phone remote showing live song sections" />
-        <img class="float-projector" src="assets/projector-song.webp" width="1280" height="720" alt="Congregation projector output showing worship lyrics over a motion background" />
       </div>
     </div>
   </header>
@@ -370,7 +419,7 @@
       <div class="grid">
         <article class="card">
           <div class="card-top"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></div><h3>Songs &amp; Lyrics Finder</h3></div>
-          <p>Auto-sectioned verses &amp; choruses, instant section hotkeys, CCLI CSV reports, background Lyrics Finder with chord stripper, and EasyWorship, OpenLP, SongSelect &amp; ChordPro import.</p>
+          <p>Auto-sectioned verses &amp; choruses, 1-click Cleanup, instant section hotkeys, Worship Team chord sheets, CCLI CSV reports, background Lyrics Finder, and EasyWorship, OpenLP, SongSelect &amp; ChordPro import.</p>
         </article>
         <article class="card">
           <div class="card-top"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 016.5 17H20V3H6.5A2.5 2.5 0 004 5.5v14z"/><path d="M4 19.5A2.5 2.5 0 006.5 22H20v-5"/></svg></div><h3>Bible &amp; Bilingual Scripture</h3></div>
@@ -378,15 +427,15 @@
         </article>
         <article class="card">
           <div class="card-top"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/></svg></div><h3>Slides, 50 Templates &amp; AI Builder</h3></div>
-          <p>Run PowerPoint (<code>.pptx</code>/<code>.ppt</code>), PDF &amp; ODP natively with audio and timings. Create or edit <code>.pptx</code> in-app with shapes, gradients, 50 3-slide templates, and a ready-to-use Gemini AI Builder for sermon outlines.</p>
+          <p>Run PowerPoint (<code>.pptx</code>/<code>.ppt</code>), PDF &amp; ODP natively with audio and timings. Create or edit <code>.pptx</code> in-app with 50 3-slide templates, minimize any editor mid-service, and use the Gemini AI Builder with visual self-check.</p>
         </article>
         <article class="card">
           <div class="card-top"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="5" width="15" height="14" rx="2"/><path d="M17 10l5-3v10l-5-3z"/></svg></div><h3>Video, Audio &amp; Subfolders</h3></div>
-          <p>Standalone <code>libmpv</code> engine plays MP4, MOV, AVI, WMV, MP3 &amp; ProRes smoothly with zero codecs. Browse nested subfolders, drag-and-drop copy files, search recursively, view Audio in a full-width list, and Trash-delete.</p>
+          <p>Standalone <code>libmpv</code> engine plays MP4, MOV, AVI, WMV, MP3 &amp; ProRes smoothly, plus Audio folder playlists with crossfade and live camera/capture inputs. Browse subfolders, drag-and-drop copy, search recursively, and Trash-delete.</p>
         </article>
         <article class="card">
           <div class="card-top"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg></div><h3>Shared BG &amp; Media Finders</h3></div>
-          <p>One persistent background layer — an image, a looping video or a live camera — stays seamlessly behind songs, Scripture &amp; timers. Includes Image Finder, Motion BG Finder (both ready out of the box), and a built-in YouTube Downloader.</p>
+          <p>One persistent background layer — an image, looping video, or live camera — stays seamlessly behind songs, Scripture &amp; timers. Includes Image &amp; Motion BG Finders, built-in Canva window, and in-app YouTube search/downloader.</p>
         </article>
         <article class="card">
           <div class="card-top"><div class="ico"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></div><h3>QR Phone Remote</h3></div>
@@ -445,8 +494,8 @@
             <p>Paste lyrics with simple tags like <code>[Verse 1]</code> and <code>[Chorus]</code>, or search references and phrases across KJV, ASV, WEB, and imported translations with automatic superscript multi-verse scaling.</p>
             <ul class="checks">
               <li>Uniform auto-fit font sizing so words never jump across slides</li>
-              <li>Jump straight to any section live (<kbd>1</kbd>–<kbd>9</kbd>, <kbd>C</kbd>, <kbd>P</kbd>, <kbd>R</kbd>, <kbd>I</kbd>, <kbd>F</kbd>)</li>
-              <li>Side-by-side bilingual Bible and translated song lyric lines</li>
+              <li>Jump straight to any section live (<kbd>V</kbd>, <kbd>C</kbd>, <kbd>P</kbd>, <kbd>R</kbd>, <kbd>I</kbd>, <kbd>F</kbd> — hold <kbd>V</kbd> + tap <kbd>2</kbd> for Verse 2)</li>
+              <li>Side-by-side bilingual Bible, 1-click Song Cleanup &amp; Worship Team chord sheets</li>
             </ul>
           </div>
           <div class="shot"><img src="assets/app-song-editor.webp" width="1600" height="960" alt="AltPresenter song editor with section tags on the left and formatted slides on the right" loading="lazy" /></div>
@@ -614,7 +663,7 @@
         <a class="btn btn-ghost btn-lg" href="guides.html">Illustrated Guides</a>
         <a class="btn btn-ghost btn-lg" href="https://github.com/funnyoldmonkey/altpresenter">View on GitHub</a>
       </div>
-      <p class="cta-note"><span class="js-version">Version 1.0.22</span> · Windows 10 &amp; 11 · <a href="https://github.com/funnyoldmonkey/altpresenter/releases/latest/download/AltPresenter-mac-arm64.dmg">Mac (Apple Silicon)</a> · <a href="https://github.com/funnyoldmonkey/altpresenter/releases">All releases</a></p>
+      <p class="cta-note"><span class="js-version">Version 1.0.28</span> · Windows 10 &amp; 11 · <a href="https://github.com/funnyoldmonkey/altpresenter/releases/latest/download/AltPresenter-mac-arm64.dmg">Mac (Apple Silicon)</a> · <a href="https://github.com/funnyoldmonkey/altpresenter/releases">All releases</a></p>
     </div>
   </section>
 
@@ -671,6 +720,32 @@
           else return;
           e.preventDefault();
           activate(tabs[next], true);
+        });
+      });
+
+      var video = document.getElementById("showcase-video");
+      var stage = video ? video.closest(".video-stage") : null;
+      var playOverlay = stage ? stage.querySelector(".video-play-overlay") : null;
+      function startTourVideo() {
+        if (!video || !stage) return;
+        stage.classList.add("is-playing");
+        var p = video.play();
+        if (p && typeof p.catch === "function") p.catch(function () {});
+      }
+      if (playOverlay) {
+        playOverlay.addEventListener("click", startTourVideo);
+      }
+      if (video && stage) {
+        video.addEventListener("play", function () { stage.classList.add("is-playing"); });
+        video.addEventListener("ended", function () { stage.classList.remove("is-playing"); });
+      }
+      document.querySelectorAll(".js-play-tour").forEach(function (btn) {
+        btn.addEventListener("click", function (e) {
+          var tour = document.getElementById("video-tour");
+          if (!tour || !video) return;
+          e.preventDefault();
+          tour.scrollIntoView({ behavior: "smooth", block: "center" });
+          startTourVideo();
         });
       });
     })();
