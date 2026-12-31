@@ -348,10 +348,15 @@ test("keys jump to a section: its next time, Shift the previous, and one off the
   await expect(projector.getByText("segunda")).toBeVisible();
   await expect(live.getByText("3/4")).toBeVisible();
 
-  // T: only the background, and T again brings the words back.
+  // T: only the background; moving keeps the words hidden (v1.0.29), and T again brings them back.
   await app.control.keyboard.press("t");
   await expect(projector.getByText("segunda")).toBeHidden();
   await expect(live.getByText("Letra oculta")).toBeVisible();
+  await app.control.keyboard.press("ArrowLeft");
+  await expect(live.getByText("2/4")).toBeVisible();
+  await expect(projector.getByText("el coro")).toBeHidden();
+  await expect(live.getByText("Letra oculta")).toBeVisible();
+  await app.control.keyboard.press("ArrowRight");
   await app.control.keyboard.press("t");
   await expect(projector.getByText("segunda")).toBeVisible();
 

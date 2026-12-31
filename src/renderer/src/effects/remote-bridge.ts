@@ -430,7 +430,7 @@ async function run(request: RemoteRequest): Promise<unknown> {
       return null;
     case "bible.verse":
       if (useProjectionStore.getState().base?.kind !== "bible") throw new Error("No verse is live.");
-      projectVerse(request.startIndex, request.endIndex);
+      projectVerse(request.startIndex, request.endIndex, { walk: true });
       return null;
     case "bible.text":
       toggleBibleText();

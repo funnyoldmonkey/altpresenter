@@ -113,6 +113,33 @@ While a song is **LIVE**, press a key to jump directly to a section (shortcut ba
 
 ## Changelog
 
+### `v1.0.29`
+
+**Hidden Text Stays Hidden, Copy & Paste in Presentations & AltPresenter's Own Media Engine**
+
+- **T (hide the lyrics or the verse):**
+  - *Before:* After **T** hid a song's lyrics or a verse's text, the very next move (→/←, clicking a slide or a verse, a section key, or the phone remote) brought the words back on the screen.
+  - *Now:* Hidden stays hidden while you move through the live song or passage: only the background shows, the LIVE column keeps saying **Lyrics hidden** / **Verse hidden**, and the stage screen still shows the musicians the words. Press **T** again to show them. Sending something from PREVIEW with **GO LIVE** (Enter or a double-click) always shows its words, the same song picked again included.
+- **Presentation editor › Copy & paste elements:**
+  - *Before:* An element could only be duplicated on the same slide, a little offset. Moving a logo or a styled box to another slide meant rebuilding it by hand.
+  - *Now:* Select an element and press **Ctrl+C** (or **Copy** in the side panel), go to any slide, even in another presentation, and press **Ctrl+V** (or **Paste copied element**). It lands in exactly the same place, with everything kept: its text, font, size, bold and italic, colours, alignment, spacing, fill, border, corners, shadow and picture. **Ctrl+X** cuts. On a presentation of another size it keeps its place in proportion. **Ctrl+Z** undoes a paste.
+- **Presentation editor › Copy style:**
+  - *Before:* Making one box look like another meant setting each font, size and colour again.
+  - *Now:* **Ctrl+Shift+C** (or **Copy style**) copies only the look of the selected element; **Ctrl+Shift+V** (or **Paste style**) gives it to another element, which keeps its own words, picture, place and size. Between a text box and a shape, the fill, border, corners and shadow carry over.
+- **AI Builder › Copy tools:**
+  - *Before:* The AI could only restyle boxes one at a time and had no way to repeat an element on other slides.
+  - *Now:* The AI Builder has the same two tools: **copy an element** (a logo, a church name, a footer) onto other slides or all of them, in the same place, and **copy a style** from one box onto others. Every tool it has is now described to it the same way: what it's for, when to use it instead of a similar tool, and an example.
+- **AI Builder › Verses whole, references kept, and a more faithful default model:**
+  - *Before:* A verse's reference with its version after it (**Philippians 2:12 EASY**, **2:6 NLT**) or a part marker (**(1/2)**) was thrown away as if the AI had made it up, so most verses of an outline that named a version came out with no reference. A heading from your outline (**REFLECTION:**, **Application for the new year**) vanished on templates whose slide had no small label line. The AI often cut verses short with **...** or dropped their last sentence, and the check step never put them back.
+  - *Now:* References keep their version and part marker. A heading that is really from your outline stays on the slide (on the subtitle line, after the verse's reference, or before the title) even when the template has no label line; labels the AI invents still go. A verse the AI shortened is put back word for word from your outline, by rule, before the check looks at the slides and again at the end (a verse too long for one slide continues on a second slide of the same look); the panel says how many it put back. This works for quoted verses, verses after a reference (**Romans 8:28 And we know...**) and a pastor's shorthand (**ch3:17-18 Although the fig tree...**). **Gemini 3.1 Flash Lite** is now the default model, with **3.5 Flash Lite** as the backup: in testing it kept outline lines and verses far more faithfully and made up fewer lines, at the same speed.
+- **AI Builder › Copy tools that can't wreck a deck, and a panel that tells the truth:**
+  - *Before:* Asked to put the title on every slide, the AI could copy the wrong box (a big card laid over every slide's text), copy a title into the middle of every slide, or change nothing at all while the panel said it had. An edit request also showed "not on any slide" for the request itself.
+  - *Now:* The AI can name a box by its words ("New Mercies") as well as by its id, and can add a new header to every slide in one step. A copied title that would cover a slide's own words goes into one free strip at the top or bottom, the same on every slide, shrunk to fit; a copied card or panel always goes behind the text. A box restyled like a big title shrinks its words to fit. The panel now says what really happened ("copied "New Mercies" to 12 slides…", "gave 8 boxes the look of…"), and when nothing changed it says so. Edit requests no longer show outline notes.
+- **AI Builder › Outlines, smarter:** a quote always keeps its author; a point's heading goes with its own verse; a sentence the preacher will say is never "left out on purpose" (only instructions to people are); an outline heading over a title the AI wrote shows alone ("ANNOUNCEMENTS", not "ANNOUNCEMENTS: Ministry Updates") and counts as shown; the same slide added twice in other words is dropped; and on templates whose second card is a side note (Cathedral), every point uses the same type.
+- **Media engine name:**
+  - *Before:* The first time AltPresenter played a video or sent NDI, Windows asked about a media engine with another app's name, which looked like a different program. Cancelling that prompt blocked the NDI output.
+  - *Now:* The engine is named **AltPresenter Media Engine** (and its company and product **AltPresenter**) when it's downloaded for your build. Windows asks once more after updating, with AltPresenter's name.
+
 ### `v1.0.28`
 
 **Song Cleanup & a Smarter AI Builder**

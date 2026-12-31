@@ -1,3 +1,4 @@
+import { pastedElement, withElementStyle } from "./element-clipboard";
 import {
   buildEditableSlideFromTemplate,
   createEmptyBaseModel,
@@ -750,6 +751,61 @@ function cloneSlideWithAliases(
   };
 }
 
+/** Whether a short text is the outline's own words: most of its words are in the lines its slide cites (or, citing none,
+ *  anywhere in the outline). «REFLECTION» from «REFLECTION:» is; «THE TWIST» the AI made up is not. */
+function isOutlineText(text: string, cited: readonly number[], outline: ReadonlyMap<number, string>): boolean {
+  const words = (value: string) => value.toLowerCase().match(/[\p{L}\p{N}]{2,}/gu) ?? [];
+  const mine = words(text);
+  if (mine.length === 0) return false;
+  // The cited lines and the one before the first: a heading («REFLECTION:») sits on its own line over what it heads.
+  const near = cited.length > 0 ? [Math.min(...cited) - 1, ...cited] : [];
+  const lines = near.length > 0 ? near.map((n) => outline.get(n) ?? "") : [...outline.values()];
+  const theirs = new Set(words(lines.join(" ")));
+  return mine.filter((word) => theirs.has(word)).length / mine.length >= 0.6;
+}
+
+/** An element by its id, or by its words (`match`): the AI names a box by what it says as reliably as by an id. */
+function findElement(
+  slide: EditableSlide,
+  rec: Record<string, unknown>,
+  aliasesBySlideUid: Map<string, Map<string, string>>,
+): number {
+  if (typeof rec.elementId === "string") {
+    const byId = resolveElementIndex(slide, rec.elementId, aliasesBySlideUid);
+    if (byId >= 0) return byId;
+  }
+  const match = typeof rec.match === "string" ? rec.match.trim().toLowerCase() : "";
+  if (!match) return -1;
+  const texts = slide.elements.map((e, i) => ({ e, i })).filter(({ e }) => e.kind === "text");
+  const exact = texts.find(({ e }) => e.kind === "text" && e.text.trim().toLowerCase() === match);
+  if (exact) return exact.i;
+  const partial = texts.find(({ e }) => e.kind === "text" && e.text.toLowerCase().includes(match));
+  return partial ? partial.i : -1;
+}
+
+/** How much of the smaller of two boxes the other covers, 0..1. */
+function overlapShare(a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }): number {
+  const w = Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x);
+  const h = Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y);
+  if (w <= 0 || h <= 0) return 0;
+  return (w * h) / Math.max(1, Math.min(a.w * a.h, b.w * b.h));
+}
+
+/** The free strip above a slide's first text (`top`) or below its last (`bottom`): where a copied header or footer
+ *  covers nothing. */
+function freeBand(slide: EditableSlide, height: number, side: "top" | "bottom"): { y: number; h: number } | null {
+  const texts = slide.elements.filter((e) => e.kind === "text" && e.text.trim());
+  const margin = Math.round(height * 0.02);
+  if (texts.length === 0) return side === "top" ? { y: margin, h: Math.round(height * 0.08) } : { y: height - margin - Math.round(height * 0.08), h: Math.round(height * 0.08) };
+  if (side === "top") {
+    const top = Math.min(...texts.map((e) => e.y));
+    return top - margin * 2 >= height * 0.06 ? { y: margin, h: Math.min(Math.round(height * 0.08), top - margin * 2) } : null;
+  }
+  const bottom = Math.max(...texts.map((e) => e.y + e.h));
+  const room = height - bottom - margin * 2;
+  return room >= height * 0.06 ? { y: height - margin - Math.min(Math.round(height * 0.08), room), h: Math.min(Math.round(height * 0.08), room) } : null;
+}
+
 function resolveElementIndex(
   slide: EditableSlide,
   elementId: string,
@@ -772,6 +828,9 @@ export function applyAiPresentationOps(
   height: number,
   rawOps: readonly unknown[],
   nextUid: (prefix: string) => string,
+  /** The numbered outline the request was built from (v1.0.29): a label over a title that is the outline's own words is
+   *  kept on a layout with no label box. Without it such labels go, as before. */
+  outline?: ReadonlyMap<number, string>,
 ): {
   title: string;
   slides: EditableSlide[];
@@ -785,6 +844,8 @@ export function applyAiPresentationOps(
   groups: Map<string, string>;
   /** Lines the AI left out on purpose, and why. */
   skipped: SkippedLine[];
+  /** What the copy tools did, for the panel. */
+  notes: string[];
 } {
   let title = initialTitle;
   let slides: EditableSlide[] = initialSlides.map((s) => ({
@@ -800,6 +861,8 @@ export function applyAiPresentationOps(
   const groups = new Map<string, string>();
   const skipped: SkippedLine[] = [];
   const aliasesBySlideUid = new Map<string, Map<string, string>>();
+  /** What the copy tools really did, in words for the panel (v1.0.29): the AI's own message can claim what never happened. */
+  const notes: string[] = [];
   const untouchedClonedTextIdsBySlideUid = new Map<string, Set<string>>();
 
   const clampSlideIdx = (oneBased: unknown, fallback = 0): number => {
@@ -842,8 +905,18 @@ export function applyAiPresentationOps(
             ...(text("reference") !== undefined ? { reference: text("reference")! } : {}),
             ...(Array.isArray(item.items) ? { items: item.items.map((v) => normalizeAiText(String(v ?? ""))) } : {}),
           };
-          const made = buildLayoutSlides(tpl.id, kind, fields, width, height, nextUid, fitTextElementToBox);
           const cited = lineNumbers(item.from);
+          if (fields.eyebrow && outline && isOutlineText(fields.eyebrow, cited, outline)) {
+            fields.keepLabel = true;
+            // A heading taken from the line above the cited ones is shown too: the books count it (v1.0.29).
+            const above = Math.min(...cited) - 1;
+            if (cited.length > 0 && !cited.includes(above) && isOutlineText(fields.eyebrow, [above + 1], new Map([[above + 1, outline.get(above) ?? ""]])))
+              cited.unshift(above);
+            // The outline's heading over a title the AI wrote: the heading alone («ANNOUNCEMENTS», not
+            // «ANNOUNCEMENTS: Ministry Updates»).
+            if (fields.title && !isOutlineText(fields.title, cited, outline)) fields.labelOverTitle = true;
+          }
+          const made = buildLayoutSlides(tpl.id, kind, fields, width, height, nextUid, fitTextElementToBox);
           const group = `${nextUid("item")}-${entryIndex}`;
           for (const slide of made) {
             sources.set(slide.uid, cited);
@@ -1138,6 +1211,13 @@ export function applyAiPresentationOps(
         );
         activeSlideIndex = idx;
         appliedCount += 1;
+        // «toSlides» (v1.0.29): the same box on other slides too, by the copy rules — the AI cannot name a box it is
+        // only now creating, so «add this to every slide» is one step.
+        if (rec.toSlides === "all" || Array.isArray(rec.toSlides)) {
+          const more = applyAiPresentationOps(slides, title, width, height, [{ op: "copy_element", slideIndex: idx + 1, elementId: fitted.id, toSlides: rec.toSlides }], nextUid);
+          slides = more.slides;
+          notes.push(...more.notes);
+        }
         break;
       }
 
@@ -1405,6 +1485,132 @@ export function applyAiPresentationOps(
         break;
       }
 
+      case "copy_element": {
+        if (slides.length === 0) break;
+        const idx = clampSlideIdx(rec.slideIndex, activeSlideIndex);
+        const source = slides[idx];
+        if (!source) break;
+        const elIdx = findElement(source, rec, aliasesBySlideUid);
+        if (elIdx < 0) {
+          notes.push(`could not find the element to copy on slide ${idx + 1}`);
+          break;
+        }
+        const original = source.elements[elIdx]!;
+        const targets = new Set<number>();
+        if (rec.toSlides === "all") {
+          slides.forEach((_, i) => {
+            if (i !== idx) targets.add(i);
+          });
+        } else if (Array.isArray(rec.toSlides)) {
+          for (const n of rec.toSlides) {
+            if (typeof n !== "number" || !Number.isFinite(n)) continue;
+            const i = Math.round(n) - 1;
+            if (i >= 0 && i < slides.length && i !== idx) targets.add(i);
+          }
+        }
+        let copied = 0;
+        let moved = 0;
+        let noRoom = 0;
+        // One strip for the whole deck — the top where most slides have room there, else the bottom — so a moved copy
+        // sits in the same place slide after slide.
+        const tops = [...targets].filter((i) => freeBand(slides[i]!, height, "top")).length;
+        const bottoms = [...targets].filter((i) => freeBand(slides[i]!, height, "bottom")).length;
+        const side: "top" | "bottom" = tops >= bottoms ? "top" : "bottom";
+        slides = slides.map((s, i) => {
+          if (!targets.has(i)) return s;
+          // A slide that already shows it there (the AI asked twice, or "all" after a few) gets no second one.
+          const already = s.elements.some(
+            (e) =>
+              e.kind === original.kind &&
+              (e.kind !== "text" || original.kind !== "text" || e.text === original.text) &&
+              (original.kind === "text" || (Math.abs(e.x - original.x) < 2 && Math.abs(e.y - original.y) < 2)),
+          );
+          if (already) return s;
+          const copy = pastedElement(original, nextUid("el"));
+          // A shape with no words goes behind everything: a copied card or panel must never cover a slide's text.
+          if (copy.kind !== "text") {
+            copied += 1;
+            return { ...s, elements: [copy, ...s.elements], orderDirty: true };
+          }
+          // Words in the same place, unless that covers the slide's own text: then the free band at the top (or the
+          // bottom), the copy shrunk to fit it — «the title on every slide» becomes a header, never a box over a verse.
+          const covers = (box: { x: number; y: number; w: number; h: number }) =>
+            s.elements.some((e) => e.kind === "text" && e.text.trim() && overlapShare(box, e) > 0.08);
+          if (!covers(copy)) {
+            copied += 1;
+            return { ...s, elements: [...s.elements, copy] };
+          }
+          const band = freeBand(s, height, side) ?? freeBand(s, height, side === "top" ? "bottom" : "top");
+          if (!band) {
+            noRoom += 1;
+            return s;
+          }
+          const placed = fitTextElementToBox({
+            ...copy,
+            y: band.y,
+            h: band.h,
+            fontSize: Math.min(copy.fontSize, Math.max(14, Math.round((band.h / EMU_PER_PT) * 0.55))),
+          });
+          copied += 1;
+          moved += 1;
+          return { ...s, elements: [...s.elements, placed] };
+        });
+        const what = original.kind === "text" ? `\u201c${original.text.trim().slice(0, 30)}\u201d` : `a ${original.kind}`;
+        if (copied > 0) {
+          appliedCount += 1;
+          notes.push(
+            `copied ${what} to ${copied} ${copied === 1 ? "slide" : "slides"}` +
+              (moved > 0 ? ` (on ${moved}, moved to a free strip so it covers no text)` : "") +
+              (original.kind !== "text" ? " (behind the text)" : ""),
+          );
+        }
+        if (noRoom > 0) notes.push(`${what} left off ${noRoom} ${noRoom === 1 ? "slide" : "slides"} with no free space`);
+        break;
+      }
+
+      case "copy_style": {
+        if (slides.length === 0 || !Array.isArray(rec.targets)) break;
+        const idx = clampSlideIdx(rec.slideIndex, activeSlideIndex);
+        const source = slides[idx];
+        if (!source) break;
+        const elIdx = findElement(source, rec, aliasesBySlideUid);
+        if (elIdx < 0) {
+          notes.push(`could not find the element whose style to copy on slide ${idx + 1}`);
+          break;
+        }
+        const style = source.elements[elIdx]!;
+        let styled = 0;
+        for (const t of rec.targets) {
+          if (!t || typeof t !== "object") continue;
+          const target = t as Record<string, unknown>;
+          const ti = clampSlideIdx(target.slideIndex, idx);
+          const slide = slides[ti];
+          if (!slide) continue;
+          const te = findElement(slide, target, aliasesBySlideUid);
+          if (te < 0 || (ti === idx && te === elIdx)) continue;
+          slides = slides.map((s, i) =>
+            i === ti
+              ? {
+                  ...s,
+                  elements: s.elements.map((e, ei) => {
+                    if (ei !== te) return e;
+                    const styled = withElementStyle(e, style);
+                    // A title's look on a smaller box: the words shrink to fit it rather than spill out.
+                    return styled.kind === "text" ? fitTextElementToBox(styled) : styled;
+                  }),
+                }
+              : s,
+          );
+          styled += 1;
+        }
+        if (styled > 0) {
+          appliedCount += 1;
+          const what = style.kind === "text" ? `\u201c${style.text.trim().slice(0, 30)}\u201d` : `a ${style.kind}`;
+          notes.push(`gave ${styled} ${styled === 1 ? "box" : "boxes"} the look of ${what}`);
+        }
+        break;
+      }
+
       default:
         break;
     }
@@ -1415,6 +1621,7 @@ export function applyAiPresentationOps(
     slides,
     activeSlideIndex,
     appliedCount,
+    notes,
     templateId,
     sources,
     groups,

@@ -120,14 +120,25 @@ describe("a live song", () => {
 });
 
 describe("jumps and hidden lyrics on the projector", () => {
-  test("T leaves only the background, and moving shows the lyrics again — never a new scene", () => {
+  test("T leaves only the background, moving keeps it hidden, and T again shows it — never a new scene", () => {
     goLive(song(LYRICS));
     const epoch = selectOutput(useProjectionStore.getState()).transition.epoch;
     useProjectionStore.getState().setLyricsHidden(true);
     expect(selectOutput(useProjectionStore.getState())).toMatchObject({ kind: "song", lines: [] });
     useProjectionStore.getState().setSongPosition({ slideIndex: 2, detour: null });
-    expect(selectOutput(useProjectionStore.getState())).toMatchObject({ lines: ["dos"] });
+    expect(selectOutput(useProjectionStore.getState())).toMatchObject({ lines: [] });
+    useProjectionStore.getState().setSongPosition({ slideIndex: 2, detour: { sectionKey: "v2", slideIndex: 1, returnTo: 2 } });
+    expect(selectOutput(useProjectionStore.getState())).toMatchObject({ lines: [] });
+    useProjectionStore.getState().setLyricsHidden(false);
+    expect(selectOutput(useProjectionStore.getState())).toMatchObject({ lines: ["tres"] });
     expect(selectOutput(useProjectionStore.getState()).transition.epoch).toBe(epoch);
+  });
+
+  test("a new GO LIVE of the song shows its lyrics again", () => {
+    goLive(song(LYRICS));
+    useProjectionStore.getState().setLyricsHidden(true);
+    goLive(song(LYRICS), 3);
+    expect(selectOutput(useProjectionStore.getState())).toMatchObject({ lines: ["coro"] });
   });
 
   test("a detour projects its section, and saving keeps it while the section exists", () => {

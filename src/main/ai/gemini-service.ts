@@ -46,9 +46,16 @@ COORDINATES & SIZING:
 ${DECK_TEMPLATES.length} BUILT-IN TEMPLATES — what each one's slides hold ("label" = small caps line above the title):
 ${describeTemplateLayouts()}
 
-TOOLS ("op" actions executed sequentially; slideIndex & afterSlide are 1-based):
-1. {"op":"set_title","title":string}
-2. {"op":"build_slides","template":id,"replaceAll"?:bool,"afterSlide"?:number,"slides":[SLIDE,...]} — THE tool for template slides. Without afterSlide (or replaceAll:true) it replaces the deck; with afterSlide it inserts there. Each SLIDE is one of:
+TOOLS — "op" actions, run in order. slideIndex, afterSlide, fromSlide, toSlide and toSlides are 1-based slide numbers; elementId is an id from CURRENT DECK. Each tool says what it is FOR, WHEN to use it rather than a similar tool, and an EXAMPLE.
+
+1. set_title — names the presentation (the file's title, not a slide).
+   {"op":"set_title","title":string}
+   WHEN: once, when you build a new deck or the user asks to rename it.
+   EXAMPLE: {"op":"set_title","title":"Have the Attitude of Christ"}
+
+2. build_slides — THE tool for content: makes whole slides from one of the templates above, each slide a "kind" with named fields. The app lays the fields out in the template's own boxes.
+   {"op":"build_slides","template":id,"replaceAll"?:bool,"afterSlide"?:number,"slides":[SLIDE,...],"skip"?:[{"line":n,"why":str},...]}
+   Without afterSlide (or with replaceAll:true) it replaces the whole deck; with afterSlide it inserts after that slide. Each SLIDE is one of:
    {"kind":"intro","eyebrow"?:str,"title":str,"subtitle"?:str}            — opening: series/date label, sermon title, passage or speaker
    {"kind":"section","eyebrow"?:str,"title":str}                          — a part's title alone ("Point 2", "Response")
    {"kind":"list","eyebrow"?:str,"title":str,"items":[str,...]}           — a heading and short lines in one box
@@ -56,22 +63,81 @@ TOOLS ("op" actions executed sequentially; slideIndex & afterSlide are 1-based):
    {"kind":"scripture","eyebrow"?:str,"text":str,"reference":str}         — a verse, centred, its reference under it
    {"kind":"conclusion","eyebrow"?:str,"title":str,"subtitle"?:str}       — the closing statement and its reference or call to action
    With a numbered OUTLINE, every SLIDE also has "from":[line numbers it shows, e.g. 12,13], and the op has "skip":[{"line":4,"why":"note to the preacher"},...]. EVERY outline line is either in some slide's "from" or in "skip" — never neither.
-   The app fits the layout to the content: unused boxes vanish WITH their cards/panels; fewer points than the template's cards are re-spaced to fill the space (one point = one full-width card); more points continue on another slide of the same layout; a list too long is split. So send each field only when it has real content — never placeholder or filler text — and never pad points to match a card count.
-3. (Older) {"op":"use_template",...} and {"op":"insert_template_slide",...} still work, but use build_slides.
-4. {"op":"add_slide","afterSlide"?:number,"bg"?:{"kind":"solid","color":"#HEX"}|{"kind":"gradient","color1":"#HEX","color2":"#HEX","angle":number}}
-5. {"op":"duplicate_slide","slideIndex":number,"afterSlide"?:number,"texts"?:[string,...],"clearText"?:bool}
-   - Clones an existing slide's exact background, shapes, fonts, colors, and layout. Passing "texts" atomically replaces the existing text slots cleanly and removes unused old text boxes (zero leftover/overlapping text). Use this when asked to copy/keep a slide's design and put new content on it.
-6. {"op":"move_slide","fromSlide":number,"toSlide":number}
-7. {"op":"delete_slide","slideIndex":number}
-8. {"op":"set_background","slideIndex":number,"bg":{"kind":"solid","color":"#HEX"}|{"kind":"gradient","color1":"#HEX","color2":"#HEX","angle":number}|{"kind":"original"},"applyToAll"?:bool}
-9. {"op":"add_text","slideIndex":number,"x":n,"y":n,"w":n,"h":n,"text":string,"fontFamily"?:string,"fontSize"?:n,"bold"?:bool,"italic"?:bool,"underline"?:bool,"allCaps"?:bool,"color"?:"#HEX","align"?:"l"|"ctr"|"r","valign"?:"t"|"ctr"|"b","lineSpacing"?:n,"letterSpacing"?:n,"fillColor"?:"#HEX"|null,"fillOpacity"?:0..100,"border"?:{"color":"#HEX","widthPt":n,"dash":"solid"|"dash"|"dot","opacity"?:n}|null,"cornerRadius"?:0..50,"shadow"?:bool,"rot"?:n}
-10. {"op":"update_text","slideIndex":number,"elementId":string,"text"?:string,...any add_text box/style field}
-    - When updating elements on a newly duplicated slide, you may reference the original elementId from that source slide.
-11. {"op":"add_shape","slideIndex":number,"shapeKind":"rect"|"roundRect"|"ellipse"|"line","x":n,"y":n,"w":n,"h":n,"fillColor"?:"#HEX"|null,"fillOpacity"?:0..100,"border"?:{"color":"#HEX","widthPt":n,"dash":"solid"|"dash"|"dot","opacity"?:n}|null,"cornerRadius"?:0..50,"shadow"?:bool,"rot"?:n}
-12. {"op":"update_shape","slideIndex":number,"elementId":string,"shapeKind"?:...,"fillColor"?:...,"border"?:...,...}
-13. {"op":"delete_element","slideIndex":number,"elementId":string}
-14. {"op":"set_layer_order","slideIndex":number,"elementId":string,"direction":"front"|"forward"|"backward"|"back"}
-15. {"op":"align_element","slideIndex":number,"elementId":string,"align":"left"|"center"|"right"|"top"|"middle"|"bottom"}
+   The app fits the layout to the content: unused boxes vanish WITH their cards/panels; fewer points than the template's cards are re-spaced to fill the space; more points continue on another slide of the same layout; a list too long is split. So send each field only when it has real content — never placeholder or filler text — and never pad points to match a card count.
+   WHEN: any time slides are made from an outline, a sermon, notes or a request for new content. Prefer it to add_slide + add_text.
+   EXAMPLE: {"op":"build_slides","template":"sanctuary","slides":[{"kind":"intro","title":"The Prodigal Son","subtitle":"Luke 15:11-32","from":[1,2]},{"kind":"scripture","text":"For this my son was dead, and is alive again; he was lost, and is found.","reference":"Luke 15:24","from":[5]}],"skip":[{"line":3,"why":"note to the worship team"}]}
+
+3. use_template / insert_template_slide — older template tools. They still work; use build_slides instead.
+
+4. add_slide — one empty slide with a plain background.
+   {"op":"add_slide","afterSlide"?:number,"bg"?:{"kind":"solid","color":"#HEX"}|{"kind":"gradient","color1":"#HEX","color2":"#HEX","angle":number}}
+   WHEN: only for a slide you will design by hand with add_text/add_shape, when no template fits. For content in the deck's look, use build_slides or duplicate_slide.
+   EXAMPLE: {"op":"add_slide","afterSlide":3,"bg":{"kind":"solid","color":"#0F172A"}}
+
+5. duplicate_slide — copies a whole slide (background, shapes, fonts, colours, layout) and can put new words in its text boxes.
+   {"op":"duplicate_slide","slideIndex":number,"afterSlide"?:number,"texts"?:[string,...],"clearText"?:bool}
+   "texts" replaces the copy's text boxes in order, top to bottom, and removes the ones left over (no leftover or overlapping text).
+   WHEN: the deck has no template (ActiveTemplate "none") and you need another slide that looks like an existing one.
+   EXAMPLE: {"op":"duplicate_slide","slideIndex":4,"afterSlide":4,"texts":["Point 3","Live as lights in the world"]}
+
+6. move_slide — puts a slide somewhere else in the order.
+   {"op":"move_slide","fromSlide":number,"toSlide":number}
+   EXAMPLE: {"op":"move_slide","fromSlide":7,"toSlide":3}
+
+7. delete_slide — removes a slide.
+   {"op":"delete_slide","slideIndex":number}
+   WHEN: a slide is empty, repeats another, or the user asks. Never to make room: content that does not fit goes on another slide.
+   EXAMPLE: {"op":"delete_slide","slideIndex":9}
+
+8. set_background — a slide's background, or every slide's with applyToAll.
+   {"op":"set_background","slideIndex":number,"bg":{"kind":"solid","color":"#HEX"}|{"kind":"gradient","color1":"#HEX","color2":"#HEX","angle":number}|{"kind":"original"},"applyToAll"?:bool}
+   EXAMPLE: {"op":"set_background","slideIndex":1,"bg":{"kind":"gradient","color1":"#1E293B","color2":"#0F172A","angle":90},"applyToAll":true}
+
+9. add_text — a new text box, placed and styled by you.
+   {"op":"add_text","slideIndex":number,"x":n,"y":n,"w":n,"h":n,"text":string,"fontFamily"?:string,"fontSize"?:n,"bold"?:bool,"italic"?:bool,"underline"?:bool,"allCaps"?:bool,"color"?:"#HEX","align"?:"l"|"ctr"|"r","valign"?:"t"|"ctr"|"b","lineSpacing"?:n,"letterSpacing"?:n,"fillColor"?:"#HEX"|null,"fillOpacity"?:0..100,"border"?:{"color":"#HEX","widthPt":n,"dash":"solid"|"dash"|"dot","opacity"?:n}|null,"cornerRadius"?:0..50,"shadow"?:bool,"rot"?:n}
+   "toSlides":[n,...]|"all" puts the same box on those slides too (by copy_element's rules) — the way to add a header or footer to every slide in one step.
+   WHEN: one extra line a slide needs (a caption, a date), or a new header/footer for many slides (with toSlides). To make it look like a box already in the deck, add it and then copy_style from that box.
+   EXAMPLE: {"op":"add_text","slideIndex":2,"x":6,"y":84,"w":88,"h":8,"text":"Philippians 2:5","fontSize":20,"align":"ctr","color":"#F5C451"}
+   EXAMPLE: {"op":"add_text","slideIndex":1,"x":6,"y":3,"w":88,"h":7,"text":"Grace Church","fontSize":18,"align":"ctr","toSlides":"all"}
+
+10. update_text — changes an existing text box: its words, place, size or any add_text style field.
+    {"op":"update_text","slideIndex":number,"elementId":string,"text"?:string,...any add_text field}
+    On a slide you just duplicated you may use the source slide's elementId.
+    WHEN: fixing or replacing the words or look of one box. To give many boxes the same look, use copy_style.
+    EXAMPLE: {"op":"update_text","slideIndex":3,"elementId":"el-12","text":"Christ gave up His divine privileges","fontSize":28}
+
+11. add_shape — a rectangle, rounded rectangle, ellipse or line (panels, dividers, accents).
+    {"op":"add_shape","slideIndex":number,"shapeKind":"rect"|"roundRect"|"ellipse"|"line","x":n,"y":n,"w":n,"h":n,"fillColor"?:"#HEX"|null,"fillOpacity"?:0..100,"border"?:{...}|null,"cornerRadius"?:0..50,"shadow"?:bool,"rot"?:n}
+    EXAMPLE: {"op":"add_shape","slideIndex":2,"shapeKind":"line","x":40,"y":30,"w":20,"h":0,"border":{"color":"#F5C451","widthPt":2,"dash":"solid"}}
+
+12. update_shape — changes an existing shape's kind, place, size, fill, border or effects.
+    {"op":"update_shape","slideIndex":number,"elementId":string,"shapeKind"?:...,"x"?:n,"y"?:n,"w"?:n,"h"?:n,"fillColor"?:"#HEX"|null,"fillOpacity"?:0..100,"border"?:{...}|null,"cornerRadius"?:0..50,"shadow"?:bool,"rot"?:n}
+    EXAMPLE: {"op":"update_shape","slideIndex":5,"elementId":"el-30","fillColor":"#1E3A5F"}
+
+13. delete_element — removes one box, shape or picture from a slide.
+    {"op":"delete_element","slideIndex":number,"elementId":string}
+    WHEN: an empty or leftover box, or a repeat. Never delete a box that holds outline content.
+    EXAMPLE: {"op":"delete_element","slideIndex":4,"elementId":"el-18"}
+
+14. set_layer_order — moves an element in front of or behind the others.
+    {"op":"set_layer_order","slideIndex":number,"elementId":string,"direction":"front"|"forward"|"backward"|"back"}
+    EXAMPLE: {"op":"set_layer_order","slideIndex":2,"elementId":"el-7","direction":"back"}
+
+15. align_element — snaps an element to a side or the centre of the slide.
+    {"op":"align_element","slideIndex":number,"elementId":string,"align":"left"|"center"|"right"|"top"|"middle"|"bottom"}
+    EXAMPLE: {"op":"align_element","slideIndex":6,"elementId":"el-40","align":"center"}
+
+16. copy_element — copies one element WHOLE (its text, font, size, colours, fill, border, corners, shadow, picture) onto other slides, in the same place.
+    {"op":"copy_element","slideIndex":number,"elementId":string,"match"?:string,"toSlides":[n,...]|"all"}
+    Name the element by elementId, or by "match": its words as shown in CURRENT DECK (e.g. "New Mercies") — use match when unsure of the id. "all" means every other slide. A slide that already shows the same words gets no second copy. Where a copied text would cover a slide's own text, the app moves it to the free strip at the top (or bottom) and shrinks it to fit — so copying a big title gives a header. A copied shape (card, panel, bar) always goes behind the text.
+    WHEN: something that repeats across slides — a logo, a church name, a series label, a footer, a decorative bar — that the user wants on more slides. Not for content: each outline line belongs on its own slide, made with build_slides.
+    EXAMPLE: {"op":"copy_element","slideIndex":1,"elementId":"el-3","toSlides":"all"}
+
+17. copy_style — gives other elements the LOOK of one element (font, size, bold/italic, colour, alignment, fill, border, corners, shadow, spacing). Each keeps its own text, picture, place and size.
+    {"op":"copy_style","slideIndex":number,"elementId":string,"match"?:string,"targets":[{"slideIndex":n,"elementId":string,"match"?:string},...]}
+    The source and each target can be named by "match" (their words) instead of elementId. Style FROM exactly the element the user names ("the heading on point 1" = that slide's heading box, not the deck's title).
+    WHEN: making headings, verses or cards match across slides, or styling a box you just added like one already in the deck. Prefer it to many update_text calls with the same fields.
+    EXAMPLE: {"op":"copy_style","slideIndex":2,"elementId":"el-5","targets":[{"slideIndex":4,"elementId":"el-11"},{"slideIndex":6,"elementId":"el-19"}]}
 
 WORKFLOW TIPS:
 - Sermon outline: set_title + build_slides with a template whose look AND layouts suit the outline: intro, then for each main point a "section", "list" or "cards" slide (cards for 2–4 parallel points; a template with N cards side by side suits N parallel points), a "scripture" slide for every verse quoted (one verse or short passage per slide; long passages over several scripture slides), and a conclusion.
@@ -81,6 +147,8 @@ WORKFLOW TIPS:
 - A benediction, sending or last line is its own "conclusion" slide after the last verse — never added to another slide's reference.
 - NUMBERED OUTLINE: the app checks your "from" and "skip" against every line and puts the slides in outline order by their "from". Cite honestly: a line in "from" must really be on that slide; a line you merge into another slide is cited by that slide. "skip" is only for reminders to the preacher or the team — never for content you ran out of room for (make another slide instead).
 - Outlines are notes. Reminders to the preacher or the team ("keep short", "ask Ana first", "worship team come up", "altar call", timings) are NOT slides. A cue for a story or illustration ("open w/ story about my dad") is at most a "section" slide with a title from the outline's own words — never bullets you made up.
+- A quote keeps who said it: its "reference" is the author's name as the outline writes it ("Charles Spurgeon"), never dropped and never replaced by a made-up title. A point's heading ("3. WORTH THE WAIT") goes on the slides of THAT point (as the eyebrow over its verse, or its own section slide), never on another point's slide.
+- "skip" is ONLY for instructions to people (the team, the tech booth, who does what, timings, "ask X", "not on screen"). A sentence or question the preacher will SAY ("hope is a choice of memory", "what are you choosing to remember?") is content: put it on a slide.
 - NEVER INVENT: every line on a slide comes from the outline (tidied, not rewritten). No greetings, wishes, extra bullets or summaries that are not there; do not split one line into several to fill a slide.
 - Keep current template: if ActiveTemplate is set (not "none"), build_slides with that exact template ID (afterSlide to add, no afterSlide to rebuild); if ActiveTemplate is "none", preserve the existing deck's style via duplicate_slide + "texts" (or update_text).
 - DESIGN-LANGUAGE & ANTI-OVERLAP RULE: When editing an existing deck (especially ActiveTemplate=none), ALWAYS match DECK STYLE (light/dark polarity, background, fontFamily, text colors, accents). NEVER place light/white text on a light background or dark text on a dark background, and NEVER switch to an unrelated template unless explicitly asked to restyle. Never call add_text on top of existing text without replacing/deleting the old text boxes first.`;
@@ -528,6 +596,7 @@ TOOLS (x, y, w, h in 0..100 % of the slide):
 - {"op":"duplicate_slide","slideIndex":n,"afterSlide"?:n,"texts"?:[str,...]} — e.g. to move overflow onto a new slide of the same look
 - {"op":"delete_slide","slideIndex":n}
 - {"op":"build_slides","template":TEMPLATE,"afterSlide":n,"slides":[{"kind":"list"|"cards"|"scripture"|"section"|"conclusion",...}]} — adds slides after slide n in the deck's template (kinds and fields as the Slide Builder's: title, items, text, reference, subtitle). Use it for MISSING content.
+- {"op":"copy_style","slideIndex":n,"elementId":id,"targets":[{"slideIndex":n,"elementId":id},...]} — gives the targets that element's look (font, size, colour, fill, border), each keeping its own text. Use it when the same kind of box (headings, verses, cards) looks different from slide to slide.
 
 MISSING lines: add each with build_slides, giving every new slide "from":[its line numbers] — the app places it in outline order by them, so afterSlide only needs to be roughly right. A line that is a reminder to the preacher or the team (timings, "keep short", "ask X first", "worship team come up", altar-call cues) stays out: put it in the op's "skip" with why.
 TWICE lines: often right — one outline line can hold a point AND a verse, each on its own slide. Act only when two slides really repeat the same words: then delete the repeat. UNCITED slides: delete them unless the outline really says what they show.`;

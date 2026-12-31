@@ -587,8 +587,7 @@ export const useProjectionStore = create<ProjectionStoreState>()(
         const slideIndex = clamp(position.slideIndex, 1, Math.max(1, base.song.slides.length));
         const same =
           slideIndex === base.slideIndex &&
-          JSON.stringify(position.detour) === JSON.stringify(base.detour) &&
-          !base.lyricsHidden;
+          JSON.stringify(position.detour) === JSON.stringify(base.detour);
         let nextJump = state.songSectionJump;
         if (options?.sectionJump) {
           const targetSlide = position.detour
@@ -606,7 +605,8 @@ export const useProjectionStore = create<ProjectionStoreState>()(
             ...base,
             slideIndex,
             detour: position.detour,
-            lyricsHidden: false,
+            // Hidden lyrics stay hidden while the operator walks the live song:
+            // only T brings them back, or a new GO LIVE (a fresh `base`).
             enterSeq: base.enterSeq + 1,
           },
         };

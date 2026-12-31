@@ -31,6 +31,11 @@ export type SlideFields = {
   items?: string[];
   text?: string;
   reference?: string;
+  /** The label over the title is the outline's own words (v1.0.29): on a layout with no label box it is kept on the
+   *  slide — in the subtitle line, or before the title — instead of dropped. Set by the app, never by the AI. */
+  keepLabel?: boolean;
+  /** With `keepLabel`: the title is the AI's own words, so the outline's label takes its place. Set by the app. */
+  labelOverTitle?: boolean;
 };
 
 type Frame = { x: number; y: number; w: number; h: number };
@@ -305,8 +310,10 @@ function specFor(tpl: DeckTemplate, kind: SlideKind, W: number, H: number): Deck
 const clean = (value: string | undefined) => (typeof value === "string" && value.trim() ? value.trim() : null);
 
 /** A Bible reference (`Luke 15:20`, `1 John 4:8-10`, `Psalm 46`, `v.21`) or a short name under a quote (`C.S. Lewis`). */
+// A version after it, bare or in brackets («Philippians 2:12 EASY», «John 3:16 (NLT)»), and the part of a verse split
+// over slides («(1/2)») are still a reference (v1.0.29: «Philippians 2:12 EASY» was dropped as a made-up label).
 const BIBLE_REFERENCE =
-  /^(?:(?:[1-3]|I{1,3})\s?)?\p{L}[\p{L}.]*(?:\s+(?:of\s+)?\p{L}[\p{L}.]*){0,3}\s+\d+(?::\d+(?:\s*[-\u2013]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-\u2013]\s*\d+)?)*)?(?:\s*\(\p{L}+\))?$/u;
+  /^(?:(?:[1-3]|I{1,3})\s?)?\p{L}[\p{L}.]*(?:\s+(?:of\s+)?\p{L}[\p{L}.]*){0,3}\s+\d+(?::\d+(?:\s*[-\u2013]\s*\d+)?(?:\s*,\s*\d+(?:\s*[-\u2013]\s*\d+)?)*)?(?:\s*\(\p{L}+\)|\s+\p{Lu}{2,6}\d{0,2})?(?:\s*\(\d+\s*\/\s*\d+\))?$/u;
 const VERSE_ONLY = /^(?:vv?\.?\s*)\d+(?:\s*[-\u2013]\s*\d+)?$/iu;
 
 /** Whether a line belongs in the small reference line under a verse or a statement (2026-12-19: the AI kept putting a
@@ -346,11 +353,37 @@ function splitReference(main: string | null, small: string | null): { main: stri
   return { main: main === null ? small : `${main}\n${small}`, small: null };
 }
 
+/** An outline label on a layout with no label box (v1.0.29): in the empty subtitle line, after a verse's reference, or
+ *  before the title — never dropped, and never twice when the slide already says it. */
+function withLabelPlaced<T extends { eyebrow: string | null; title: string | null; subtitle: string | null; body: string | null; cards: string[] }>(
+  kind: SlideKind,
+  values: T,
+  hasSubtitle: boolean,
+): T {
+  const label = values.eyebrow?.replace(/[:\s]+$/u, "").trim();
+  if (!label) return values;
+  const words = (text: string) => text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? [];
+  const said = new Set(words([values.title, values.subtitle, values.body, ...values.cards].filter(Boolean).join(" ")));
+  if (words(label).every((word) => said.has(word))) return values;
+  if (kind === "scripture") return { ...values, subtitle: values.subtitle ? `${values.subtitle} \u00b7 ${label}` : label };
+  if ((values as { labelOverTitle?: boolean }).labelOverTitle) return { ...values, title: label };
+  if (hasSubtitle && values.subtitle === null) return { ...values, subtitle: label };
+  return { ...values, title: values.title ? `${label}: ${values.title}` : label };
+}
+
 /** One slide of a kind, its named boxes filled with `values` and every unfilled one removed with its holder. */
 function buildOne(
   tpl: DeckTemplate,
   kind: SlideKind,
-  values: { eyebrow: string | null; title: string | null; subtitle: string | null; body: string | null; cards: string[] },
+  given: {
+    eyebrow: string | null;
+    title: string | null;
+    subtitle: string | null;
+    body: string | null;
+    cards: string[];
+    keepLabel?: boolean;
+    labelOverTitle?: boolean;
+  },
   W: number,
   H: number,
   nextUid: (prefix: string) => string,
@@ -358,6 +391,7 @@ function buildOne(
 ): EditableSlide {
   const spec = specFor(tpl, kind, W, H);
   const layout = analyzeTemplateSlide(spec, W, H);
+  const values = layout.eyebrow === null && given.keepLabel ? withLabelPlaced(kind, given, layout.subtitle !== null) : given;
   const slide = buildEditableSlideFromTemplate(spec, W, H, nextUid);
   const elements = [...slide.elements];
   const removed = new Set<number>();
@@ -396,6 +430,26 @@ function buildOne(
       return [fit({ ...el, text: value, dirty: true, textDirty: true })];
     }),
   };
+  // Every card in the first card's type (v1.0.29): a template whose second «card» is a plain side note (Cathedral) set
+  // the points of one list in two different fonts.
+  const firstCard = layout.cards.map((index) => elements[index]!).find((el) => el.kind === "text");
+  if (firstCard && firstCard.kind === "text") {
+    built.elements = built.elements.map((el) =>
+      el.kind === "text" && el.id !== firstCard.id && layout.cards.some((index) => elements[index]!.id === el.id)
+        ? fit({
+            ...el,
+            fontFamily: firstCard.fontFamily,
+            italic: firstCard.italic,
+            bold: firstCard.bold,
+            color: firstCard.color,
+            align: firstCard.align,
+            dirty: true,
+            textDirty: true,
+            styleDirty: true,
+          })
+        : el,
+    );
+  }
   const cardIds = layout.cards.flatMap((index) => (removed.has(index) ? [] : [elements[index]!.id]));
   if (cardIds.length > 0) CARD_IDS.set(built, new Set(cardIds));
   return built;
@@ -572,19 +626,19 @@ export function buildLayoutSlides(
   switch (kind) {
     case "intro": {
       const label = shortLabel(eyebrow, clean(fields.subtitle));
-      return [buildOne(tpl, kind, { eyebrow: label.eyebrow, title, subtitle: label.subtitle, body: null, cards: [] }, W, H, nextUid, fit)];
+      return [buildOne(tpl, kind, { keepLabel: fields.keepLabel === true, labelOverTitle: fields.labelOverTitle === true, eyebrow: label.eyebrow, title, subtitle: label.subtitle, body: null, cards: [] }, W, H, nextUid, fit)];
     }
     case "conclusion": {
       const lines = splitReference(title, clean(fields.subtitle) ?? clean(fields.reference));
-      return [buildOne(tpl, kind, { eyebrow, title: lines.main, subtitle: lines.small, body: null, cards: [] }, W, H, nextUid, fit)];
+      return [buildOne(tpl, kind, { keepLabel: fields.keepLabel === true, labelOverTitle: fields.labelOverTitle === true, eyebrow, title: lines.main, subtitle: lines.small, body: null, cards: [] }, W, H, nextUid, fit)];
     }
     case "section":
-      return [buildOne(tpl, kind, { eyebrow, title, subtitle: null, body: null, cards: [] }, W, H, nextUid, fit)];
+      return [buildOne(tpl, kind, { keepLabel: fields.keepLabel === true, labelOverTitle: fields.labelOverTitle === true, eyebrow, title, subtitle: null, body: null, cards: [] }, W, H, nextUid, fit)];
     case "scripture": {
       const lines = splitReference(clean(fields.text) ?? title, clean(fields.reference) ?? clean(fields.subtitle));
       // «LUKE 15:20» over the verse and «Luke 15:20» under it say it twice: the reference stays, the label goes.
       const label = eyebrow !== null && lines.small !== null && sameReference(eyebrow, lines.small) ? null : eyebrow;
-      return [buildOne(tpl, kind, { eyebrow: label, title: lines.main, subtitle: lines.small, body: null, cards: [] }, W, H, nextUid, fit)];
+      return [buildOne(tpl, kind, { keepLabel: fields.keepLabel === true, labelOverTitle: fields.labelOverTitle === true, eyebrow: label, title: lines.main, subtitle: lines.small, body: null, cards: [] }, W, H, nextUid, fit)];
     }
     case "cards": {
       const points = (items.length > 0 ? items : (clean(fields.body)?.split(/\n+/).filter((line) => line.trim()) ?? [])).map(
@@ -614,7 +668,7 @@ export function buildLayoutSlides(
         for (const chunk of shareOut(points, 3)) {
           out.push(
             ...roomy(chunk, (part) =>
-              columnize(buildOne(tpl, "list", { eyebrow, title, subtitle: null, body: COLUMN_MARK, cards: [] }, W, H, nextUid, fit), part, W, H, nextUid, fit),
+              columnize(buildOne(tpl, "list", { keepLabel: fields.keepLabel === true, labelOverTitle: fields.labelOverTitle === true, eyebrow, title, subtitle: null, body: COLUMN_MARK, cards: [] }, W, H, nextUid, fit), part, W, H, nextUid, fit),
             ),
           );
         }
@@ -624,7 +678,7 @@ export function buildLayoutSlides(
       for (const chunk of shareOut(points, per)) {
         out.push(
           ...roomy(chunk, (part) =>
-            evenCards(buildOne(tpl, kind, { eyebrow, title, subtitle: null, body: null, cards: part }, W, H, nextUid, fit)),
+            evenCards(buildOne(tpl, kind, { keepLabel: fields.keepLabel === true, labelOverTitle: fields.labelOverTitle === true, eyebrow, title, subtitle: null, body: null, cards: part }, W, H, nextUid, fit)),
           ),
         );
       }
@@ -633,7 +687,7 @@ export function buildLayoutSlides(
     case "list": {
       const lines = items.length > 0 ? items : (clean(fields.body)?.split("\n") ?? []);
       const build = (part: string[]) =>
-        buildOne(tpl, kind, { eyebrow, title, subtitle: null, body: part.length > 0 ? part.join("\n") : null, cards: [] }, W, H, nextUid, fit);
+        buildOne(tpl, kind, { keepLabel: fields.keepLabel === true, labelOverTitle: fields.labelOverTitle === true, eyebrow, title, subtitle: null, body: part.length > 0 ? part.join("\n") : null, cards: [] }, W, H, nextUid, fit);
       const split = (part: string[], depth: number): EditableSlide[] => {
         const slide = build(part);
         const points = part.filter((line) => line.trim());

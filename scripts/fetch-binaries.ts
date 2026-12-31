@@ -34,6 +34,7 @@ import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 import { unzipSync } from "fflate";
+import { rebrandWindowsEngine } from "./engine-rebrand";
 
 type Archive = {
   url: string;
@@ -100,7 +101,8 @@ async function fetchTarget(kind: string, builds: Record<string, Archive[]>, targ
     return;
   }
   const stampPath = path.join(outDir, ".stamp");
-  const stamp = archives.map((a) => a.sha256).join("\n");
+  // `rebrand-1`: a folder fetched before the engine carried AltPresenter's name is fetched again, once.
+  const stamp = [...archives.map((a) => a.sha256), "rebrand-1"].join("\n");
   const expected = archives.flatMap((a) => Object.keys(a.entries));
   if (
     fs.existsSync(stampPath) &&
@@ -126,7 +128,13 @@ async function fetchTarget(kind: string, builds: Record<string, Archive[]>, targ
       const data = files[entry];
       if (!data) throw new Error(`${entry} is missing from ${archive.url}`);
       const dest = path.join(outDir, name);
-      fs.writeFileSync(dest, data);
+      if (name === "media-engine.exe") {
+        const rebranded = rebrandWindowsEngine(data);
+        if (rebranded.swapped === 0) console.warn(`[${kind}] ${target}: no Himnova name found in ${name} to rename`);
+        fs.writeFileSync(dest, rebranded.data);
+      } else {
+        fs.writeFileSync(dest, data);
+      }
       if (!name.endsWith(".txt")) fs.chmodSync(dest, 0o755);
     }
   }

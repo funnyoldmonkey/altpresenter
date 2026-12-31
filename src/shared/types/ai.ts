@@ -6,10 +6,12 @@ import type {
 import type { DeckTemplateSlideRole } from "../deck-templates";
 import type { SlideFields, SlideKind } from "../template-layouts";
 
-export const AI_MODEL_IDS = ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite"] as const;
+export const AI_MODEL_IDS = ["gemini-3.1-flash-lite", "gemini-3.5-flash-lite"] as const;
 export type AiModelId = (typeof AI_MODEL_IDS)[number];
 
-export const AI_DEFAULT_MODEL: AiModelId = "gemini-3.5-flash-lite";
+/** 3.1 Flash Lite since v1.0.29: in the test of 2026-12-31 it kept verses whole and made nothing up far more often
+ *  than 3.5 Flash Lite, at the same speed. */
+export const AI_DEFAULT_MODEL: AiModelId = "gemini-3.1-flash-lite";
 
 export type AiModelOption = {
   id: AiModelId;
@@ -20,15 +22,15 @@ export type AiModelOption = {
 
 export const AI_MODELS: readonly AiModelOption[] = [
   {
-    id: "gemini-3.5-flash-lite",
-    label: "Gemini 3.5 Flash Lite",
-    description: "Fast Google AI Studio Lite model with 1M context and structured JSON output (default).",
+    id: "gemini-3.1-flash-lite",
+    label: "Gemini 3.1 Flash Lite",
+    description: "Fast Google AI Studio Lite model with 1M context; keeps verses and outline lines most faithfully (default).",
     quotaSummary: "15 RPM · 250K TPM · 500 RPD",
   },
   {
-    id: "gemini-3.1-flash-lite",
-    label: "Gemini 3.1 Flash Lite",
-    description: "Fast Google AI Studio Lite model with 1M context for high-throughput slide generation.",
+    id: "gemini-3.5-flash-lite",
+    label: "Gemini 3.5 Flash Lite",
+    description: "Fast Google AI Studio Lite model with 1M context and structured JSON output.",
     quotaSummary: "15 RPM · 250K TPM · 500 RPD",
   },
 ];
@@ -247,6 +249,20 @@ export type AiPresentationOp =
       slideIndex: number;
       elementId: string;
       align: AiSlideAlignAction;
+    }
+  | {
+      /** v1.0.29: the element, whole (text, font, colours, fill, border, effects), onto other slides in the same place. */
+      op: "copy_element";
+      slideIndex: number;
+      elementId: string;
+      toSlides: number[] | "all";
+    }
+  | {
+      /** v1.0.29: only the element's look onto other elements, each keeping its own text, place and size. */
+      op: "copy_style";
+      slideIndex: number;
+      elementId: string;
+      targets: { slideIndex: number; elementId: string }[];
     };
 
 export type AiPresentationRequest = {

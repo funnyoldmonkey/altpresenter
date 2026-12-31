@@ -88,8 +88,12 @@ export async function scheduleItemParallel(item: PassageSource): Promise<BiblePa
 
 /** Projects consecutive verses `startIndex..endIndex` and marks the range current — the single
  *  implementation behind `goLive()` on a verse target and the global ←/→
- *  shortcut (use-global-shortcuts.ts) while scripture is on the projector. */
-export function projectVerse(startIndex: number, endIndex = startIndex): void {
+ *  shortcut (use-global-shortcuts.ts) while scripture is on the projector.
+ *
+ *  `walk` is a move within what is already live (←/→, the live grid, the
+ *  remote): text hidden with T stays hidden until T again. `goLive()` leaves it
+ *  out, so a verse sent from PREVIEW always shows its text. */
+export function projectVerse(startIndex: number, endIndex = startIndex, options?: { walk?: boolean }): void {
   const bible = useBibleStore.getState();
   const { bookId, chapter, recordRecent, setCurrentVerseIndex, versionId, verses, versions } = bible;
   if (verses.length === 0) return;
@@ -113,9 +117,17 @@ export function projectVerse(startIndex: number, endIndex = startIndex): void {
       `${first.bookName} ${first.chapter}`,
     );
   }
-  useProjectionStore
-    .getState()
-    .setBase({ kind: "bible", text, reference, verses: projectedVerses, versionLabel, parallel });
+  const live = useProjectionStore.getState().base;
+  const keepHidden = options?.walk === true && live?.kind === "bible" && live.textHidden === true;
+  useProjectionStore.getState().setBase({
+    kind: "bible",
+    text,
+    reference,
+    verses: projectedVerses,
+    versionLabel,
+    parallel,
+    ...(keepHidden ? { textHidden: true } : {}),
+  });
   recordLiveVerse({
     bibleVersionId: versionId,
     bibleBookId: bookId,
@@ -136,7 +148,7 @@ export function advanceVerse(direction: 1 | -1): void {
   const to = Math.max(currentVerseIndex, currentVerseEndIndex ?? currentVerseIndex);
   const next = direction === 1 ? to + 1 : from - 1;
   if (next < 0 || next >= verses.length) return;
-  projectVerse(next, next);
+  projectVerse(next, next, { walk: true });
 }
 
 /** A search hit lives outside the loaded chapter: load it, then preview the

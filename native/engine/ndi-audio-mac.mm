@@ -111,7 +111,7 @@ API_AVAILABLE(macos(14.2)) bool startTap(NSString* deviceUID, std::string& why) 
   // review; measured on ZoomAudioDevice, which has one input and one output). Chromium's own tap capture does the same.
   NSDictionary* aggregate = @{
     @kAudioAggregateDeviceUIDKey : NSUUID.UUID.UUIDString,
-    @kAudioAggregateDeviceNameKey : @"Himnova Live NDI",
+    @kAudioAggregateDeviceNameKey : @"AltPresenter NDI",
     @kAudioAggregateDeviceIsPrivateKey : @YES,
     @kAudioAggregateDeviceIsStackedKey : @NO,
     @kAudioAggregateDeviceTapAutoStartKey : @YES,

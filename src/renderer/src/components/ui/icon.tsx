@@ -114,6 +114,8 @@ import {
   X,
   Youtube,
   type LucideIcon,
+  ClipboardPaste,
+  Paintbrush,
 } from "lucide-react";
 import { cn } from "@renderer/lib/utils";
 
@@ -203,6 +205,9 @@ const icons = {
   moon: Moon,
   audio: Music,
   palette: Palette,
+  // The presentation editor's Paste style and Paste copied element (v1.0.29).
+  paintbrush: Paintbrush,
+  clipboard: ClipboardPaste,
   panelLeft: PanelLeft,
   maximize: Maximize2,
   unmaximize: Minimize2,

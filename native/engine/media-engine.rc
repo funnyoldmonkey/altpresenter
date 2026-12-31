@@ -8,12 +8,12 @@ BEGIN
   BEGIN
     BLOCK "040904B0"
     BEGIN
-      VALUE "CompanyName", "Himnova Live"
-      VALUE "FileDescription", "Himnova Live media engine"
+      VALUE "CompanyName", "AltPresenter"
+      VALUE "FileDescription", "AltPresenter Media Engine"
       VALUE "InternalName", "media-engine"
       VALUE "LegalCopyright", "Nicolas Amorosi, GPL-3.0-or-later"
       VALUE "OriginalFilename", "media-engine.exe"
-      VALUE "ProductName", "Himnova Live"
+      VALUE "ProductName", "AltPresenter"
     END
   END
   BLOCK "VarFileInfo"

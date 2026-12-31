@@ -28,9 +28,12 @@ import { api } from "@renderer/lib/api";
 import { cn, describeError } from "@renderer/lib/utils";
 import { toast } from "@renderer/lib/toast";
 import { holdUnsavedEditor, MAX_MINIMIZED_EDITORS, useUiStore } from "@renderer/stores/ui.store";
+import { useElementClipboard } from "@renderer/stores/element-clipboard.store";
+import { pastedElement, withElementStyle } from "@shared/element-clipboard";
 import { applyAiPresentationOps, summarizeDeckForAi, summarizeDeckStyleForAi } from "@shared/ai-presentation-ops";
 import { AI_DEFAULT_MODEL, AI_MODELS, type AiModelId, type AiReviewSlide } from "@shared/types/ai";
-import { missingOutlineLines, TEMPLATE_SAMPLE_TEXTS } from "@shared/template-layouts";
+import { TEMPLATE_SAMPLE_TEXTS } from "@shared/template-layouts";
+import { restoreVerses } from "@shared/verse-restore";
 import {
   inOutlineOrder,
   numberOutline,
@@ -113,19 +116,20 @@ function slideWords(slide: EditableSlide): Set<string> {
   );
 }
 
-/** The deck without the slides added since `before` whose every word is already on one other slide. */
+/** The deck without the slides added since `before` whose words are (nearly) all on one other slide already: the same
+ *  question asked twice in other words («What are you carrying…» / «What's one thing you're carrying…», v1.0.29). */
 function withoutRepeats(slides: readonly EditableSlide[], before: ReadonlySet<string>): EditableSlide[] {
   return slides.filter((slide, index) => {
     if (before.has(slide.uid)) return true;
     const words = slideWords(slide);
     if (words.size === 0) return true;
     // Against what was there, or an earlier addition: two copies added at once keep the first.
-    return !slides.some(
-      (other, otherIndex) =>
-        otherIndex !== index &&
-        (before.has(other.uid) || otherIndex < index) &&
-        [...words].every((word) => slideWords(other).has(word)),
-    );
+    return !slides.some((other, otherIndex) => {
+      if (otherIndex === index || !(before.has(other.uid) || otherIndex < index)) return false;
+      const theirs = slideWords(other);
+      const shared = [...words].filter((word) => theirs.has(word)).length;
+      return shared === words.size || (words.size >= 4 && shared / words.size >= 0.7);
+    });
   });
 }
 
@@ -662,6 +666,76 @@ export function PresentationEditorModal({
     [updateActiveSlide],
   );
 
+  const clipboardElement = useElementClipboard((c) => c.element);
+  const clipboardStyle = useElementClipboard((c) => c.style);
+
+  /** Ctrl+C: the element as it is — every font, colour, fill, border and effect. A picture that only lives in this
+   *  deck's file is read into the copy, so it pastes into another presentation too. */
+  const handleCopyElement = useCallback(
+    async (elId: string, quiet = false) => {
+      const { slides: all, activeSlideIdx: idx, deckWidth: w, deckHeight: h } = stateRef.current;
+      const source = all[idx]?.elements.find((e) => e.id === elId);
+      if (!source) return false;
+      let element: EditableElement = source;
+      if (source.kind === "image" && !source.dataUrl && source.part && deckId !== null) {
+        try {
+          const blob = await (await fetch(deckPartUrl(deckId, source.part))).blob();
+          const dataUrl = await new Promise<string>((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve(typeof reader.result === "string" ? reader.result : "");
+            reader.onerror = () => reject(reader.error ?? new Error("Failed to read image data."));
+            reader.readAsDataURL(blob);
+          });
+          const mimeExt = blob.type.includes("jpeg")
+            ? "jpg"
+            : blob.type.includes("webp")
+              ? "webp"
+              : blob.type.includes("gif")
+                ? "gif"
+                : "png";
+          if (dataUrl) element = { ...source, dataUrl, mimeExt, part: null };
+        } catch {
+          // Still pastes within this presentation, where its picture lives.
+        }
+      }
+      useElementClipboard.getState().copyElement(element, w, h);
+      if (!quiet) toast.success("Copied. Ctrl+V pastes it on any slide, in any presentation.");
+      return true;
+    },
+    [deckId],
+  );
+
+  const handlePasteElement = useCallback(() => {
+    const clip = useElementClipboard.getState().element;
+    if (!clip || !stateRef.current.slides[stateRef.current.activeSlideIdx]) return;
+    const { deckWidth: w, deckHeight: h } = stateRef.current;
+    const copy = pastedElement(
+      clip.element,
+      nextUid("el"),
+      { w: clip.deckWidth, h: clip.deckHeight },
+      { w, h },
+    );
+    updateActiveSlide((s) => ({ ...s, elements: [...s.elements, copy] }));
+    setSelectedElId(copy.id);
+    setEditingTextId(null);
+  }, [updateActiveSlide]);
+
+  const handleCopyStyle = useCallback((elId: string) => {
+    const source = stateRef.current.slides[stateRef.current.activeSlideIdx]?.elements.find((e) => e.id === elId);
+    if (!source) return;
+    useElementClipboard.getState().copyStyle(source);
+    toast.success("Style copied. Ctrl+Shift+V puts it on the selected element.");
+  }, []);
+
+  const handlePasteStyle = useCallback(
+    (elId: string) => {
+      const style = useElementClipboard.getState().style;
+      if (!style) return;
+      updateSelectedElement(elId, (el) => withElementStyle(el, style));
+    },
+    [updateSelectedElement],
+  );
+
   function handleAddSlide() {
     if (!activeSlide) return;
     const bg: EditableSlideBackground =
@@ -1012,6 +1086,7 @@ export function PresentationEditorModal({
     ): Promise<{ slides: EditableSlide[]; note: string } | null> => {
       // The numbered outline's books: which line is on which slide, kept up to date as the check adds slides.
       const sources = new Map(books?.sources ?? []);
+      const outlineText = books ? new Map(books.lines.map((line) => [line.n, line.text])) : undefined;
       const groups = new Map(books?.groups ?? []);
       const skipped = [...(books?.skipped ?? [])];
       const ledger = (deck: readonly EditableSlide[]) =>
@@ -1021,10 +1096,8 @@ export function PresentationEditorModal({
       /** What the books say is still owed, and what was left out on purpose, for the panel. */
       const booksNote = (deck: readonly EditableSlide[]) => {
         const books = ledger(deck);
-        if (!books) {
-          const still = missingOutlineLines(outline, deck);
-          return still.length === 0 ? "" : ` · not on any slide (fine if they're notes for you): ${list(still.map(quote))}`;
-        }
+        // An edit request («copy the title to every slide») is no outline: nothing of it belongs on a slide (v1.0.29).
+        if (!books) return "";
         const missing = books.missing.map((line) => `L${line.n} ${quote(line.text)}`);
         const left = skipped.map((entry) => `L${entry.line}${entry.why ? ` (${entry.why})` : ""}`);
         return [
@@ -1045,12 +1118,28 @@ export function PresentationEditorModal({
         });
         return elements.length === slide.elements.length ? slide : { ...slide, elements };
       });
+      // A verse the AI shortened is whole again before anyone looks (v1.0.29), and again after the check adds slides.
+      let restoredVerses = 0;
+      const wholeVerses = (deck: EditableSlide[]) => {
+        if (!books) return deck;
+        const whole = restoreVerses(deck, sources, books.lines, nextUid, groups);
+        restoredVerses += whole.restored;
+        return whole.slides;
+      };
+      slides = wholeVerses(slides);
       const changed = slides
         .map((slide, index) => ({ slide, index }))
         .filter(({ slide }) => JSON.stringify(old.get(slide.uid)?.elements) !== JSON.stringify(slide.elements))
         .slice(0, 50);
       const ruleNote = leftovers > 0 ? `removed ${leftovers} leftover sample ${leftovers === 1 ? "line" : "lines"}` : null;
-      const withRule = (note: string) => [ruleNote, note].filter(Boolean).join(" · ");
+      const withRule = (note: string) =>
+        [
+          ruleNote,
+          restoredVerses > 0 ? `put back ${restoredVerses} shortened ${restoredVerses === 1 ? "verse" : "verses"} in full` : null,
+          note,
+        ]
+          .filter(Boolean)
+          .join(" · ");
       if (changed.length === 0) return { slides, note: withRule(booksNote(slides).replace(/^ · /, "")) };
 
       setAiChecking(true);
@@ -1091,7 +1180,7 @@ export function PresentationEditorModal({
           slides: shots,
           ...(() => {
             const books = ledger(slides);
-            if (!books) return { missing: missingOutlineLines(outline, slides) };
+            if (!books) return {};
             return {
               missing: books.missing.map((line) => `L${line.n}: ${line.text}`),
               twice: books.twice.map((entry) => `L${entry.line.n} on slides ${entry.slides.join(" and ")}: ${entry.line.text}`),
@@ -1116,7 +1205,7 @@ export function PresentationEditorModal({
         const found = review.verdicts.filter((verdict) => !verdict.ok);
         let fixedNote = "";
         if (fixes.length > 0) {
-          const applied = applyAiPresentationOps(slides, built.title, W, H, fixes, nextUid);
+          const applied = applyAiPresentationOps(slides, built.title, W, H, fixes, nextUid, outlineText);
           // A slide the check added that only repeats words already on another slide goes (2026-12-19: asked for a
           // missing title line, it added the title slide again).
           const kept = withoutRepeats(applied.slides, new Set(slides.map((slide) => slide.uid)));
@@ -1161,7 +1250,7 @@ export function PresentationEditorModal({
                     : null,
                 ).filter((op) => op !== null);
             if (ops.length > 0) {
-              const added = applyAiPresentationOps(slides, built.title, W, H, ops, nextUid);
+              const added = applyAiPresentationOps(slides, built.title, W, H, ops, nextUid, outlineText);
               for (const [uid, lines] of added.sources) sources.set(uid, lines);
               for (const [uid, group] of added.groups) groups.set(uid, group);
               skipped.push(...added.skipped, ...skippedLines(fill.skip));
@@ -1174,6 +1263,7 @@ export function PresentationEditorModal({
             // The lines stay named in the panel.
           }
         }
+        slides = wholeVerses(slides);
         return {
           slides,
           note: withRule(
@@ -1219,7 +1309,15 @@ export function PresentationEditorModal({
         return;
       }
 
-      const applied = applyAiPresentationOps(snapSlides, snapTitle, snapW, snapH, res.ops, nextUid);
+      const applied = applyAiPresentationOps(
+        snapSlides,
+        snapTitle,
+        snapW,
+        snapH,
+        res.ops,
+        nextUid,
+        numbered.isOutline ? new Map(numbered.lines.map((line) => [line.n, line.text])) : undefined,
+      );
       if (applied.appliedCount === 0) {
         setAiFeedback({
           tone: "warning",
@@ -1263,7 +1361,17 @@ export function PresentationEditorModal({
           ? ` (via ${usedModelLabel} — ${res.fallbackReason})`
           : ` (via ${usedModelLabel})`
         : "";
-      const summary = `${res.message}${viaBackup}${checked.note ? ` · ${checked.note.charAt(0).toUpperCase()}${checked.note.slice(1)}` : ""}`;
+      // What really happened, not what the AI says happened (v1.0.29: «added the title to all slides» and nothing changed).
+      const looks = (deck: readonly EditableSlide[]) =>
+        JSON.stringify(deck.map((slide) => [slide.backgroundOverride, slide.elements.map((el) => ({ ...el, id: "", dirty: false }))]));
+      if (looks(snapSlides) === looks(checked.slides)) {
+        const nothing = `Nothing on the slides changed${applied.notes.length > 0 ? ` (${applied.notes.join("; ")})` : ""}. Try naming the slide and the box, for example “the title on slide 1”.`;
+        setAiFeedback({ tone: "warning", text: nothing });
+        toast.warning(nothing);
+        return;
+      }
+      const said = applied.notes.length > 0 ? `${applied.notes.join(" · ").replace(/^./, (c) => c.toUpperCase())}.` : res.message;
+      const summary = `${said}${viaBackup}${checked.note ? ` · ${checked.note.charAt(0).toUpperCase()}${checked.note.slice(1)}` : ""}`;
       setAiFeedback({ tone: "success", text: summary });
       toast.success(summary);
     } catch (err) {
@@ -1365,6 +1473,42 @@ export function PresentationEditorModal({
       }
 
       const selId = stateRef.current.selectedElId;
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !isTyping) {
+        const key = e.key.toLowerCase();
+        if (key === "c" && e.shiftKey && selId) {
+          e.preventDefault();
+          handleCopyStyle(selId);
+          return;
+        }
+        if (key === "v" && e.shiftKey && selId) {
+          if (useElementClipboard.getState().style) {
+            e.preventDefault();
+            handlePasteStyle(selId);
+          }
+          return;
+        }
+        if (key === "c" && !e.shiftKey && selId) {
+          e.preventDefault();
+          void handleCopyElement(selId);
+          return;
+        }
+        if (key === "x" && !e.shiftKey && selId) {
+          e.preventDefault();
+          void handleCopyElement(selId, true).then((copied) => {
+            if (!copied) return;
+            handleDeleteElement(selId);
+            toast.success("Cut. Ctrl+V pastes it on any slide, in any presentation.");
+          });
+          return;
+        }
+        if (key === "v" && !e.shiftKey) {
+          if (useElementClipboard.getState().element) {
+            e.preventDefault();
+            handlePasteElement();
+          }
+          return;
+        }
+      }
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d" && !isTyping && selId) {
         e.preventDefault();
         handleDuplicateElement(selId);
@@ -1412,8 +1556,12 @@ export function PresentationEditorModal({
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [
+    handleCopyElement,
+    handleCopyStyle,
     handleDeleteElement,
     handleDuplicateElement,
+    handlePasteElement,
+    handlePasteStyle,
     handleLayerChange,
     handleRedo,
     handleUndo,
@@ -2394,6 +2542,46 @@ export function PresentationEditorModal({
                         <Icon name="copy" />
                         Duplicate text box
                       </Button>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <Tooltip content="Ctrl+C, then Ctrl+V on any slide or presentation">
+                          <Button
+                            className="w-full"
+                            data-testid="ppt-editor-copy-el"
+                            onClick={() => void handleCopyElement(selectedEl.id)}
+                            size="sm"
+                            variant="outline"
+                          >
+                            <Icon name="copy" />
+                            <span className="truncate">Copy</span>
+                          </Button>
+                        </Tooltip>
+                        <Tooltip content="Ctrl+Shift+C: copies only the look">
+                          <Button
+                            className="w-full"
+                            data-testid="ppt-editor-copy-style"
+                            onClick={() => handleCopyStyle(selectedEl.id)}
+                            size="sm"
+                            variant="outline"
+                          >
+                            <Icon name="palette" />
+                            <span className="truncate">Copy style</span>
+                          </Button>
+                        </Tooltip>
+                      </div>
+                      {clipboardStyle ? (
+                        <Tooltip content="Ctrl+Shift+V: keeps this element's own text and picture">
+                          <Button
+                            className="w-full"
+                            data-testid="ppt-editor-paste-style"
+                            onClick={() => handlePasteStyle(selectedEl.id)}
+                            size="sm"
+                            variant="outline"
+                          >
+                            <Icon name="paintbrush" />
+                            <span className="truncate">Paste style</span>
+                          </Button>
+                        </Tooltip>
+                      ) : null}
                       <Button
                         className="w-full"
                         data-testid="ppt-editor-delete-el"
@@ -2541,6 +2729,46 @@ export function PresentationEditorModal({
                         <Icon name="copy" />
                         Duplicate {selectedEl.shapeKind === "line" ? "line" : "shape"}
                       </Button>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <Tooltip content="Ctrl+C, then Ctrl+V on any slide or presentation">
+                          <Button
+                            className="w-full"
+                            data-testid="ppt-editor-copy-el"
+                            onClick={() => void handleCopyElement(selectedEl.id)}
+                            size="sm"
+                            variant="outline"
+                          >
+                            <Icon name="copy" />
+                            <span className="truncate">Copy</span>
+                          </Button>
+                        </Tooltip>
+                        <Tooltip content="Ctrl+Shift+C: copies only the look">
+                          <Button
+                            className="w-full"
+                            data-testid="ppt-editor-copy-style"
+                            onClick={() => handleCopyStyle(selectedEl.id)}
+                            size="sm"
+                            variant="outline"
+                          >
+                            <Icon name="palette" />
+                            <span className="truncate">Copy style</span>
+                          </Button>
+                        </Tooltip>
+                      </div>
+                      {clipboardStyle ? (
+                        <Tooltip content="Ctrl+Shift+V: keeps this element's own text and picture">
+                          <Button
+                            className="w-full"
+                            data-testid="ppt-editor-paste-style"
+                            onClick={() => handlePasteStyle(selectedEl.id)}
+                            size="sm"
+                            variant="outline"
+                          >
+                            <Icon name="paintbrush" />
+                            <span className="truncate">Paste style</span>
+                          </Button>
+                        </Tooltip>
+                      ) : null}
                       <Button
                         className="w-full"
                         data-testid="ppt-editor-delete-el"
@@ -2659,6 +2887,46 @@ export function PresentationEditorModal({
                         <Icon name="copy" />
                         Duplicate image
                       </Button>
+                      <div className="grid grid-cols-2 gap-1.5">
+                        <Tooltip content="Ctrl+C, then Ctrl+V on any slide or presentation">
+                          <Button
+                            className="w-full"
+                            data-testid="ppt-editor-copy-el"
+                            onClick={() => void handleCopyElement(selectedEl.id)}
+                            size="sm"
+                            variant="outline"
+                          >
+                            <Icon name="copy" />
+                            <span className="truncate">Copy</span>
+                          </Button>
+                        </Tooltip>
+                        <Tooltip content="Ctrl+Shift+C: copies only the look">
+                          <Button
+                            className="w-full"
+                            data-testid="ppt-editor-copy-style"
+                            onClick={() => handleCopyStyle(selectedEl.id)}
+                            size="sm"
+                            variant="outline"
+                          >
+                            <Icon name="palette" />
+                            <span className="truncate">Copy style</span>
+                          </Button>
+                        </Tooltip>
+                      </div>
+                      {clipboardStyle ? (
+                        <Tooltip content="Ctrl+Shift+V: keeps this element's own text and picture">
+                          <Button
+                            className="w-full"
+                            data-testid="ppt-editor-paste-style"
+                            onClick={() => handlePasteStyle(selectedEl.id)}
+                            size="sm"
+                            variant="outline"
+                          >
+                            <Icon name="paintbrush" />
+                            <span className="truncate">Paste style</span>
+                          </Button>
+                        </Tooltip>
+                      ) : null}
                       <Button
                         className="w-full"
                         data-testid="ppt-editor-delete-el"
@@ -2673,6 +2941,22 @@ export function PresentationEditorModal({
                   </>
                 ) : activeSlide ? (
                   <>
+                    {clipboardElement ? (
+                      <div className="p-4 pb-0">
+                        <Tooltip content="Ctrl+V: lands in the same place it was copied from">
+                          <Button
+                            className="w-full"
+                            data-testid="ppt-editor-paste-el"
+                            onClick={handlePasteElement}
+                            size="sm"
+                            variant="outline"
+                          >
+                            <Icon name="clipboard" />
+                            <span className="truncate">Paste copied element</span>
+                          </Button>
+                        </Tooltip>
+                      </div>
+                    ) : null}
                     <InspectorSection id="slide-background" title="Slide background">
                       <div className="space-y-3 py-1" data-testid="ppt-editor-bg-section">
                         <div className="grid grid-cols-2 gap-1">

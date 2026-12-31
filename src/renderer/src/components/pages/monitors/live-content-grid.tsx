@@ -72,7 +72,7 @@ export function LiveContentGrid() {
         ariaLabel={t("bible.title")}
         liveRange={{ start, end }}
         mode="live"
-        onSelectRange={(from, to) => projectVerse(from, to)}
+        onSelectRange={(from, to) => projectVerse(from, to, { walk: true })}
         scrollToIndex={start}
         selectedRange={null}
         verses={verses}

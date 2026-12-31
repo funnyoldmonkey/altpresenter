@@ -62,7 +62,7 @@ bool startAppAudio(unsigned long, const AudioRoute& route, AudioSink* sink, std:
   std::string source = "@DEFAULT_MONITOR@";
   for (std::string prefix : {"pulse/", "pipewire/"})
     if (route.device.compare(0, prefix.size(), prefix) == 0) source = route.device.substr(prefix.size()) + ".monitor";
-  stream = simpleNew(nullptr, "Himnova Live", 2 /* PA_STREAM_RECORD */, source.c_str(), "NDI audio", &spec, nullptr, &attr, &error);
+  stream = simpleNew(nullptr, "AltPresenter", 2 /* PA_STREAM_RECORD */, source.c_str(), "NDI audio", &spec, nullptr, &attr, &error);
   if (!stream) {
     why = "pa_simple_new " + std::to_string(error);
     return false;

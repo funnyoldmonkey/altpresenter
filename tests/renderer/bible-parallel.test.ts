@@ -350,3 +350,24 @@ describe("PREVIEW's lookup of a row", () => {
     expect(calls() - before).toBe(2 * once);
   });
 });
+
+describe("T on a live verse", () => {
+  test("walking the live passage keeps the text hidden; T again, or a new GO LIVE, shows it", async () => {
+    await useBibleStore.getState().setBookAndChapter(43, 3);
+    projectVerse(15);
+    useProjectionStore.getState().setBibleTextHidden(true);
+
+    advanceVerse(1);
+    expect(useProjectionStore.getState().base).toMatchObject({ reference: "Juan 3:17", textHidden: true });
+    projectVerse(4, 5, { walk: true });
+    expect(useProjectionStore.getState().base).toMatchObject({ reference: "Juan 3:5-6", textHidden: true });
+
+    useProjectionStore.getState().setBibleTextHidden(false);
+    advanceVerse(1);
+    expect(useProjectionStore.getState().base).not.toHaveProperty("textHidden");
+
+    useProjectionStore.getState().setBibleTextHidden(true);
+    projectVerse(9);
+    expect(useProjectionStore.getState().base).not.toHaveProperty("textHidden");
+  });
+});

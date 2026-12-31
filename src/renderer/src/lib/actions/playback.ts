@@ -814,6 +814,9 @@ async function sendPreviewed(
     const at = item ? rowIndexOf(item) : -1;
     if (at >= 0) useProgramStore.getState().setActive(at);
     uncoverLive();
+    // GO LIVE from PREVIEW shows the words again: lyrics hidden with T stay hidden only while the live song is walked
+    // (v1.0.29).
+    useProjectionStore.getState().setLyricsHidden(false);
     return true;
   }
   switch (target.kind) {

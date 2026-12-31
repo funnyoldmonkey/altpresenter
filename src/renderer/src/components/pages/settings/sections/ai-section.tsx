@@ -6,7 +6,7 @@ import { cn, describeError } from "@renderer/lib/utils";
 import { useSettingsStore } from "@renderer/stores/settings.store";
 import { AI_MODELS, getFallbackAiModel, type AiModelId, type AiTestResult } from "@shared/types/ai";
 
-/** Settings › AI Settings: Google AI Studio (Gemini 3.5 Flash Lite default + Gemini 3.1 Flash Lite failover) and API key management. */
+/** Settings › AI Settings: Google AI Studio (Gemini 3.1 Flash Lite default + Gemini 3.5 Flash Lite failover) and API key management. */
 export function AiSection() {
   const savedModel = useSettingsStore((s) => s.settings["ai.model"]);
   const savedKey = useSettingsStore((s) => s.settings["ai.geminiApiKey"]);

@@ -22,7 +22,7 @@ test("Req 1 & 2: AltPresenter branding and enriched About section", async ({ app
   await dialog.getByRole("tab", { name: "About" }).click();
 
   await expect(dialog.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-  await expect(dialog.getByText("v1.0.28")).toBeVisible();
+  await expect(dialog.getByText("v1.0.29")).toBeVisible();
   await expect(dialog.getByText("Free and open-source, for every church.")).toBeVisible();
   await expect(dialog.getByText("Built by Jall Fiel.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Check for updates" })).toBeVisible();
@@ -57,7 +57,7 @@ test.describe("Update checker", () => {
     "",
     "- **Even Faster Updates:** Upcoming improvement ready to download.",
     "",
-    "### `v1.0.28`",
+    "### `v1.0.29`",
     "",
     "**Auto-Scanned OpenRouter :free Models & Consistency Ranking**",
     "",
@@ -117,7 +117,7 @@ test.describe("Update checker", () => {
       "new",
     );
     await expect(changelogPanel.locator('[data-changelog-version="9.9.9"]')).toContainText("New");
-    await expect(changelogPanel.locator('[data-changelog-version="1.0.28"]')).toHaveAttribute(
+    await expect(changelogPanel.locator('[data-changelog-version="1.0.29"]')).toHaveAttribute(
       "data-changelog-status",
       "current",
     );
@@ -244,7 +244,7 @@ test.describe("Startup splash screen", () => {
     const splash = control.getByTestId("startup-splash");
     await expect(splash).toBeVisible();
     await expect(splash.getByRole("img", { name: "AltPresenter" })).toBeVisible();
-    await expect(splash.getByText("v1.0.28")).toBeVisible();
+    await expect(splash.getByText("v1.0.29")).toBeVisible();
     await expect(splash.getByText("Live Projection")).toHaveCount(0);
     await expect(splash.getByText("Stage & NDI®")).toHaveCount(0);
     await expect(splash.getByText("Free and open-source, for every church.")).toBeVisible();
@@ -325,7 +325,7 @@ test("Multi-verse Bible: Shift+Click, double-click range preservation, Shift+Dou
   await expect(liveVerseList.locator('[data-verse-index="1"]')).toHaveAttribute("data-live", "true");
   await expect(liveVerseList.locator('[data-verse-index="2"]')).toHaveAttribute("data-live", "true");
 
-  // Bible LIVE panel Hide the verse (T) button, T keyboard shortcut, and auto-reveal on advance
+  // Bible LIVE panel Hide the verse (T) button and T keyboard shortcut; v1.0.29: hidden stays hidden while walking the passage
   await control.getByRole("button", { name: "Hide the verse (T)" }).click();
   await expect(control.getByText("Verse hidden")).toBeVisible();
   await expect(projector.getByText("Genesis 1:1-3")).toHaveCount(0);
@@ -337,6 +337,14 @@ test("Multi-verse Bible: Shift+Click, double-click range preservation, Shift+Dou
   await control.getByRole("button", { name: "Hide the verse (T)" }).click();
   await expect(control.getByText("Verse hidden")).toBeVisible();
   await control.keyboard.press("ArrowRight");
+  await expect(control.getByText("Verse hidden")).toBeVisible();
+  await expect(liveVerseList.locator('[data-verse-index="3"]')).toHaveAttribute("data-live", "true");
+  await expect(projector.getByText("Genesis 1:4", { exact: true })).toHaveCount(0);
+  await liveVerseList.locator('[data-verse-index="4"]').click();
+  await expect(control.getByText("Verse hidden")).toBeVisible();
+  await expect(projector.getByText("Genesis 1:5", { exact: true })).toHaveCount(0);
+  await liveVerseList.locator('[data-verse-index="3"]').click();
+  await control.keyboard.press("t");
   await expect(control.getByText("Verse hidden")).toHaveCount(0);
   await expect(projector.getByText("Genesis 1:4", { exact: true })).toBeVisible();
 
@@ -2656,25 +2664,25 @@ test.describe("v1.0.21 & v1.0.22: 50 Presentation Templates, Shapes, Lines, Grad
     await deckTile.click();
     await expect(app.previewColumn()).toContainText("1/4");
 
-    // Settings › AI Settings verification (default Gemini 3.5 Flash Lite, persistent switch to 3.1 Flash Lite, built-in key badge, custom key override & Restore default)
+    // Settings › AI Settings verification (default Gemini 3.1 Flash Lite since v1.0.29, persistent switch to 3.5 Flash Lite, built-in key badge, custom key override & Restore default)
     await control.getByRole("button", { name: "Settings" }).click();
     const settings = control.getByRole("dialog", { name: "Settings" });
     const aiTab = settings.getByRole("tab", { name: "AI Settings" });
     await expect(aiTab).toBeVisible();
     await aiTab.click();
-    await expect(settings.getByTestId("ai-model-select")).toContainText("Gemini 3.5 Flash Lite");
+    await expect(settings.getByTestId("ai-model-select")).toContainText("Gemini 3.1 Flash Lite");
     await settings.getByTestId("ai-model-select").click();
-    const lite31Option = control.getByRole("option", { name: /Gemini 3\.1 Flash Lite/ });
+    const lite31Option = control.getByRole("option", { name: /Gemini 3\.5 Flash Lite/ });
     await expect(lite31Option).toBeVisible();
     await lite31Option.click();
-    await expect(settings.getByTestId("ai-model-select")).toContainText("Gemini 3.1 Flash Lite");
+    await expect(settings.getByTestId("ai-model-select")).toContainText("Gemini 3.5 Flash Lite");
     await control.keyboard.press("Escape");
     await expect(settings).toBeHidden();
 
     // Confirm selected default model remains saved when reopening Settings
     await control.getByRole("button", { name: "Settings" }).click();
     await settings.getByRole("tab", { name: "AI Settings" }).click();
-    await expect(settings.getByTestId("ai-model-select")).toContainText("Gemini 3.1 Flash Lite");
+    await expect(settings.getByTestId("ai-model-select")).toContainText("Gemini 3.5 Flash Lite");
     await expect(settings.getByTestId("ai-key-status-badge")).toHaveText("Built-in default");
     await expect(settings.getByTestId("ai-key-input")).toHaveValue("");
     await expect(settings.getByTestId("ai-key-restore")).toHaveCount(0);
@@ -3685,3 +3693,130 @@ test.describe("v1.0.28: the AI Builder fits templates to the content and checks 
   });
 });
 
+
+test.describe("v1.0.29: copy elements and their style in the presentation editor", () => {
+  test("Ctrl+C / Ctrl+V copies an element whole to another slide and another presentation; Ctrl+Shift+C / V copies only the look", async ({
+    app,
+  }) => {
+    const { control } = app;
+    const deckFolder = path.join(app.profile, "CopyDecks");
+    fs.mkdirSync(deckFolder, { recursive: true });
+    await app.openResources("Medios", "Presentaciones");
+    const pptPanel = control.getByRole("tabpanel", { name: "Presentations" });
+    await app.answerOpenDialog(deckFolder);
+    await pptPanel.getByRole("button", { name: "Link folder", exact: true }).click();
+    await expect(pptPanel.getByRole("combobox")).toContainText("CopyDecks");
+
+    const newDeck = async (template: string) => {
+      await pptPanel.getByTestId("ppt-new-btn").click();
+      const gallery = control.getByTestId("ppt-template-gallery");
+      await gallery.locator(`[data-template-id="${template}"]`).click();
+      await gallery.getByTestId("ppt-template-apply").click();
+      await expect(gallery).toBeHidden();
+      const editor = control.getByTestId("ppt-editor-modal");
+      await expect(editor.getByTestId("ppt-editor-slide-thumb")).toHaveCount(3);
+      return editor;
+    };
+    const boxOf = (loc: ReturnType<typeof control.locator>) =>
+      loc.evaluate((el) => {
+        const s = (el as HTMLElement).style;
+        return `${s.left} ${s.top} ${s.width} ${s.height}`;
+      });
+
+    const editor = await newDeck("cathedral");
+    await editor.getByTestId("ppt-editor-title").fill("Copy Source");
+    const rounds = editor.getByTestId("ppt-canvas-el-shape-roundRect");
+    await editor.getByTestId("ppt-add-shape-roundRect").click();
+    const box = rounds.last();
+    await expect(box).toBeVisible();
+    const original = await boxOf(box);
+
+    // Copy, from the button; the slide without a selection offers the paste.
+    await editor.getByTestId("ppt-editor-copy-el").click();
+    await editor.getByTestId("ppt-editor-slide-thumb").nth(1).click();
+    // Copy style: the second text box takes the first one's look, and keeps its words.
+    const texts = editor.getByTestId("ppt-canvas-el-text");
+    const look = (i: number) =>
+      texts.nth(i).evaluate((el) => {
+        const inner = el.querySelector<HTMLElement>("[style*='font-size']");
+        return inner ? `${inner.style.fontSize} ${inner.style.fontWeight} ${inner.style.color}` : "";
+      });
+    const words = () => texts.nth(1).innerText();
+    const firstLook = await look(0);
+    const secondWords = await words();
+    expect(await look(1)).not.toBe(firstLook);
+    await texts.nth(0).click();
+    await control.keyboard.press("Control+Shift+c");
+    await texts.nth(1).click();
+    await expect(editor.getByTestId("ppt-editor-paste-style")).toBeVisible();
+    await control.keyboard.press("Control+Shift+v");
+    await expect.poll(() => look(1)).toBe(firstLook);
+    expect(await words()).toBe(secondWords);
+
+    // Ctrl+Z takes the paste back.
+    await control.keyboard.press("Control+z");
+    await expect.poll(() => look(1)).not.toBe(firstLook);
+
+    await editor.locator("main").click({ position: { x: 8, y: 8 } });
+    const before = await rounds.count();
+    await expect(editor.getByTestId("ppt-editor-paste-el")).toBeVisible();
+    await control.keyboard.press("Control+v");
+    await expect(rounds).toHaveCount(before + 1);
+    expect(await boxOf(rounds.last())).toBe(original);
+
+    await editor.getByTestId("ppt-editor-save").click();
+    await expect.poll(() => fs.existsSync(path.join(deckFolder, "Copy Source.pptx"))).toBe(true);
+    await expect(editor.getByTestId("ppt-editor-save")).toBeDisabled();
+    await expect(control.getByText("Presentation saved.")).toBeVisible();
+    await editor.getByTestId("ppt-editor-close").click();
+    await expect(editor).toBeHidden();
+
+    // Another presentation: the copy is still there, in the same place.
+    const other = await newDeck("marble");
+    const otherRounds = other.getByTestId("ppt-canvas-el-shape-roundRect");
+    await other.locator("main").click({ position: { x: 8, y: 8 } });
+    const otherBefore = await otherRounds.count();
+    await control.keyboard.press("Control+v");
+    await expect(otherRounds).toHaveCount(otherBefore + 1);
+    expect(await boxOf(otherRounds.last())).toBe(original);
+  });
+});
+
+test.describe("v1.0.29: T keeps the words hidden until T again", () => {
+  test.use({ appLocale: "en" });
+
+  test("walking the live song keeps its lyrics hidden; T shows them; a new GO LIVE shows them too", async ({ app }) => {
+    const { control } = app;
+    await control.getByRole("tab", { name: "Songs" }).click();
+    const songsPanel = control.getByRole("tabpanel", { name: "Songs" });
+    await songsPanel.getByRole("button", { name: "New song" }).click();
+    const editor = control.getByRole("dialog", { name: "Songs" });
+    await editor.getByLabel("Title", { exact: true }).fill("Hidden Walk");
+    await editor.getByLabel("Lyrics", { exact: true }).fill("[Verse 1]\nfirst words\n\n[Chorus]\nchorus words\n\n[Verse 2]\nsecond words");
+    await editor.getByRole("button", { name: "Save", exact: true }).click();
+    await editor.getByRole("button", { name: "Close" }).click();
+    await songsPanel.getByText("Hidden Walk", { exact: true }).dblclick();
+    const projector = await app.projector();
+    await expect(projector.getByText("first words")).toBeVisible();
+
+    await control.keyboard.press("t");
+    await expect(projector.getByText("first words")).toBeHidden();
+    await expect(app.liveColumn().getByText("Lyrics hidden")).toBeVisible();
+    await control.keyboard.press("ArrowRight");
+    await expect(app.liveColumn().getByTestId("song-slide-list").locator('[data-live="true"]')).toContainText("chorus words");
+    await expect(projector.getByText("chorus words")).toBeHidden();
+    await app.liveColumn().getByTestId("song-slide-list").getByText("second words").click();
+    await expect(app.liveColumn().getByTestId("song-slide-list").locator('[data-live="true"]')).toContainText("second words");
+    await expect(projector.getByText("second words")).toBeHidden();
+    await expect(app.liveColumn().getByText("Lyrics hidden")).toBeVisible();
+
+    await control.keyboard.press("t");
+    await expect(projector.getByText("second words")).toBeVisible();
+
+    await control.keyboard.press("t");
+    await expect(projector.getByText("second words")).toBeHidden();
+    await songsPanel.getByText("Hidden Walk", { exact: true }).dblclick();
+    await expect(app.liveColumn().getByText("Lyrics hidden")).toBeHidden();
+    await expect(projector.getByText(/words$/)).toBeVisible();
+  });
+});
